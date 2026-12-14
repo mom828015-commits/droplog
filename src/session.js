@@ -57,11 +57,12 @@ async function sessionSetup(spec=null){
  const found=await api('gamesList');
  if(profile!==db||real||watch.live)return;
  dialog('开启自动记录',`<div id="sessionPanel">
+ <div class="acctNow">${icon('person',15)}<span>战绩保存到　<b>${esc(accName(accProfile()))}</b></span>${btn('acct-open','换档案','swap','text sm')}</div>
  <div class="sessionLead">${icon('circlePlay',27)}<div><b>${found.length?'已检测到 Apex':'可以先开启，再进游戏'}</b><p>${packOnly?'只追踪礼包库存，停止后可重新选择。':'自动读取结算和净 RP。识别不清的对局会标为待核对。'}</p></div></div>
  ${found.length>1?`<label>选择游戏窗口<select id="sessionWindow"><option value="">请选择</option>${found.map((w,i)=>`<option value="${w.key}">${esc(w.name)} · 窗口 ${i+1}${w.paused?'（最小化）':''}</option>`).join('')}</select></label>`:''}
  ${packOnly?'':`<div class="sessionIdentity"><label>游戏昵称 <small>选填，帮助找出自己那一栏</small><input id="deskAlias" maxlength="48" placeholder="可稍后填写" value="${esc(settings.nickname)}"></label>
  <label>常玩模式${select('deskMode',modes,settings.mode)}</label></div>
- <div id="verifyBlock" hidden>${sessionToggle('deskVerify','本人结算自动计入统计','昵称、地图、传奇和战绩连续两次一致才计入，其他留待核对',!!settings.verify)}</div>
+ <div class="acctWarning" id="acctAliasWarning" hidden></div><div id="verifyBlock" hidden>${sessionToggle('deskVerify','本人结算自动计入统计','昵称、地图、传奇和战绩连续两次一致才计入，其他留待核对',!!settings.verify)}</div>
  ${sessionToggle('deskVideo','自动留高光','硬件可用时优先硬编 · 1080p60 目标',video)}
  <div class="sessionMedia" id="deskMedia" ${video?'':'hidden'}>${sessionToggle('deskAudio','游戏声','包含游戏内语音',prefs.game)}${sessionToggle('deskMic','麦克风','仅本次录入自己的声音',!!spec?.clips?.mic)}</div>
  ${sessionToggle('deskPacks','顺便记开包','没看清的数量留给你核对',trackLog().follow)}`}
@@ -71,7 +72,7 @@ async function sessionSetup(spec=null){
  <div id="sessionError" role="alert"></div></div>`);
  const box=$('#sessionPanel'),record=$('#deskVideo');
  if($('#deskAlias')){
-  const sync=()=>{$('#verifyBlock').hidden=settings.position!=='auto'||compactText(get('deskAlias')).length<2};
+  const sync=()=>{accountAliasHint(get('deskAlias'));$('#verifyBlock').hidden=settings.position!=='auto'||compactText(get('deskAlias')).length<2};
   $('#deskAlias').oninput=sync;sync();
  }
  if(spec?.key&&$('#sessionWindow')&&found.some(x=>x.key===spec.key))$('#sessionWindow').value=spec.key;
@@ -80,6 +81,7 @@ async function sessionSetup(spec=null){
   const b=e.currentTarget;b.disabled=true;
   try{
    check(profile===db&&!real&&!watch.live,'档案已切换，请重新开启。');
+   check(!$('#acctKeep')||$('#acctKeep').checked,'该昵称对应另一个本机档案，请先确认记录到哪个账号。');
    const picked=$('#sessionWindow')?.value||'';
    check(found.length<=1||picked,'有多个窗口，请明确选择一个。');
    const options=packOnly?settings:{...settings,nickname:get('deskAlias').trim(),mode:get('deskMode'),verify:!$('#verifyBlock').hidden&&$('#deskVerify').checked};

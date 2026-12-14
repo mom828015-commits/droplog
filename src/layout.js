@@ -64,6 +64,11 @@ const routes=()=>{
   ['本次小结','trend',sessionReport,'下机 总结 对局 时间轴 高光 复盘'],
   ['智能记录','circlePlay',sessionSetup,'自动记录 自动录像 开启 设置 等待游戏'],
   ['待核对','note',reviewPending,'确认 核实 漏记 修复'],
+  ['切换账号','swap',accountHub,'切换玩家 本机 本地档案 大小号 账号管理 快切 换号 置顶'],
+  ['Steam 换号','client',()=>accClient('steam'),'游戏账号 打开客户端 登录 steam'],
+  ['EA app 换号','client',()=>accClient('ea'),'游戏账号 打开客户端 登录 EA'],
+  ['重置与恢复','resetBack',accReset,'重置 撤销 恢复默认 清空 档案'],
+  ['档案对比','compare',accCompare,'对比 账号比较 战绩比较 小号'],
   ['设置','tune',prefsPanel,'偏好 选项 切换 版本'],
   ['冲分目标','trend',editPlan,'rp 计划 上分']
  ];

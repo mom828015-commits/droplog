@@ -1,4 +1,5 @@
 async function action(a,v,el){
+ if(a.startsWith('acct-'))return accountAction(a,v,el);
  if(a.startsWith('desk-'))return deskAction(a,v,el);
  if(a.startsWith('paper-'))return paperAction(a,v,el);
  if(a.startsWith('nav-'))return navAction(a,v,el);
@@ -110,6 +111,9 @@ document.addEventListener('submit',async e=>{
  if(busy)return;
  try{
   switch(e.target.id){
+   case 'accountEdit':return await saveAccountEdit(e.target);
+   case 'acctMove':return await accMoveSubmit(e.target);
+   case 'acctResetForm':return await accSubmitReset(e.target);
    case 'runForm':await save({cfg:{...db.cfg,lossLimit:+get('btLoss')}},'排位提示已保存');break;
    case 'pinForm':await save({cfg:{...db.cfg,pins:defaultPins.map((_,i)=>+get('btPin'+i))}},'常用工具已更新');break;
    case 'alarmForm':await save({cfg:{...db.cfg,reminder:{playlist:+get('btPlaylist'),lead:+get('btLead'),targets:$$('#alarmMaps input:checked').map(el=>el.value)}}},'换图提醒已保存');break;
@@ -166,4 +170,3 @@ const ready=api('start').then(async bundle=>{
  scheduleReleases();
  await initSession();
 }).catch(err=>{$('#title').textContent='无法载入数据';view.textContent=err.message;throw err});
-

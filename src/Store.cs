@@ -6,7 +6,7 @@ using System.Collections;
 using System.Security.Cryptography;
 using System.Web.Script.Serialization;
 
-sealed class Store : IDisposable
+sealed partial class Store : IDisposable
 {
     const string dll="winsqlite3.dll";
     [DllImport(dll,CharSet=CharSet.Unicode,ExactSpelling=true)] static extern int sqlite3_open16(string path,out IntPtr db);
@@ -53,7 +53,7 @@ sealed class Store : IDisposable
     public object Profiles(int active) {
         var list=new List<object>();
         Query("SELECT id,platform,kind,player FROM players ORDER BY id DESC",s=>list.Add(new {slot=Number(s,0),platform=Col(s,1),kind=Col(s,2),player=Col(s,3)}));
-        return new {active=active,list=list};
+        return new {active=active,list=list,meta=DirectoryData(active)};
     }
     public int Register(Player p) {
         int id=0;

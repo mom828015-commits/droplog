@@ -3,8 +3,8 @@ const platforms={PC:'PC · EA / Steam',PS4:'PlayStation',X1:'Xbox',SWITCH:'Switc
 const currentUser=()=>users.list.find(u=>u.slot===users.active);
 const profileLabel=()=>currentUser()?currentUser().player+' · '+currentUser().platform+' · '+(currentUser().kind==='uid'?'UID':'ID'):'默认档案';
 function applyAccount(bundle){
- resetDeskSession();
- ringCleanup();stopFeed();resetAuto(bundle.service||'');
+ resetDeskSession();lastRecovery=bundle.backup||null;accountSerial++;accountIntent=null;previewImport=null;
+ ringCleanup();dropLeave();dzReset();dz.resources=null;stopFeed();resetAuto(bundle.service||'');
  users=bundle.users;db=bundle.data;db.cfg=validCfg(db.cfg);
  ladderPlatform=currentUser()?.platform||'PC';
  draft=currentUser()||{platform:'PC',kind:'name',player:''};resetFilter();
@@ -44,7 +44,7 @@ function idHint(){
 function playerPage(){
  if(real){view.innerHTML='<div class="panel">'+empty('当前为演示模式','请先退出演示，再查询真实玩家或切换档案。',btn('demo','退出演示','close'))+'</div>';return}
  const p=draft||{platform:'PC',kind:'name',player:''},snaps=db.cfg.ranks||[];
- const playerOpts=[{slot:0,player:'默认档案'},...users.list];
+ const playerOpts=accOrder(true);
  view.innerHTML=`<div class="panel lookup"><div class="between wrap"><h2>${icon('profile')}查段位与战绩</h2><span class="pill positive">${icon('shield',15)} 无需登录游戏账号</span></div>
  <form class="top" id="queryForm" autocomplete="off"><div class="idFields">
  <label>游戏平台<select id="platform">${Object.entries(platforms).map(([v,s])=>`<option value="${v}" ${v===p.platform?'selected':''}>${s}</option>`).join('')}</select></label>
@@ -56,8 +56,8 @@ function playerPage(){
  <details class="panel" id="advanced"><summary>应用内查询　<span class="muted small">可选 · 需自备付费 API 密钥</span></summary>
  <p class="hint top">Apex Ban Tracker 支持按玩家名搜索或按 UID 查询，最多显示最近 25 条已收录的排位记录。姓名查询需选中搜索结果再查详情。密钥仅本次使用，不写入数据库和备份。请勿填入 EA 密码或验证码。</p>
  <div class="row wrap top"><input type="password" style="flex:1;min-width:175px" id="token" autocomplete="off" maxlength="256" aria-label="ABT 密钥" placeholder="Apex Ban Tracker 密钥 bp_…">${btn('id-api','查询','profile','soft')}${btn('id-info','接口说明','link','text',1)}</div><div class="top" id="remote" aria-live="polite"></div></details>
- <div class="split"><div class="panel"><div class="between wrap"><h2>当前档案</h2><span class="pill">本机 · ${db.rows.length} 局</span></div>
- <select class="top" id="owner" aria-label="切换本地档案">${playerOpts.map(x=>`<option value="${x.slot}" ${x.slot===users.active?'selected':''}>${esc(x.player)}${x.slot?' · '+x.platform+(x.kind==='uid'?' · UID':''):''}</option>`).join('')}</select>
+ <div class="split"><div class="panel"><div class="between wrap"><h2>当前档案</h2>${btn('acct-open','切换账号','swap','soft sm')}</div>
+ <select class="top" id="owner" aria-label="切换本地档案">${playerOpts.map(x=>`<option value="${x.slot}" ${x.slot===users.active?'selected':''}>${esc(accName(x))}${x.label&&x.slot?' · '+esc(x.identity):''}</option>`).join('')}</select>
  <p class="hint top">录入、统计和备份按档案隔离。旧版对局在默认档案中。切换档案不会下载历史。数字 UID 档案可在「自动记录」开启 ABT 逐局补录。</p>
  <div class="row wrap top">${btn('go','秒匹补录','refresh','soft sm',7)+btn('go','本地对局','list','soft sm',2)}${btn('id-snapshot','记录当前段位','plus','soft sm')+btn('new','记一局','edit','text')}</div>
  ${snaps.length?`<div class="scroll top"><table><thead><tr><th>记录时间</th><th>段位</th><th>总 RP</th><th>较上次</th><th></th></tr></thead><tbody>${snaps.map((s,i)=>`<tr><td>${fmt(s.at)}</td><td>${esc(s.tier)||(s.source==='screen'?'画面识别':'—')}</td><td>${nfmt(s.rp)}</td><td>${i+1<snaps.length?amount(s.rp-snaps[i+1].rp):'—'}</td><td>${btn('id-delete','','close','icon',i,'移除此条段位记录')}</td></tr>`).join('')}</tbody></table></div>`:''}</div>
@@ -67,14 +67,14 @@ function playerPage(){
  idHint();
  $('#platform').onchange=()=>{if(get('platform')==='SWITCH')$('#idType').value='uid';idHint()};
  $('#idType').onchange=()=>{if(get('platform')==='SWITCH')$('#idType').value='uid';idHint()};
- $('#owner').onchange=()=>activate('switch',{slot:+get('owner')}).catch(e=>{playerPage();toast(e.message)});
+ $('#owner').onchange=()=>{const slot=+get('owner');$('#owner').value=users.active;chooseProfile('switch',{slot}).catch(e=>toast(e.message))};
  $('#queryForm').oninput=()=>{if(!pendingQuery)$('#remote').replaceChildren()};
 }
 async function activate(cmd,data){
  if(pendingQuery||busy||real||syncing||feed.pending||watch.lock)throw new Error('请等当前操作完成。');
  if(watch.live)await stopWatch();
  busy=true;
- try{const bundle=await api(cmd,data);applyAccount(bundle);shut();render();toast('已切换至 '+profileLabel());if(rankService)queueMicrotask(()=>syncRank())}finally{busy=false}
+ try{const bundle=await api(cmd,data);applyAccount(bundle);shut();render();toast('已切换至 '+accName(accProfile()));if(rankService)queueMicrotask(()=>syncRank())}finally{busy=false}
 }
 function snapshot(tier='',rp=''){
  dialog('记录当前段位',form('snapshotForm','确认保存',`<p class="hint">保存到「${esc(profileLabel())}」，最多保留最近 120 条。请核对总 RP，不要输入单局加减分。</p>

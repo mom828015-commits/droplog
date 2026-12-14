@@ -8,6 +8,9 @@
 !/PreparePublic.ps1
 !/release.ps1
 !/check-public.cjs
+!/test-profiles.ps1
+!/tests/
+!/tests/accounts.js
 !/.github/
 !/.github/workflows/
 !/.github/workflows/release.yml

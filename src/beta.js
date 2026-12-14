@@ -154,7 +154,7 @@ async function feedbackDialog(){
  const load=$('#btLoad');
  const [names,b]=await Promise.all([api('gpuNames').catch(()=>[]),api('budget').catch(()=>null)]);
  if(!load.isConnected||!modal.open)return;
- const report=['跃点 5.0.0 · Windows x64','页面 '+tabs[tab],'显卡厂商 '+(names.join(' / ')||'未识别'),'窗口 '+innerWidth+'×'+innerHeight+' · 缩放 '+Math.round(devicePixelRatio*100)+'%'];
+ const report=['跃点 5.1.0 · Windows x64','页面 '+tabs[tab],'显卡厂商 '+(names.join(' / ')||'未识别'),'窗口 '+innerWidth+'×'+innerHeight+' · 缩放 '+Math.round(devicePixelRatio*100)+'%'];
  if(b)report.push('性能保护 '+(b.enabled?'开':'关')+' · 减载 '+(b.reduced?'是':'否')+' · 录像组件 '+(b.ff?'有':'无')+' · 引擎 '+b.engine);
  if(amdLast)report.push('AMF 标准 '+amdLast.fast+' · 兼容 '+amdLast.compat+' · '+amdLast.mbps+' Mbps');
  dialog('内测反馈',`<p class="hint">可以先试试换图提醒、排位小结或 AMD 自检。请勿填写账号、密钥和个人信息。</p>
@@ -178,7 +178,7 @@ async function betaAction(a,v){
   case 'beta-feedback':return feedbackDialog();
   case 'beta-copy':{
    const note=get('btNote').trim();if(!note)return toast('请填写遇到的问题或建议。');
-   const text=($('#btInclude').checked?$('.btDiagnostic').textContent:'跃点 5.0.0')+'\n\n'+note;
+   const text=($('#btInclude').checked?$('.btDiagnostic').textContent:'跃点 5.1.0')+'\n\n'+note;
    await api('betaCopy',{text});toast('已复制，请核对后自行发送。');return;
   }
   case 'beta-amd':return amdTest();

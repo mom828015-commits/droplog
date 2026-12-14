@@ -120,7 +120,7 @@ function detailReview(id){
  ${confirmed&&d!=null?`<p class="hint">与此前同地图同模式 ${sameMaps.length} 局的平均伤害相比，${d===0?'本局持平':d>0?'本局高 '+d:'本局低 '+(-d)}。</p>`:''}
  ${r.tag||r.note?`<p class="deskNote">${r.tag?`<b>${esc(r.tag)}　</b>`:''}${esc(r.note)}</p>`:''}
  ${confirmed?'':`<p class="hint">${missing?'先补全地图与传奇，再确认这局。':'确认玩家和数值无误后再计入统计。'}</p>`}
- <div class="between wrap top"><div class="row">${real?'':btn('desk-clips','查找录像','film','soft sm',id)}${confirmed?btn('desk-share','生成战报','photo','soft sm',id):''}</div>
+ <div class="between wrap top"><div class="row">${real?'':btn('desk-clips','查找录像','film','soft sm',id)}${canReassignResult(r)?btn('acct-move','改归属','swap','text sm',id,'把这局移到另一个本机档案'):''}${confirmed?btn('desk-share','生成战报','photo','soft sm',id):''}</div>
  <div class="row">${btn('edit',missing?'补全并保存':'修改','edit',missing?'primary sm':'text sm',id)}${!confirmed&&!missing?btn('desk-next-review','确认无误','check','primary sm',id):''}</div></div></section>`,true);
 }
 function nearbyVideos(r,rows,clips){

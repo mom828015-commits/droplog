@@ -25,9 +25,8 @@ function deskTabs(){
 function deskHeader(){
  if(tab===0){
   $('#title').textContent='首页';
-  const user=!real&&currentUser();
   $('#sub').textContent=dayLabel();
-  $('#actions').innerHTML=`${real?'':btn('go',user?user.player:'本地档案','profile','soft deskProfile',6,'查看或切换玩家档案')}${btn('desk-tray','','tray','icon','','缩到系统托盘')}${btn('desk-prefs','','tune','icon','','设置与更新')}`;
+  $('#actions').innerHTML=`${real?'':accSwitchButton(true)}${btn('desk-tray','','tray','icon','','缩到系统托盘')}${btn('desk-prefs','','tune','icon','','设置与更新')}`;
  }
  const hero=$('#deskLive');if(hero)paintSession();
  if(tab===7||tab===11){
@@ -47,13 +46,15 @@ function prefsPanel(){
   ['performance','trend','性能与网络','查看占用、低负载保护、网络自检'],
   ['hud','tv','悬浮窗','尺寸、位置、不透明度和快捷键'],
   ['go','film','录像与声音','画质、显卡、麦克风、游戏声',11],
-  ['go','profile','切换玩家','本地档案、公开 ID 和段位',6],
+  ['acct-open','swap','切换账号','本机档案、Steam 和 EA app'],
+  ['acct-reset','resetBack','重置与恢复','只调整当前档案，可撤销'],
+  ['go','profile','玩家查询','公开 ID、数字 UID 和段位',6],
   ['go','data','数据管理','备份、恢复、导出对局',5],
   ['desk-intake','tray','截图收件箱','批量识别、自动接收新截图'],
   ['community','tools','社区插件','导入清单或用 AI 做训练题']
  ];
  dialog('设置',`<div class="deskPrefs">${entries.map(v=>deskCard(...v)).join('')}</div>
- <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.0.0</small></div></div>`,true);
+ <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.1.0</small></div></div>`,true);
 }
 function deskMap(){
  const now=Date.now(),s=slot(db.cfg,mode,now),next=slot(db.cfg,mode,now,1),a=mapArt(s.map);

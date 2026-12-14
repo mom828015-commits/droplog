@@ -43,7 +43,7 @@ async function getOnline(q,token,send=(op,who)=>api('queryPlayer',{...who,op,tok
   const target=box.querySelector('#games');
   if(currentUser()?.kind!=='uid'||currentUser()?.player!==q.player||currentUser()?.platform!==q.platform){
    const use=document.createElement('button');use.className='soft sm top';use.textContent='用此 UID 建档并设置补录';
-   use.onclick=async()=>{try{await activate('register',q);go(7)}catch(e){toast(e.message)}};
+   use.onclick=async()=>{try{await chooseProfile('register',q,{after:'auto'})}catch(e){toast(e.message)}};
    box.insertBefore(use,target);
   }
   try{
@@ -69,7 +69,7 @@ async function playerAction(a,v,el){
   return save({cfg:{...db.cfg,ranks:db.cfg.ranks.filter((_,i)=>i!==+v)}},'段位记录已移除');
  }
  const q=fromPlayerForm();
- if(a==='id-add')return activate('register',q);
+ if(a==='id-add')return chooseProfile('register',q);
  if(a==='id-site'||a==='id-recent'){
   const usingTracker=a==='id-recent'&&q.kind!=='uid';
   await api('playerSite',{...q,recent:usingTracker});
