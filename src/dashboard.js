@@ -1,0 +1,135 @@
+function kdFor(rows){
+ const data=rows.filter(r=>r.kills!=null&&r.deaths!=null),d=sum(data,'deaths'),k=sum(data,'kills');
+ return {n:data.length,d,k,value:d>0?k/d:null};
+}
+function kdLabel(k){return k.value==null?(k.n?'0 死亡':'—'):k.value.toFixed(2)}
+function dailyCard(rows){
+ const dates=new Map();
+ for(const r of rows){const date=day(r.at);if(!dates.has(date))dates.set(date,[]);dates.get(date).push(r)}
+ const a=[...dates.entries()].sort((x,y)=>y[0].localeCompare(x[0])).slice(0,14).map(([date,g])=>({date,s:summary(g),k:kdFor(g)}));
+ const max=Math.max(1,...a.map(t=>t.k.value??0)),overall=kdFor(rows);
+ return `<div class="panel"><div class="between wrap"><h2>每日战报</h2><b class="positive">筛选范围 K/D　${kdLabel(overall)}</b></div>
+ <p class="hint top">按最近 14 个有记录的日期展示。K/D 只统计同时填过击杀和死亡的对局，共 ${overall.n} / ${rows.length} 局。总死亡为 0 时不计算比值。</p>
+ ${a.length?`<div class="scroll top" style="max-height:310px"><table><thead><tr><th>日期</th><th>局数</th><th>前五率</th><th>场均伤害</th><th>净 RP</th><th>击杀 / 死亡</th><th>每日 K/D</th></tr></thead><tbody>${a.map(({date,s,k})=>`<tr><td>${date}</td><td>${s.n}</td><td>${pct(s.rate)}</td><td>${nfmt(s.damage)}</td><td>${amount(s.rp)}</td><td title="有效样本 ${k.n} 局">${k.n?k.k+' / '+k.d:'—'}</td><td><i class="kdBar" style="width:${Math.round((k.value||0)/max*80)}px"></i>${kdLabel(k)}</td></tr>`).join('')}</tbody></table></div>`:''}</div>`;
+}
+function refreshPanel(node,markup){
+ if(node._markup!==markup){node.innerHTML=markup;node._markup=markup}
+}
+function updateBadge(){
+ const packs=$('nav button[data-v="12"]');
+ if(packs)packs.classList.toggle('watching',tracked()||!!db.cfg.packLog?.items.some(x=>x.state==='check'));
+ const nav=$('nav button[data-v="7"]');
+ const video=$('nav button[data-v="11"]');
+ if(video)video.classList.toggle('watching',!!(watch.live&&watch.clips));
+ if(nav)nav.classList.toggle('watching',(watch.live&&!watch.packOnly)||feed.active);
+ refreshPanel($('#status'),`<i class="dot"></i><span>${real?'演示数据库':watch.live?watch.packOnly?'礼包追踪中':(watch.clips?'录像中 · ':'自动记录中 · ')+watch.saved+' 局':feed.active?(feed.totals?'ID 核对中 · ':'UID 补录中 · ')+db.rows.length+' 局':'本地存储 · '+db.rows.length+' 局'}</span>`);
+}
+function autoBar(){
+ if(real)return '';
+ return `<div class="between wrap autoBar" id="autoBar">${barInner()}</div>`;
+}
+function barInner(){
+ const s=db.cfg.ranks?.[0];
+ return `<div class="row">${icon('photo',18)}<b>${watch.live?watch.packOnly?'礼包追踪中':watch.clips?'片段录制中':'自动记录中':'自动记录'}</b><small class="muted">${watch.live?watch.packOnly?'单独运行':'本次已记 '+watch.saved+' 局':feed.active?(feed.totals?'ID 核对中 · ':'UID 补录中 · ')+db.rows.length+' 局':'未开启'}</small></div>
+ <div class="row wrap">${s?`<b class="positive">${esc(s.tier)} ${nfmt(s.rp)} RP</b><small class="muted">${fmt(s.at)}</small>`:''}
+ ${watch.live?btn('auto-stop','停止','','warn sm'):''}${btn('go',watch.live?'查看记录':'去设置','next','text',7)}</div>`;
+}
+function syncCard(){
+ const info=db.cfg.ranks?.[0];
+ return `<div class="between"><h2>段位同步</h2><span class="pill">${rankService?rankService.toUpperCase()+' · 启动时同步':'未连接'}</span></div>
+ <div class="rankTotal">${info?`${esc(info.tier)} <b>${nfmt(info.rp)}</b> RP`:'暂无段位记录'}</div>
+ <div class="hint">${info?'上次留档 '+fmt(info.at)+' · ':''}${esc(rankMessage)}</div>
+ <div class="row wrap top">${currentUser()?(rankService?btn('auto-sync','立即同步','trend','soft sm')+btn('auto-unlink','关闭并清除密钥','','text'):btn('auto-key','配置启动同步','lock','soft sm')):btn('go','先创建 ID 档案','profile','soft sm',6)}${btn('id-snapshot','手动记录','','text')}</div>
+ <p class="hint top">启动同步需第三方 API 密钥。同时开启窗口识别时，明确显示的当前总 RP 也可留档。</p>
+ ${rankService==='als'?btn('auto-source','Data provided by Apex Legends Status','link','text',0):''}`;
+}
+function showKey(){
+ dialog('配置启动同步',form('syncForm','验证并启用',`<p class="hint">当前档案　${esc(profileLabel())}<br>启动跃点或切换到此档案时，将自动查询一次段位和总 RP。同日相同的段位分数只记一次。</p>
+ <label class="top">数据服务<select id="rankProvider"><option value="als">Apex Legends Status · 需开发者密钥</option>${currentUser()?.kind==='uid'?'<option value="abt" selected>Apex Ban Tracker · 付费密钥</option>':''}</select></label>
+ <label class="top">服务商 API 密钥<input type="password" id="rankKey" autocomplete="off" required minlength="8" maxlength="256" placeholder="请勿输入 EA 密码、验证码或登录令牌"></label>
+ <div class="row wrap top">${btn('auto-source','ALS 开发者门户','link','text',1)}${btn('auto-source','ABT 接口说明','link','text',2)}</div>
+ <p class="hint top">验证时向所选服务发送平台、玩家标识及该服务的密钥。成功后用 Windows 当前账户加密保存在本机，备份不含密钥。可随时关闭并清除。此操作不绑定或登录 EA 账号。</p>`));
+}
+function reviewList(){
+ const pending=db.rows.filter(r=>r.origin==='auto'&&r.review);
+ return `<div class="between"><h2>待复核　<span class="muted small">${pending.length} 局</span></h2>${btn('go','全部对局','arrow','text',2)}</div>
+ ${pending.length?pending.slice(0,6).map(r=>`<div class="listrow trow" data-act="edit" data-v="${r.id}"><div class="rankNo">${r.place?'#'+r.place:'—'}</div><div class="grow"><b>${r.legend} · ${r.map}</b><small class="muted">${fmt(r.at)}　${r.mode} · ${sourceLabel(r)}</small></div><div class="right"><b>${nfmt(r.kills)} 击杀 / ${nfmt(r.damage)} 伤害</b><small>${amount(r.rp)} RP</small></div>${icon('edit',16)}</div>`).join(''):'<p class="hint top">新识别的对局会在这里显示。点击可补充死亡数、净 RP，或修正地图和传奇。</p>'}`;
+}
+function watchStatus(){
+ return `<div class="between wrap"><h2 class="row">${icon('photo',20)}窗口识别</h2><span class="pill ${watch.live?'positive':''}">${watch.live?'运行中':'未运行'}</span></div>
+ <p class="hint top" id="watchText">${esc(watch.status)}</p>`;
+}
+let paneMark=[];
+function paintFusion(){
+ const box=$('#fusionPane'),mark=[box,db.cfg,db.rows,rankService,feed.active,feed.message,feed.next];
+ if(box&&mark.some((v,i)=>v!==paneMark[i])){refreshPanel(box,fusionPane());paneMark=mark}
+}
+function updateAuto(){
+ if(inGame||document.hidden)return;
+ updateBadge();
+ if(real)return;
+ if(tab===12)refreshTracker();
+ if($('#autoBar'))refreshPanel($('#autoBar'),barInner());
+ if(tab!==7||!$('#watchText'))return;
+ const text=watch.status+(watch.live?' · 已识别 '+watch.frames+' 帧 · 已保存 '+watch.saved+' 局':'');
+ $('#watchText').textContent=text;
+ $('#watchState .pill').className='pill '+(watch.live?'positive':'');
+ $('#watchState .pill').textContent=watch.live?'运行中':'未运行';
+ paintFusion();
+ refreshPanel($('#rankSync'),syncCard());
+ const review=$('#reviewList');if(review._rows!==db.rows){refreshPanel(review,reviewList());review._rows=db.rows}
+ if($('#endWatch')&&!watch.live)autoPage();
+}
+async function windowsList(){
+ const target=$('#windows');if(!target||watch.live)return;
+ const list=await api('gamesList');if(!target.isConnected)return;
+ target.innerHTML=list.length?list.map((w,i)=>`<option value="${esc(w.key)}">${esc(w.name)}${list.length>1?' · '+(i+1):''}${w.paused?'（已最小化）':''}</option>`).join(''):'<option value="">未检测到 Apex，请打开游戏后刷新</option>';
+}
+function autoPage(){
+ if(real){view.innerHTML='<div class="panel">'+empty('当前为演示模式','自动记录仅在真实档案中运行。',btn('demo','退出演示','close'))+'</div>';return}
+ const opt=watch.live?watch.opts:chosenOptions(),live=watch.live;
+ view.innerHTML=`<div class="panel" id="fusionPane">${fusionPane()}</div><div class="split"><div class="panel lookup">
+ <div id="watchState">${watchStatus()}</div>
+ <div class="between wrap top"><b>${esc(profileLabel())}</b>${btn('go','切换档案','profile','text',6)}</div>
+ ${live?`<div class="running top"><i class="dot"></i> 正在读取所选 Apex 窗口 <div class="hint top">${opt.economy?'省资源':'快速识别'}　·　${opt.mode}　·　${esc(opt.nickname)||'未设昵称'}　·　${opt.legend||'自动判断传奇'}</div></div>
+ <div class="top row wrap" id="endWatch">${btn('auto-stop','停止记录','close','warn')}${btn('go',watch.clips?'片段录制中':'开启录像','film','soft',11)}</div>`:`
+ <label class="top">游戏窗口<div class="row"><select id="windows"><option value="">查找 Apex 窗口…</option></select>${btn('auto-refresh','刷新','','soft')}</div></label>
+ <div class="twocol top"><label>游戏内显示名<input id="alias" value="${esc(opt.nickname)}" placeholder="识别多人结算时使用" maxlength="48"></label>
+ <label>个人数据栏<select id="column">${['自动匹配昵称','左栏','中栏','右栏'].map((n,i)=>{const k=['auto','left','middle','right'][i];return `<option value="${k}" ${k===opt.position?'selected':''}>${n}</option>`}).join('')}</select></label>
+ <label>默认模式${select('autoMode',modes,opt.mode)}</label><label>未识别传奇时${select('fallbackLegend',names,opt.legend,'留待复核')}</label></div>
+ <div class="clipHook between wrap top"><label class="row"><input type="checkbox" class="replayToggle" role="switch" id="autoClip">同时录像 · ${soundLabel(clipOptions(db.cfg.clipPrefs))}</label>${btn('go','录像设置','film','text',11)}</div>
+ <div class="row top wrap">${btn('auto-start','开始自动记录','photo','primary')}${btn('auto-test','本地识别自检','shield','text')}<label class="row" title="关闭后切换到省资源模式"><input id="fastScan" type="checkbox" class="replayToggle" role="switch" ${opt.economy?'':'checked'}>快速识别</label></div>`}
+ <div class="between wrap top"><span class="hint">${live&&watch.packOnly?'仅追踪礼包，停止后可开启战绩识别':tracked()?'正在同步追踪礼包':trackLog().follow?'启动后同时追踪礼包':'礼包追踪未联动'}</span>${btn('go','礼包估算','pack','text sm',12)}</div>
+ <p class="hint top"><b>结算页建议停留</b>　快速识别 2 秒 · 省资源模式 4 秒</p><details class="howItWorks"><summary>哪些对局会自动入库？</summary><p class="hint">净分或战绩连续两次一致即入库，单帧净分与前后总分相符时可补录，其余在上方核对。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div>
+ <div class="stack"><div id="rankSync" class="panel">${syncCard()}</div>
+ <div class="panel"><h2>${icon('lock')}隐私与范围</h2><p class="hint top">只捕获所选游戏窗口，不读取其他窗口、游戏内存或网络流量。默认仅识别结算。录像和声音仅保存在本机。在此启动录像不会打开麦克风。退出后需重新开启。</p></div></div></div>
+ <div class="panel" id="reviewList">${reviewList()}</div>`;
+ if(!live)windowsList();
+}
+async function selfCheck(){
+ const c=document.createElement('canvas');c.width=880;c.height=530;
+ const g=c.getContext('2d');g.fillStyle='#171c27';g.fillRect(0,0,c.width,c.height);g.fillStyle='#fff';g.font='42px Microsoft YaHei';
+ ['小队排名 #3','击杀 / 助攻 / 击倒','5 / 2 / 6','造成伤害 1234','死亡 1','+75 RP'].forEach((t,i)=>g.fillText(t,48,60+i*76));
+ const lines=await api('ocr',{image:c.toDataURL().split(',')[1]});
+ const d=evaluateFrame({width:880,height:530,lines},{nickname:'',position:'auto'});
+ const ok=d?.type==='game'&&d.place===3&&d.kills===5&&d.damage===1234&&d.deaths===1&&d.rp===75;
+ if(tab===7&&!real&&!watch.live)dialog('本地识别自检',`<p class="${ok?'positive':'negative'}">${ok?'模拟结算图识别通过':'部分字段未能识别，请检查 Windows 中文 OCR 语言包。'}</p><p class="hint top">只测试本地图片识别，不连接游戏或在线服务，不写入对局。</p><img style="width:100%;max-height:36vh;object-fit:contain" src="${c.toDataURL()}"><div class="row end">${btn('close','完成','','soft')}</div>`);
+}
+async function autoAction(a,v,el){
+ if(real)return;
+ switch(a){
+ case 'auto-refresh':return windowsList();
+ case 'auto-start':return startWatch(get('windows'),{nickname:get('alias').trim(),position:get('column'),mode:get('autoMode'),legend:get('fallbackLegend'),economy:!$('#fastScan').checked},$('#autoClip').checked?clipOptions(db.cfg.clipPrefs):null);
+ case 'auto-stop':return stopWatch();
+ case 'auto-test':return selfCheck();
+ case 'auto-key':if(feed.active)return toast('请先停止定时同步。');return showKey();
+ case 'auto-sync':if(feed.pending)return toast('正在同步，请稍候。');return syncRank();
+ case 'auto-source':return api('rankSource',{index:+v});
+ case 'auto-unlink':
+  if(feed.active)throw Error('请先停止定时同步。');
+  if(syncing)throw new Error('请等待本次同步完成。');
+  if(!el.dataset.confirm){el.dataset.confirm='yes';el.textContent='再次点击确认清除';return}
+  await api('forgetRank',{slot:users.active});rankService='';rankMessage='已关闭并清除密钥';updateAuto();break;
+ }
+}
+

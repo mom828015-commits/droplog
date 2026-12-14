@@ -1,0 +1,13 @@
+.brand[data-act]{cursor:pointer;position:relative}
+.brand.hasRelease:after{content:"";position:absolute;right:6px;top:5px;border:2px solid currentColor;border-radius:50%;background:#ea6936;width:9px;height:9px}
+#centerPanel{display:grid;gap:12px}
+#centerPanel section{border:1px solid #85795d42;border-radius:14px;background:#a69e7a0c;padding:15px 17px}
+#centerPanel p,#centerPanel small,.centerAlert{font-size:12px;line-height:1.7;opacity:.88}
+#centerPanel p{margin:8px 0}
+#centerPanel label{font-size:13px;margin-top:10px}
+#centerPanel #releaseRepo{width:100%;margin-top:5px}
+#centerPanel #liveConfirm{padding-top:5px;border-top:1px solid #85795d42}
+#releaseResult{margin-top:10px;line-height:1.6;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.centerAlert{padding:0 0 9px}
+#centerPanel :disabled{opacity:.5;cursor:default}
+#centerPanel button{display:inline-flex;align-items:center;gap:6px}

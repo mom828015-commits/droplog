@@ -1,0 +1,43 @@
+.modeOverview{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.modeCard{display:flex;align-items:flex-start;justify-content:center;flex-direction:column;background:linear-gradient(95deg,#11151bfa 2%,#12171dc4 52%,#12171d54),var(--art) center/cover,#20262c;border:1px solid #ffffff1c;border-radius:12px;padding:13px 16px;gap:4px;overflow:hidden}
+button.modeCard:hover{background:linear-gradient(95deg,#161c24ee,#161c2477),var(--art) center/cover,#20262c;border-color:#bcc2cc88}
+.modeCard[aria-pressed=true]{border-color:var(--lime);box-shadow:inset 0 0 0 1px #ff435555}
+.modeCard span,.modeCard small{color:#cbd0da;font-size:12px}
+.modeCard[aria-pressed=true] span{color:var(--lime)}
+.modeCard b{font-size:20px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.modeCard small{font-variant-numeric:tabular-nums}
+#calendarStatus{font-size:12px;color:var(--mut);max-width:200px}
+.hero .seg button{padding-inline:13px}
+.hero h2 small{font-size:14px;line-height:1;font-weight:500;letter-spacing:1px;padding:5px 9px;border:1px solid #fff4;border-radius:7px;background:#16192380;display:inline-block;vertical-align:middle;margin-left:13px}
+.hero .sceneTitle{max-width:100%;overflow-wrap:anywhere}
+.up i{font-style:normal;color:#a8b5c4;font-size:11px;display:inline-block;margin-left:6px;font-weight:400}
+.up b{white-space:normal;overflow-wrap:anywhere}
+.winterCard{display:flex;align-items:center;gap:15px;background:#181c23;border:1px solid #2b3039;border-radius:12px;padding:10px 16px}
+.winterCard small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
+.winterArt{height:44px;width:82px;flex:none;border-radius:7px;background-position:center;background-size:cover}
+.arenaImage{width:100%;border-radius:12px;display:block;max-height:65vh;object-fit:contain}
+.seasonPicker{display:flex;align-items:end;gap:10px}
+.seasonPicker label{flex:1}
+.seasonPicker button{min-height:40px}
+@container(max-width:620px){.hero .seg button{padding:4px 9px}.up i{display:none}}
+@container(max-width:460px){.hero .seg button{font-size:13px;padding-inline:6px}.hero .atlasOpen{padding:5px 9px}.hero .atlasOpen span{display:none}.hero .clockRange{font-size:11px}.hero .timer{font-size:24px}}
+@media(max-width:1000px){
+ .modeOverview{gap:8px}.modeCard{padding:11px}.modeCard b{font-size:17px}
+ [data-tab="1"] .rotationDeck{grid-template-columns:minmax(0,1.7fr) minmax(238px,1fr);container-type:normal}
+ [data-tab="1"] .queue{padding:13px}
+ [data-tab="1"] .hero{padding:16px}
+ [data-tab="1"] .hero .seg button{font-size:13px;padding-inline:8px}
+ [data-tab="1"] .hero .atlasOpen span{display:none}
+ [data-tab="1"] .hero .clockRange span{display:none}
+ [data-tab="1"] .up i{display:none}
+ .winterCard{gap:9px}.winterCard button{padding-inline:5px}
+ #calendarStatus{max-width:115px}
+}
+@media(max-width:880px){body:not(.folded) [data-act=calendar-refresh] span{display:none}body:not(.folded)[data-tab="1"] .rotationDeck{grid-template-columns:1fr}body:not(.folded) .winterArt{display:none}}
+@media(max-width:760px){[data-tab="1"] .rotationDeck{grid-template-columns:1fr}.modeOverview{grid-template-columns:1fr 1fr}.winterArt{display:none}}
+
+.mapModeTag{display:flex;gap:8px;align-items:center;background:#0e141ace;border:1px solid #ffffff32;backdrop-filter:blur(8px);font-size:13px;padding:8px 12px;border-radius:8px}
+.mapModeTag svg{color:var(--lime)}
+@media(max-width:950px){.modeCard{padding-inline:9px}.modeCard span{white-space:normal}.modeCard b{font-size:16px}.modeCard small,.modeCard span{font-size:11px}}
+@container(max-width:520px){.hero .seg button{padding-inline:6px;font-size:13px}.hero .atlasOpen span{display:none}}
+@container(max-width:400px){.hero .seg button{padding-inline:4px;font-size:12px}.heroHead{gap:5px}}

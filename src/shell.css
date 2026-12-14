@@ -1,0 +1,113 @@
+/* DROPLOG 3.1 · workstation */
+:root{--bg:#0d0f12;--side:#121418;--box:#181b20;--tile:#22262c;--line:#2a2e35;--mut:#a2aab7;--ink:#f3f5f7;--lime:#ff4355;--red:var(--lime);--mint:#59e2ba;--space:16px;--display:Bahnschrift,"Segoe UI","Microsoft YaHei UI",sans-serif}
+body{font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;letter-spacing:.12px}
+::selection{background:#ff435542;color:white}
+*{scrollbar-color:#3c4049 transparent}
+button{border-radius:8px;transition:background .13s,color .13s,border-color .13s}
+button.primary{color:#151b0c;background:var(--lime);border-color:#d0fc74;font-weight:700}
+button.primary:not(:disabled):hover{background:#d6ff8a}
+button.primary:disabled{background:#30352b;color:#a6af96;opacity:1;border-color:transparent}
+button.soft{background:#25292f;border-color:#393e46}
+button.soft:hover{background:#343941;border-color:#555b65}
+button.text{color:#b0bac6}
+button.text:hover{color:var(--lime);background:#ff435509}
+button:active:not(:disabled){filter:brightness(.9)}
+button.text svg{width:15px}
+button.text:has(svg+span)[data-act=go],button.text[data-act=ladder-open]{flex-direction:row-reverse}
+input,select,textarea{background:#101216;border-color:#363b44;color:var(--ink)}
+input:hover,select:hover,textarea:hover{border-color:#555b63}
+input:focus,select:focus,textarea:focus{outline:1px solid var(--lime);outline-offset:0}
+kbd{background:#ffffff09;padding:2px 5px;border:1px solid #ffffff16;border-radius:4px;font:11px "Segoe UI";color:#adb3bc;letter-spacing:.2px}
+aside{width:188px;background:var(--side);border-color:#25282e;padding:0 13px 14px;overflow-x:hidden}
+.brand{height:84px;min-height:68px;flex:none;padding:0 9px;gap:11px;color:var(--lime)}
+.brand div{color:white;letter-spacing:3.5px;font-size:21px}
+.brand small{color:#a8adb8;font:600 10px/1 var(--display);letter-spacing:1.9px;margin-top:6px}
+#findPage{width:100%;color:#b6bbc4;border:1px solid var(--line);background:#191c20;padding:8px 9px;gap:7px;font-size:13px;justify-content:start;min-height:36px;flex:none}
+#findPage:hover{border-color:#5d6267}
+#findPage kbd{margin-left:auto;font-size:10px}
+#nav,#utility{gap:3px}
+.navTitle{font-size:11px;letter-spacing:1.4px;color:#848d9b;font-weight:500;margin:19px 0 5px 12px}
+#nav button,#utility button{width:100%;min-height:40px;color:#c1c7d1;font-size:14px;font-weight:500;padding:8px 12px;gap:13px;position:relative}
+#nav button svg,#utility button svg{color:#a0a8b5}
+#nav button:hover,#utility button:hover{background:#ffffff08;color:white}
+#nav button.on,#utility button.on{background:#ff435515;color:var(--lime);font-weight:bold}
+#nav button.on svg,#utility button.on svg{color:var(--lime)}
+nav button.on:before{content:"";position:absolute;left:0;width:3px;height:18px;border-radius:6px;background:var(--lime)}
+#season{background:linear-gradient(120deg,#252b21,#191d1a);border-color:#343c2e;border-radius:9px;margin:16px 0 10px;padding:10px 12px}
+#season .eyebrow{color:var(--lime);font-size:10px}
+#season:after{color:#ff43550f}
+#seasonLeft{color:#bdc5be}
+.local{border-top:1px solid var(--line);margin-top:9px;padding:14px 4px 1px 12px;white-space:nowrap}
+#status .dot{background:var(--lime);box-shadow:none}
+body.folded aside{width:68px;padding-inline:11px}
+.folded .brand{padding:0;justify-content:center}
+.folded .brand div,.folded nav button span,.folded #findPage span,.folded #findPage kbd,.folded #season,.folded .local span{display:none}
+.folded #nav button,.folded #utility button,.folded #findPage,.folded .local{justify-content:center;padding-inline:0}
+.folded .navTitle{margin:9px 6px;font-size:0;line-height:0;background:#33383e;height:1px}
+.folded .watching:after{position:absolute;right:3px}
+body:not(.folded) nav button{justify-content:flex-start}
+body:not(.folded) nav button span,body:not(.folded) .brand div,body:not(.folded) .local span{display:block}
+main{padding:0 clamp(17px,2.25vw,42px) 32px;scrollbar-gutter:stable}
+main>*{max-width:1540px}
+header{padding:20px 0 18px;gap:10px}
+.headStart{display:flex;align-items:center;gap:13px;min-width:0}
+#rail{color:var(--mut);border:1px solid var(--line);background:#ffffff03;border-radius:8px;padding:0;min-width:33px;min-height:33px}
+#rail:hover{color:var(--lime);border-color:#444d3b}
+h1{font-size:23px;letter-spacing:.6px;line-height:1.3}
+#sub{font-size:12px;color:#a5adb9;line-height:1.5;margin-top:4px}
+.actions{gap:10px;flex:none}
+.actions button{min-height:39px;padding:8px 15px;font-size:14px}
+.userBadge{background:#ff435512;color:var(--lime);max-width:215px}
+#view,.stack,.split,.twocol,.three,.four,.rnGrid{min-width:0;grid-auto-columns:minmax(0,1fr)}
+.panel,dialog,.boardMetric,.rotationDeck,.seasonStrip{background:var(--box);border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 10px #0000000d}
+.panel{padding:18px 20px}
+.panel h2{font-size:16px;letter-spacing:.4px}
+.panel .between:first-child h2{line-height:1.42}
+dialog{background:#191c21;border:1px solid #383e48;box-shadow:0 25px 90px #000a}
+dialog::backdrop{background:#07090dc9;backdrop-filter:blur(6px)}
+.dialoghead{border-bottom:1px solid var(--line);padding-bottom:12px}
+.dialoghead h2{font-size:18px}
+.quickSearch{display:flex;align-items:center;padding-left:12px;background:var(--bg);border-radius:9px;border:1px solid var(--line)}
+.quickSearch:focus-within{border-color:#ff435588}
+.quickSearch input{background:transparent;border:none;outline:none}
+#quickList{display:grid;margin-top:12px;max-height:min(50vh,360px);overflow:auto;gap:3px}
+#quickList button{justify-content:start;min-height:39px;gap:12px;color:#c4cad2}
+#quickList .picked{background:#ff435517;color:var(--lime)}
+#quickList .picked:after{content:'↵';margin-left:auto}
+.quickHelp{display:flex;gap:16px;font-size:12px;color:var(--mut);padding-top:14px;border-top:1px solid var(--line);margin-top:12px}
+.seg{border-color:#30343b;background:#0e1013;border-radius:9px}
+.seg button.on{color:var(--lime);background:#2b3423}
+.seg button:not(.on):hover{color:#fff}
+.pill{background:#ffffff0b;border-radius:6px;color:#bdc4cd}
+.positive{color:var(--mint)}.negative{color:#ff897c}
+td,th{padding:12px 11px}
+th,.boardTable th{color:#b4bbc6;background:#20242a;letter-spacing:.25px}
+th:first-child{border-radius:6px 0 0 0}th:last-child{border-radius:0 6px 0 0}
+tr.trow:hover,.boardTable tbody tr:hover{background:#ff435508}
+tr:last-child td{border-bottom:none}
+.histMap{display:inline-block;background-size:cover;background-position:center;width:40px;height:26px;vertical-align:middle;border-radius:5px;margin-right:9px}
+.trow td:first-child{color:#b7bfca}
+.trow td:nth-child(4),.trow td:nth-child(7){font-weight:600}
+.filter select,.filter input{height:38px}
+.panel:has(>.filter){padding:13px 16px}
+.legend{padding:16px;gap:12px;background:linear-gradient(135deg,#ffffff03,transparent),var(--box)}
+.legend h3{font-size:16px}
+.legend .eyebrow{font-size:10px}
+.legend p,.hint,.empty p{color:#adb5c2}
+.legend .lgmark{clip-path:none;border-radius:10px;width:38px;height:38px}
+.legend .icon.star{color:var(--lime)}
+.goal .meter{background:#34383e}
+.meter i{background:var(--lime)}
+.goalIcon{color:var(--lime);background:#ff435513}
+.lookup{background:linear-gradient(130deg,#1d2124,#171b1e)}
+.rpMix i:last-child,.rnTicks .no{background:#ff8775}
+.panel h2 svg{color:#b6c1cf}
+.empty{padding:28px 10px}
+#sample:not(:empty){background:#382e1b;border:1px solid #5d4927;color:#ffcf84}
+@media(max-height:845px){.brand{height:76px}.navTitle{margin-top:16px}#nav button{min-height:37px;padding-block:6px}}
+@media(max-height:785px){.brand{min-height:58px;height:62px}.navTitle{margin:11px 0 3px 12px}#nav button{min-height:35px}.local{margin-top:5px;padding-top:9px}}
+@media(max-height:680px){header{padding:13px 0}.brand{margin:0;height:55px;min-height:55px}.navTitle{margin-top:8px}#nav button,#utility button{padding-block:5px;min-height:33px}.folded .navTitle{margin:7px 5px}}
+@media(max-width:1100px){:root{--space:13px}main{padding-inline:17px 10px}aside{width:171px;padding-inline:10px}#findPage{padding-inline:7px}#findPage kbd{font-size:9px}.userBadge{max-width:150px}.panel{padding:15px}.actions{gap:7px}.actions button{padding-inline:11px}.histMap{display:none}}
+@media(max-width:960px){h1{font-size:21px}#sub{max-width:365px}.actions button{min-height:36px;padding-inline:10px}.actions button span{display:initial}.userBadge{margin:2px 0 0 8px;display:inline-flex}.headStart{gap:9px}}
+@media(max-width:875px){body:not(.folded) .actions button span{display:none}body:not(.folded) #sub{font-size:11px}}
+@media(max-width:720px){.actions button span{display:none}.actions button{padding:7px}}

@@ -1,0 +1,213 @@
+'use strict';
+const roles=['突击','游击','侦察','支援','控制'];
+const colors=['#ff896a','#77b6ff','#d59dff','#57dec7','#f8c879'];
+const legends=[
+ ['班加罗尔','Bangalore',0,'烟幕掩护队伍横穿开阔地，先标出集合位置。'],
+ ['暴雷','Fuse',0,'利用范围技能限制通道，给队伍留出转移时间。'],
+ ['亡灵','Revenant',0,'用攀爬寻找侧面路线，保持与队伍的支援距离。'],
+ ['疯玛吉','Mad Maggie',0,'借助加速垫带队穿过空地，提前标出路线。'],
+ ['弹道','Ballistic',0,'把全队增益留给队友都能参与的时机。'],
+ ['艾克赛尔','Axle',1,'提前选好滑行路线，提醒队友一起通过加速门。'],
+ ['动力小子','Octane',1,'把跳板放在全队都能抵达的位置，先约定落点。'],
+ ['探路者','Pathfinder',1,'用滑索帮全队上高点，留意终点是否有遮挡。'],
+ ['恶灵','Wraith',1,'用双向传送门接回落后的队友，入口尽量靠近掩体。'],
+ ['艾许','Ash',1,'开单向传送前确认落点，让队友知道何时跟进。'],
+ ['地平线','Horizon',1,'升降装置可以带队上楼，提前说好下落方向。'],
+ ['变幻','Alter',1,'设置回撤点后向全队报位，穿墙前先标方向。'],
+ ['寻血猎犬','Bloodhound',2,'扫到信息后报人数和方向，方便队伍决定是否绕行。'],
+ ['密客','Crypto',2,'把无人机视野放在转移方向，及时回到队伍身边。'],
+ ['瓦尔基里','Valkyrie',2,'全队起飞前规划主落点和备选落点。'],
+ ['希尔','Seer',2,'结合心跳信息和队友标记，确认附近还有几支队伍。'],
+ ['万蒂奇','Vantage',2,'先观察远处小队的情况，移动前安排好回撤路线。'],
+ ['琉雀','Sparrow',2,'利用二段跳改变观察高度，持续向队友更新位置。'],
+ ['直布罗陀','Gibraltar',3,'在队友需要恢复或复活时留出防护罩。'],
+ ['命脉','Lifeline',3,'先让倒地队友移到遮挡后，再用无人机救援。'],
+ ['幻象','Mirage',3,'用诱饵试探视野，给队友创造安全转移的机会。'],
+ ['罗芭','Loba',3,'提前沟通缺少的物资，统一搜集完再转移。'],
+ ['纽卡斯尔','Newcastle',3,'先确定安全方向，再利用移动防护和救援转移队友。'],
+ ['导线管','Conduit',3,'留意队友护盾缺口，临时护盾结束前提醒队友。'],
+ ['侵蚀','Caustic',4,'用气罐管理入口，给队友保留进出路线。'],
+ ['沃特森','Wattson',4,'优先布置侧门和楼梯口，再把拦截塔放在遮挡后。'],
+ ['兰伯特','Rampart',4,'先确保侧面安全，再用掩体补齐空缺方向。'],
+ ['卡特莉丝','Catalyst',4,'用黑幕隔开不同方向的视野，提前说清集合点。']
+];
+const names=legends.map(l=>l[0]);
+const maps=['风暴点','电力区域','残月','世界尽头','奥林匹斯','诸王峡谷'];
+const english=['STORM POINT','E-DISTRICT','BROKEN MOON',"WORLD’S EDGE",'OLYMPUS','KINGS CANYON'];
+const tags=['落地过早出局','转移太晚','队伍脱节','被劝架','资源不足','优势没守住','配合到位','决赛圈处理好'];
+const modes=['排位','匹配','外卡','混合模式','人机'];
+// Name, playlist, parent map (or arena resource), public schedule label.
+const mixItems=[
+ ['纪念碑','武器竞赛',3,'Monument - Gun Run'],
+ ['雷霆擂台','团队死斗',6,'Thunderdome - TDM'],
+ ['生产厂','控制',2,'Production Yard - Control'],
+ ['骷髅镇','武器竞赛',7,'Skulltown - Gun Run'],
+ ['碎片城','团队死斗',3,'Fragment - TDM'],
+ ['气压计','控制',0,'Barometer - Control'],
+ ['沃特森电塔','武器竞赛',0,"Wattson's Pylon - Gun Run"],
+ ['骷髅镇','团队死斗',7,'Skulltown - TDM'],
+ ['雷霆擂台','控制',6,'Thunderdome - Control']
+];
+const mixMaps=mixItems.map(x=>x[0]+' · '+x[1]);
+const modeMaps=m=>m===3?mixMaps:maps;
+const recordMaps=[...maps,...mixMaps];
+const presets=[
+ {order:maps.slice(0,3),mins:270,start:Date.parse('2026-12-12T01:30Z')},
+ {order:maps.slice(0,3),mins:90,start:Date.parse('2026-12-12T01:30Z')},
+ {order:[maps[4],maps[1],maps[2]],mins:90,start:Date.parse('2026-12-12T15:00Z')},
+ {order:mixMaps,mins:15,start:Date.parse('2026-12-12T17:45Z')},
+ {order:maps.slice(0,3),mins:270,start:Date.parse('2026-12-12T13:30Z')}
+];
+const expires=Date.parse('2027-01-05T18:00Z');
+const pad=n=>String(n).padStart(2,'0');
+function day(t=Date.now()){const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function hour(t=Date.now()){const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
+const datetime=t=>day(t)+'T'+hour(t);
+const fmt=t=>day(t).slice(5).replace('-','/')+' '+hour(t);
+const signed=n=>n>0?'+'+n:String(n);
+const nfmt=n=>n==null?'—':n.toLocaleString('zh-CN',{maximumFractionDigits:1});
+function remaining(ms){const s=Math.max(0,Math.ceil(ms/1000));return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':')}
+function slot(cfg,mode,t=Date.now(),offset=0){
+ const season=currentSeason(cfg),custom=customSchedule(cfg,mode,season);
+ const remote=calendar.slots[mode];
+ if(!custom&&remote?.season===season.id&&(!season.end||t<season.end||remote.stamp>=season.end)){
+  const i=remote.rows.findIndex(r=>r.start<=t&&t<r.end);
+  if(i>=0){
+   const row=remote.rows[i+offset];
+   return row&&(!season.end||row.start<season.end||remote.stamp>=season.end)?{...row,via:remote.via,online:true,custom:false,stale:false}:{stale:true,map:'',start:0,end:0};
+  }
+ }
+ const spec=custom||presets[mode],len=spec.mins*60000,k=Math.floor((t-spec.start)/len)+offset,n=spec.order.length;
+ const start=spec.start+k*len;
+ const limit=custom?season.end:Math.min(expires,season.end||Infinity);
+ const stale=!!(limit&&(t>=limit||start>=limit))||!custom&&(season.id!==31||t<Date.parse(mode>=2?'2026-12-01T18:00Z':'2026-11-25T18:00Z'));
+ return {map:stale?'':spec.order[(k%n+n)%n],start,end:Math.min(start+len,limit||Infinity),custom:!!custom,stale};
+}
+function sum(rows,field){return rows.reduce((v,r)=>v+(r[field]??0),0)}
+function avg(rows,field){let a=rows.filter(r=>r[field]!=null);return a.length?sum(a,field)/a.length:null}
+function summary(rows){
+ const ranked=rows.filter(r=>r.mode===modes[0]&&r.rp!=null);
+ const placed=rows.filter(r=>r.place!=null);
+ const top=placed.filter(r=>r.place<=5).length;
+ const win=placed.filter(r=>r.place===1).length;
+ return {n:rows.length,rp:ranked.length?sum(ranked,'rp'):null,ranked:ranked.length,avg:avg(ranked,'rp'),damage:avg(rows,'damage'),kills:avg(rows,'kills'),placed:placed.length,top,win,rate:placed.length?Math.round(100*top/placed.length):null};
+}
+function group(rows,key){
+ const entries=new Map();
+ for(const r of rows){const val=r[key];if(!val)continue;if(!entries.has(val))entries.set(val,[]);entries.get(val).push(r)}
+ return [...entries.entries()].map(([label,a])=>({label,...summary(a)})).sort((a,b)=>b.n-a.n||(b.avg??-1e6)-(a.avg??-1e6));
+}
+function progress(rows,plan){
+ if(!plan)return null;
+ const today=day(),until=Date.now();
+ const counted=rows.filter(r=>r.mode===modes[0]&&!r.review&&r.rp!=null&&r.at<=until&&day(r.at)>=plan.from&&day(r.at)<=today);
+ const now=plan.base+sum(counted,'rp'),left=Math.max(0,plan.goal-now);
+ const daily=Math.round((Date.parse(plan.to)-Date.parse(day()))/86400000)+1;
+ const mean=avg(counted.slice(0,20),'rp');
+ return {now,left,daily,pace:daily>0?Math.ceil(left/daily):null,n:counted.length,mean,games:mean>0?Math.ceil(left/mean):null,pct:Math.min(100,Math.max(0,Math.round(100*(now-plan.base)/(plan.goal-plan.base))))};
+}
+function check(ok,msg='备份格式不正确'){if(!ok)throw new Error(msg)}
+const integer=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+const realDay=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&day(new Date(s+'T12:00'))===s;
+function validRow(r){
+ check(r&&typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(r.id));
+ check(integer(r.at,1548979200000,4102444800000)&&r.at<=Date.now()+60000,'请选择有效的对局时间，不能晚于现在。');
+ r.origin=r.origin==='auto'?'auto':'manual';r.review=r.review===true;
+ r.deaths=r.deaths??null;
+ check(r.deaths===null||integer(r.deaths,0,99),'死亡次数需为 0 到 99 的整数。');
+ check(modes.includes(r.mode)&&(names.includes(r.legend)||r.origin==='auto'&&r.legend==='待确认')&&(modeMaps(modes.indexOf(r.mode)).includes(r.map)||r.origin==='auto'&&r.map==='待确认'),'请确认模式、传奇和地图。');
+ for(const [k,a,b] of [['place',1,30],['kills',0,999],['assists',0,999],['damage',0,99999],['rp',-9999,9999]])check(r[k]===null||integer(r[k],a,b),'请检查数字范围，名次须从 1 开始。');
+ check(r.mode===modes[0]||r.rp===null,'仅排位模式计入 RP。');
+ check([r.place,r.kills,r.assists,r.damage,r.rp].some(v=>v!==null),'名次、击杀、助攻、伤害、RP 至少填一项。');
+ check((r.tag===''||tags.includes(r.tag))&&typeof r.note==='string'&&r.note.length<=300&&!r.note.includes('\0'));
+ return r;
+}
+function validCfg(c){
+ check(c&&typeof c==='object'&&!Array.isArray(c));
+ const out={};
+ betaConfig(c,out);paperConfig(c,out);ringConfig(c,out);fusionConfig(c,out);
+ if(c.season!=null)out.season=validSeason(c.season);
+ if(c.s31!=null){
+  const {split,end}=c.s31;
+  check([split,end].every(t=>integer(t,Date.parse('2026-11-03T18:00Z'),Date.parse('2028-01-01T00:00Z'))&&t%60000===0),'请检查 S31 的日期和时间。');
+  check(split<end,'第一赛段结束时间必须早于赛季结束时间。');
+  out.s31={split,end};
+ }
+ if(c.evoMarks!=null)out.evoMarks=validEvoMarks(c.evoMarks);
+ if(c.packLog!=null)out.packLog=validPackLog(c.packLog);
+ if(c.packs!=null)out.packs=validPacks(c.packs);
+ if(c.clipPrefs!=null)out.clipPrefs=clipOptions(c.clipPrefs);
+ if(c.capture){
+  const {nickname,position,mode,legend}=c.capture;
+  check(typeof nickname==='string'&&nickname.length<=48&&['auto','left','middle','right'].includes(position)&&modes.includes(mode)&&(legend===''||names.includes(legend)),'请检查自动识别设置。');
+  out.capture={nickname,position,mode,legend,economy:c.capture.economy===true};
+ }
+ if(c.ranks!=null){
+  check(Array.isArray(c.ranks)&&c.ranks.length<=120,'段位记录格式不正确。');
+  out.ranks=c.ranks.map(({at,rp,tier,source})=>{
+   check(integer(at,1548979200000,4102444800000)&&integer(rp,0,10000000)&&typeof tier==='string'&&tier.length<=32,'段位记录格式不正确。');
+   return {at,rp,tier,source:['als','abt','screen'].includes(source)?source:'manual'};
+  });
+ }
+ if(c.plan!=null){
+  const {base,goal,from,to}=c.plan;
+  check(integer(base,0,999999)&&integer(goal,1,1000000)&&goal>base&&realDay(from)&&realDay(to)&&from<=to&&from<=day(),'检查起始日期和截止日期，目标分须高于起点。');
+  out.plan={base,goal,from,to};
+ }
+ if(c.rotation){
+  out.rotation={};
+  for(const m of [0,1,2,3,4]){
+   if(!c.rotation[m])continue;
+   const {order,mins,start,season=31}=c.rotation[m];
+   check(Array.isArray(order)&&order.length>=1&&order.length<=modeMaps(m).length&&integer(season,31,999)&&new Set(order).size===order.length&&order.every(v=>modeMaps(m).includes(v))&&integer(mins,1,1440)&&integer(start,1548979200000,4102444800000),'请检查轮换时间、地图和间隔，地图不能重复。');
+   out.rotation[m]={order,mins,start,season};
+  }
+ }
+ if(c.fav!=null){check(Array.isArray(c.fav)&&c.fav.length<=28&&c.fav.every(n=>names.includes(n)));out.fav=[...new Set(c.fav)]}
+ return out;
+}
+function unpack(text,rows){
+ const obj=JSON.parse(text.replace(/^\uFEFF/,''));
+ check(obj.type==='droplog-apex-v1'&&Array.isArray(obj.rows)&&obj.rows.length<=30000,'请选择跃点导出的 JSON 备份（最多 3 万局）。');
+ const ids=new Set(rows.map(r=>r.id)),add=[];
+ for(const r of obj.rows){
+  validRow(r);if(ids.has(r.id))continue;
+  ids.add(r.id);const {id,at,mode,legend,map,place,kills,assists,damage,rp,tag,note}=r;
+  add.push({id,at,mode,legend,map,place,kills,assists,damage,rp,tag,note,deaths:r.deaths,origin:r.origin,review:r.review});
+ }
+ return {add,cfg:validCfg(obj.cfg),skipped:obj.rows.length-add.length};
+}
+function csv(rows){
+ const cell=v=>typeof v==='string'?'"'+(/^[\s\u0000-\u001f]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/.test(v)?"'":"")+v.replaceAll('"','""')+'"':v??'';
+ return ['时间,模式,地图,传奇,名次,击杀,助攻,死亡,伤害,净RP,标签,笔记,来源,待复核',...rows.map(r=>[datetime(r.at).replace('T',' '),r.mode,r.map,r.legend,r.place,r.kills,r.assists,r.deaths,r.damage,r.rp,r.tag,r.note,r.origin==='auto'?'自动':'手动',r.review?'是':'否'].map(cell).join(','))].join('\r\n');
+}
+function parseLines(lines){
+ const clean=s=>s.normalize('NFKC').replace(/[\s,:，：]/g,'').replace(/[–—−]/g,'-').replace(/[|\\]/g,'/').toUpperCase();
+ const list=lines.map(t=>({...t,s:clean(t.text)})).filter(t=>t.s);
+ const data={},ambiguous=new Set(),set=(k,v,min,max)=>{
+  if(v==null||!integer(+v,min,max))return;
+  if(data[k]!=null&&data[k]!==+v)ambiguous.add(k);
+  data[k]=+v;
+ };
+ const triples=list.filter(l=>/\d{1,2}\/\d{1,2}\/\d{1,2}/.test(l.s));
+ const multi=triples.length>1||list.filter(l=>/(?:伤害|傷害|DAMAGE)/.test(l.s)).length>1;
+ for(const l of list){
+  const near=list.filter(a=>a!==l&&a.y>=l.y-l.h*.4&&a.y-l.y<l.h*3.8&&a.x>=l.x-l.h*1.6&&a.x<l.right+l.h*2.6&&/^[#\d+\-]/.test(a.s)).sort((a,b)=>Math.abs(a.y-l.y)-Math.abs(b.y-l.y))[0];
+  const s=l.s.replace(/(击杀|擊殺|助攻|击倒|擊倒|伤害|傷害|死亡)[数數]/g,'$1'),needsValue=/(?:死亡|DEATHS|排名|名次|PLACED|PLACEMENT|#|击杀|擊殺|KILLS|助攻|ASSISTS|击倒|擊倒|KNOCKS|KNOCKDOWNS|伤害|傷害|DAMAGE|DAMAGEDEALT|消灭|淘汰)$/.test(s);
+  const s2=s+(needsValue?near?.s||'':'');
+  const died=s2.match(/^(?:死亡(?:次数|次數)?|DEATHS)(\d{1,2})(?!\d)/);
+  if(died)set('deaths',died[1],0,99);
+  const triple=s2.match(/(?:^|击倒|擊倒|KNOCKS|KNOCKDOWNS|ASSISTS|助攻)(\d{1,2})\/(\d{1,2})\/\d{1,2}(?!\d)/);
+  if(triple){set('kills',triple[1],0,99);set('assists',triple[2],0,99)}
+  const rank=s2.match(/(?:排名|名次|名次第|PLACED|PLACEMENT|SQUADPLACED|#|第)#?(\d{1,2})(?!\d)/);
+  if(rank)set('place',rank[1],1,30);
+  for(const [key,re] of [['kills',/(?:击杀|擊殺|KILLS|消灭|淘汰)(\d{1,2})(?!\d)/],['assists',/(?:助攻|ASSISTS)(\d{1,2})(?!\d)/],['damage',/(?:伤害|傷害|DAMAGE(?:DEALT)?)(\d{1,5})(?!\d)/]]){
+   const match=s2.match(re);if(match)set(key,match[1],0,key==='damage'?99999:99);
+  }
+  const rp=s.replace(/^一(?=\d{1,4}RP$)/,'-').match(/([+-]\d{1,4})RP|(?:RP|排位分|积分|積分)([+-]\d{1,4})(?!\d)/);
+  if(rp)set('rp',rp[1]||rp[2],-9999,9999);
+ }
+ if(multi)for(const k of ['kills','assists','damage','deaths'])ambiguous.add(k);
+ for(const k of ambiguous)delete data[k];
+ return {data,multi};
+}

@@ -1,0 +1,33 @@
+/* Switches represent independent preferences. Keep multi-select lists as checkboxes. */
+input[type=checkbox].replayToggle{appearance:none;-webkit-appearance:none;cursor:pointer;position:relative;display:inline-block;vertical-align:middle;flex:0 0 36px;width:36px;height:21px;min-height:21px;border:1px solid #55545e;border-radius:16px;background:#393941;padding:0;margin:0;transition:background .15s,border-color .15s}
+input.replayToggle:before{content:"";display:block;border-radius:50%;width:15px;height:15px;background:#e0e0e6;position:absolute;left:2px;top:2px;box-shadow:0 1px 3px #0004;transition:transform .15s}
+input.replayToggle:checked{background:#e92c42;border-color:#ff5361}
+input.replayToggle:checked:before{transform:translateX(15px);background:white}
+input.replayToggle:focus-visible{outline:2px solid white;outline-offset:3px}
+input.replayToggle:disabled{opacity:.55;cursor:default}
+.replaySwitches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:14px 0 10px}
+.replaySwitches label{display:flex;align-items:center;justify-content:space-between;font-size:13px;cursor:pointer;gap:5px;color:#ebe9ef;background:#ffffff08;border:1px solid #ffffff0c;padding:12px;border-radius:9px;min-width:0}
+.replaySwitches label:hover,.replaySwitches label:focus-within{border-color:#ffffff35;background:#ffffff0e}
+.replaySwitches label:has(:checked){background:#ed344110;border-color:#fa485528}
+.replaySummary{display:flex;gap:5px;align-items:center;font-size:12px;min-height:21px;flex-wrap:wrap;color:#b4b3be}
+.replaySummary b{color:#fafafa;font-size:12px;font-weight:550}
+.replayAdvanced{margin:13px 0 0;border-top:1px solid #ffffff12}
+.replayAdvanced summary{padding:13px 0 1px;cursor:pointer;font-size:13px;color:#dad9e2}
+.replayAdvanced summary small{float:right;font-size:12px;color:#b0aeb9}
+.replayAdvanced summary:hover{color:white}
+.clipSettings .clipField select{font-size:13px}
+.replaySound{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.replaySound span{font-size:12px;display:flex;align-items:center;gap:6px;background:#ffffff08;padding:7px 10px;border-radius:7px}
+.replaySound i{width:7px;height:7px;border-radius:50%;background:#98949e}
+.replaySound .signal i{background:#4ee8ae;box-shadow:0 0 8px #4ee8ae55}
+.replaySound .quiet i{background:#ffb14e}
+.replayItem{min-width:0;position:relative}
+.replayItem .clipCard{width:100%;border:0}
+.replayItem .clipPhoto{width:100%}
+.replayItem .replayTrash{position:absolute;right:8px;top:8px;background:#0a090ded;color:#eeeef2;width:32px;height:32px;display:grid;place-items:center;border:1px solid #ffffff30;border-radius:7px;padding:0;cursor:pointer}
+.replayTrash:hover,.replayTrash:focus-visible{background:#e92c42;color:white;border-color:#ff6070}
+.replayRemove{padding:15px 0 6px;line-height:1.8;font-size:14px}
+.replayRemove small{display:block;color:var(--mut);font-size:13px}
+#clipSetup .clipStart{margin-bottom:1px}
+@media(max-width:1040px){.replaySwitches label{padding:10px 9px}}
+@media(prefers-reduced-motion:reduce){input.replayToggle,input.replayToggle:before{transition:none!important}}

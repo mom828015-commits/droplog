@@ -1,0 +1,30 @@
+.pcHero{border-radius:13px;padding:16px 21px;background:linear-gradient(112deg,#381920,#23151d 55%,#18151b);border:1px solid #52242e}
+.pcHero h2,.pcGrid h2{font-size:16px}
+#pcMetrics{display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;gap:25px}
+#pcMetrics>div{display:grid;gap:4px;min-width:0}
+#pcMetrics b{font:700 25px var(--display);font-variant-numeric:tabular-nums}
+#pcMetrics small,.pcRoute small{font-size:12px;color:#b9afb6}
+.pcTrack{height:4px;background:#ffffff10;border-radius:5px;margin:4px 0;overflow:hidden}
+.pcTrack i{height:100%;display:block;background:#ff4556;border-radius:5px}
+#pcMetrics>div:nth-child(2) i{background:#5dddb8}
+.pcGrid{display:grid;grid-template-columns:1fr 1.1fr;gap:15px;margin-top:15px}
+.pcGrid section{border:1px solid var(--line);border-radius:12px;background:#121215;padding:16px 17px}
+.pcGrid .hint{font-size:12px;margin:13px 0 0;line-height:1.7}
+.pcToggle{font-size:14px;margin-top:18px}
+.pcFeature{display:grid;gap:8px;margin:16px 0}
+.pcFeature span{font-size:13px;display:flex;align-items:center;gap:10px;color:#d6d4dc}
+.pcFeature svg{color:var(--lime)}
+.pcRoute{display:grid;grid-template-columns:1fr 76px 70px;padding:8px 0;gap:6px;border-bottom:1px solid var(--line);align-items:center;font-size:13px}
+.pcRoute small{display:block;margin-top:1px}
+.pcRoute>span,.pcRoute>strong{text-align:right;font-size:12px}
+.pcRoute>span{color:var(--mut);font-variant-numeric:tabular-nums}
+#utility button[data-act=performance] svg{color:#ff6572}
+.esMark.src8{background:#e978301a;color:#ffa05f}
+.esChannels .esLine{min-height:52px}
+.clipSettings .clipField select{height:37px}
+#utility button{min-height:32px}
+@media(max-height:870px){#utility{gap:1px}#nav button{min-height:32px}#nav{gap:1px}.local{margin-top:4px}}
+@media(max-height:790px){#season{display:none}}
+@media(max-height:670px){#utility button,#nav button{min-height:28px;padding-block:3px}#utility{gap:0}}
+@media(max-width:780px){.pcGrid{grid-template-columns:1fr}#pcMetrics{gap:12px}#pcMetrics b{font-size:19px}.pcHero{padding:14px}}
+

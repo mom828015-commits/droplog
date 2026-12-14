@@ -1,0 +1,91 @@
+/* Tactical atlas */
+.dz{container-type:inline-size;min-width:0;--gold:#ffda68}
+.dzMaps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.dzMaps button{background:linear-gradient(94deg,#100e14ed,#150f1566),var(--scene) center/cover;border:1px solid #414047;color:#eee;display:flex;flex-direction:column;align-items:start;gap:1px;min-height:64px;padding:9px 14px;position:relative;overflow:hidden}
+.dzMaps button[aria-pressed=true]{border-color:#ff4958;background:linear-gradient(93deg,#831623e6,#a0142250),var(--scene) center/cover;color:white;box-shadow:inset 3px 0 #ff384c}
+.dzMaps button:hover{border-color:#fff9}
+.dzMaps b{font-size:15px;letter-spacing:.4px;text-shadow:0 1px 4px #000}
+.dzMaps small{color:#ebe6edd9;font-size:11px}
+.dzLayout{display:grid;grid-template-columns:minmax(0,1fr) clamp(308px,32cqw,412px);gap:14px;align-items:start}
+.dz .dzLeft{padding:0;background:#151519}
+.dzStage{position:relative;width:100%;height:clamp(416px,min(68cqw,100vh - 241px),950px);background:repeating-linear-gradient(140deg,#101015,#101015 6px,#141419 6px,#141419 7px)}
+#dzMap{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none;user-select:none}
+#dzMap:active{cursor:grabbing}
+#dzMap.marking{cursor:copy}
+.dzZoom,#dzKey,#dzRead{position:absolute;display:flex;align-items:center;background:#0d0e13e8;border:1px solid #ffffff20;border-radius:8px;box-shadow:0 3px 14px #0003;font-size:12px}
+.dzZoom{right:10px;top:10px;flex-direction:column}
+.dzZoom button.icon{color:white;font-size:20px;height:32px;min-height:30px;padding:2px}
+.dzZoom button+button{border-top:1px solid #fff2}
+#dzKey,#dzRead{left:10px;top:10px;flex-wrap:wrap;gap:10px;max-width:calc(100% - 60px);padding:6px 10px;pointer-events:none}
+#dzRead{top:auto;bottom:10px;color:#d6d4dd;font-size:11px}
+#dzKey:empty{display:none}
+#dzKey span{display:flex;gap:5px;align-items:center}
+#dzKey i{width:8px;height:8px;border-radius:50%;background:var(--ink)}
+#dzKey i.line{width:14px;height:3px;border-radius:2px}
+#dzKey i.dashed{background:transparent;border:1px dashed var(--ink);width:13px;height:13px}
+#dzTools{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:10px 13px;font-size:13px;border-top:1px solid var(--line);flex-wrap:wrap}
+#dzTools>.row{gap:6px}
+#dzTools>.row>svg,.dzSummary b{color:var(--gold)}
+#dzTools .seg button{padding:4px 9px;min-height:26px;font-size:12px}
+#dzSide{display:flex;flex-direction:column;gap:13px;padding:16px;--hot:#ff5668;--warm:#ff455318}
+#dzSide.dzIn{--hot:#ffa462;--warm:#ff9c5317}
+.dzChoose{display:flex;align-items:center;gap:14px}
+.dzChoose label{color:#ddd9e1;white-space:nowrap}
+.dzChoose select{font-size:15px;font-weight:bold;height:39px;padding:6px 13px}
+#dzSide>.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#dzSide>.seg button{padding-inline:4px;font-weight:600;min-height:32px}
+#dzSide>.seg .on{color:#fff;background:#d9263e}
+#dzSide.dzIn>.seg .on{background:#a44f26}
+.dzTitle{display:flex;justify-content:space-between;font-size:15px;font-weight:600;align-items:center}
+.dzTitle small,.dzFine{font-weight:400;color:#a5a2ac}
+.dzRows{display:grid;gap:5px;max-height:clamp(160px,100vh - 572px,340px);overflow-y:auto;margin-block:-4px}
+.dzItem{display:flex;align-items:center;border-radius:7px;background:#ffffff06;border:1px solid #ffffff08;min-height:38px}
+.dzItem.on{background:var(--warm);border-color:color-mix(in srgb,var(--hot) 65%, transparent)}
+.dzItem>button:first-child{flex:1;min-width:0;justify-content:start;padding:6px 4px 6px 8px;text-align:left;gap:8px;white-space:normal}
+.dzItem b{white-space:nowrap;font-size:13px}
+.dzItem em{display:inline-grid;place-items:center;width:21px;height:21px;flex:none;background:#ffffff0b;color:#c7c7cd;font:600 12px var(--display);border-radius:5px}
+.dzItem.on em{background:var(--hot);color:#130b10}
+.dzItem span{margin-left:auto;font-size:12px;color:#c0bdc6;text-align:right}
+.dzItem.on span,.dzTip b{color:var(--hot)}
+.dzItem button.icon{padding:0;min-width:22px;width:24px}
+.dzItem .icon svg{width:15px}
+.dzTip,.dzSummary{padding:12px;border-radius:8px;background:var(--warm);font-size:13px}
+.dzTip b,.dzSummary b{display:flex;align-items:center;gap:6px}
+.dzTip p,.dzSummary p{color:#d0ccd5;margin-top:4px;line-height:1.65;font-size:12px}
+.dzTip .row{gap:5px;margin-top:9px}
+.dzSummary{background:#ffce420b;border:1px solid #ffdc601c}
+.dzSummary .row{gap:2px}
+.dzSummary .sm{padding:3px 7px;min-height:25px;font-size:12px}
+.dzRefs{display:grid;gap:8px}
+.dzRef{background:#ffffff05;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:13px}
+.dzRef.hit{border-color:#ffda68;background:#ffce420a;color:#ffda68}
+.dzRef input{font:12px Consolas,monospace;width:100%;height:28px;color:#c3cada;margin-top:6px;user-select:text}
+.dzMaps small{white-space:nowrap}
+@container(max-width:820px){.dzMaps small{font-size:10px}.dzMaps button{padding-inline:5px}}
+.dzFine{font-size:11px}
+.dzReview{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:16px;align-items:start}
+#dzCrop{width:100%;height:auto;cursor:crosshair;max-width:68vh;justify-self:center;border-radius:7px}
+.dzCheck{display:grid;gap:12px;align-content:start}
+.dzCheck .seg{display:grid;grid-template-columns:repeat(3,1fr)}
+.dzCheck p{font-size:13px}
+.dzCheck .seg button{padding-inline:5px}
+@container(max-width:920px){
+ .dzLayout{grid-template-columns:minmax(0,1fr) 287px;gap:10px}
+ .dzMaps{gap:6px;margin-bottom:10px}.dzMaps button{padding:5px 9px;min-height:54px}
+ .dzMaps b{font-size:14px}#dzSide{gap:11px;padding:11px}
+ .dzStage{height:clamp(370px,min(66cqw,100vh - 207px),680px)}
+ .dzTip,.dzSummary{padding:8px 10px}
+ .dzRows{max-height:clamp(142px,100vh - 525px,290px)}
+ #dzTools{padding:8px}
+ #dzTools .row{gap:4px}
+ #dzTools button.sm{padding-inline:5px;font-size:12px}
+}
+@container(max-width:650px){
+ .dzMaps{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .dzMaps button{min-height:40px;flex-direction:row;align-items:center;justify-content:space-between}
+ .dzLayout{grid-template-columns:1fr}.dzStage{height:92cqw}
+}
+@media(max-height:940px){#nav button,#utility button{min-height:34px;padding-block:5px}#nav .navTitle{margin-block:10px 2px}#nav{gap:2px}}
+@media(max-height:820px){#nav button,#utility button{min-height:31px;padding-block:4px}#nav .navTitle{margin-block:7px 1px}.folded #nav .navTitle{margin:5px 4px}}
+@media(max-height:710px){#nav button,#utility button{min-height:28px;padding-block:3px}#nav,#utility{gap:1px}}
+

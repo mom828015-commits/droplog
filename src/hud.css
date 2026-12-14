@@ -1,0 +1,46 @@
+#launch{position:fixed;z-index:2000;inset:0;background:radial-gradient(ellipse at 50% 53%,#2a1119 0%,#110d11 42%,#09090c 85%);display:grid;place-items:center;overflow:hidden;contain:strict}
+#launch.playing{animation:enterApp 1.05s ease-out both}
+#launch:before,#launch:after{content:"";position:absolute;inset:-30% 63% -30% -25%;transform:skew(-30deg);background:linear-gradient(90deg,transparent 40%,#9a192614 100%);border-right:1px solid #ff33452e}
+#launch:after{inset:-30% -25% -30% 63%;background:linear-gradient(90deg,#9a192614,transparent 60%);border:0;border-left:1px solid #ff33452e}
+#launch .splashLogo{display:flex;align-items:center;gap:21px;z-index:1}
+.markIn{width:108px;height:108px;color:#ff3449;display:flex;align-items:center}
+.markIn svg{width:100%;height:100%}
+.introWords{display:grid;gap:5px;color:white;text-align:center}
+.introWords b{font-size:45px;letter-spacing:9px;line-height:1.1}
+.introWords small{letter-spacing:5px;font:700 12px var(--display);letter-spacing:5px;color:#f5bac1}
+#launch.playing .markIn{animation:markArrival .48s cubic-bezier(.15,.75,.26,1) both}
+#launch.playing .introWords{animation:wordArrival .48s .13s ease-out both}
+#launch .introTrack{position:absolute;bottom:10%;display:flex;align-items:center;gap:15px;font-size:11px;letter-spacing:3px;color:#cba8b2}
+.introTrack:before,.introTrack:after{content:"";height:1px;width:54px;background:#f74a5b91}
+@keyframes enterApp{0%,75%{opacity:1}100%{opacity:0}}
+@keyframes markArrival{0%{opacity:0;transform:translateX(-65px) scale(.65)}100%{opacity:1;transform:none}}
+@keyframes wordArrival{0%{opacity:0;transform:translateX(15px)}100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#launch{display:none}}
+.hudExample{position:relative;isolation:isolate;border-radius:11px;background:linear-gradient(#0c0c11a3,#17141835),var(--scene) center/cover;aspect-ratio:3/1;overflow:hidden}
+.hudExample img{position:absolute;max-width:72%;height:auto}
+.hudExample span{position:absolute;top:10%;padding:4px 8px;background:#0c0c11cd;border-radius:6px;font-size:11px;color:#e4d9d9}
+.hudSizes{display:flex;gap:4px;padding:4px;background:#0c1718;border-radius:10px;margin:14px 0 7px}
+.hudSizes button{flex:1;min-height:34px;border:1px solid transparent;color:var(--mut);font-weight:600;background:transparent;border-radius:7px}
+.hudSizes button:hover{color:#fff7e8;background:#243632}
+.hudSizes button[aria-pressed=true]{background:#a8331d;border-color:#ee7656;color:#fff7ed}
+.hudNote{display:flex;flex-wrap:wrap;justify-content:space-between;color:var(--mut);font-size:12px;gap:4px}
+#hudPixels{font-variant-numeric:tabular-nums}
+.hudSwitch{margin:13px 0}.hudSwitch label{font-weight:bold}
+.hudForm{display:grid;grid-template-columns:1fr 1.3fr;gap:23px}
+#hudAlpha{display:block;accent-color:#f6364d;width:100%;padding:0;background:transparent;border:0;height:42px;cursor:pointer}
+.hudShortcuts{display:grid;grid-template-columns:1fr auto;gap:9px 18px;padding:14px 15px;background:#0e0e12;border-radius:10px;font-size:13px;margin:16px 0}
+.hudShortcuts kbd{font:12px Consolas,monospace;letter-spacing:.5px;color:#ece7e8}
+@media(max-height:800px){.hudExample{height:124px;aspect-ratio:auto}.hudSizes{margin-top:8px}.hudSwitch{margin:9px 0}.hudShortcuts{margin:10px 0;padding:10px 12px;gap:5px 12px}}
+#utility button[data-act=hud] svg{color:#ff6572}
+#utility{flex-shrink:0}
+#utility button{min-height:34px;padding-block:6px}
+@media(max-height:870px){#nav button{min-height:33px;padding-block:4px}.navTitle{margin-top:8px}.local{margin-top:6px;padding-top:9px}}
+@media(max-height:740px){#nav button,#utility button{min-height:29px;padding-block:3px}.navTitle{margin-top:4px}#nav{gap:1px}}
+.clipFormat{font-size:12px;color:#fbc3ca;display:flex;align-items:center;gap:6px;letter-spacing:.2px}
+.clipFormat i{display:inline-block;width:7px;height:7px;background:#fc384e;border-radius:50%}
+.clipSettings .clipStart{min-height:40px}.clipSpec{font-size:12px;color:var(--mut);line-height:1.7}
+.clipSettings .meter{transition:none}
+.clipSettings #clipQuality{font-size:13px}.clipSettings .clipField{margin-top:11px}
+.hudAction{display:flex;align-items:center;gap:6px}.clipSettings .text{padding-left:4px}
+.clipProblem{color:#ffa887;line-height:1.6;font-size:13px;margin-top:10px}
+

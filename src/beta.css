@@ -1,0 +1,98 @@
+/* Beta shell: keep primary pages reachable without scrolling on a laptop. */
+:root {--space:14px}
+body{background:#0b0c10}
+aside{background:linear-gradient(172deg,#191419,#121217 32%,#111217);border-right:1px solid #2a2b32;gap:0}
+.brand{height:76px;min-height:58px}
+.brand small{letter-spacing:1.15px;color:#ff6576;font-size:10px}
+#btAll,#btFeedback{flex:none;justify-content:flex-start;width:100%;background:transparent;font-size:14px;color:#c9cbd2;gap:13px;padding:8px 12px;min-height:36px}
+#btAll{margin-top:10px;background:#ffffff05;border:1px solid #ffffff10}
+#btAll svg:last-child{margin-left:auto}
+#btAll:hover,#btFeedback:hover{color:white;background:#ffffff10}
+#btFeedback svg{color:#ff667b}
+#utility{margin-top:10px;border-top:1px solid #ffffff0f;padding-top:9px}
+#nav button,#utility button{font-size:14px;min-height:37px;padding-block:6px}
+#nav .navTitle{letter-spacing:.6px;margin-top:16px}
+#nav button.on{background:linear-gradient(100deg,#ea334537,#ea334514);color:#fff;border-radius:7px}
+#nav button.on svg{color:#ff5268}
+#season{display:none}
+.folded #btAll,.folded #btFeedback{justify-content:center;padding-inline:0}
+.folded #btAll span,.folded #btAll svg:last-child,.folded #btFeedback span{display:none}
+#view .hero .seg,#view .hero .atlasOpen{backdrop-filter:none;background:#090c14db}
+#view .hero .seg button.on{color:#fff;background:#e22a40}
+#view .hero:before{background:linear-gradient(87deg,#090b14d4,#090b1440 60%,transparent),linear-gradient(0deg,#050810e0,transparent 55%)}
+#view .rotationDeck,.panel,.seasonStrip{border-color:#2d2e36;border-radius:12px}
+[data-tab="0"] .hero{min-height:clamp(200px,26vh,307px)}
+[data-tab="0"] .rankSide{grid-template-rows:1.57fr 1fr}
+[data-tab="0"] .queue{padding:7px 18px 13px}
+[data-tab="0"] .hero h2{letter-spacing:1px}
+[data-tab="0"] .hero .timer{color:#ff5367}
+.btEnabled{color:#67e7bc;border-color:#367862}
+.btSummaryTitle .seg{padding:3px;gap:3px;border-radius:8px}
+.btSummaryTitle .seg button{font-size:13px;font-weight:600;padding:4px 12px;min-height:27px}
+.btSummaryTitle .seg .on{background:#3b2029;color:#ff6b7d}
+.btSummaryTitle .autoBar{flex:0 1 auto}
+.btReport{font-size:12px;color:#c4c5cf;padding-top:9px}
+.btWarn{background:#f68c4312;color:#ffbb8b;font-size:13px;padding:7px 12px;margin-top:5px}
+.btPins{padding:12px 16px 10px;min-width:0}
+.btPins button.text{font-size:12px;padding:4px;gap:4px;min-height:26px}
+.btPinList,.btGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:9px 0 8px}
+.btTile,.btPinList .practiceTile{display:flex;align-items:center;justify-content:start;flex-direction:row;border:1px solid #ffffff0c;background:#ffffff05;height:auto;min-height:42px;gap:10px;border-radius:8px;text-align:left;color:#e4e6ec;padding:9px 13px;white-space:nowrap;font-size:13px;font-weight:500;box-shadow:none;min-width:0}
+.btTile:hover,.btPinList .practiceTile:hover{background:#ff566a15;border-color:#ff647646;color:#fff}
+.btPinList .practiceTile:before,.btPinList .practiceTile:after{display:none}
+.btTile svg{color:#ff6577}
+.btTile:nth-child(2) svg{color:#72c9fd}
+.btTile:nth-child(3) svg{color:#ecb975}
+.btTile:nth-child(4) svg{color:#bc9bfc}
+.btGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.btTools section+section{margin-top:20px}
+.btTools h3{font-size:13px;color:#a6a7b2}
+.btTools .btTile{min-height:54px;padding-left:16px;font-size:14px}
+.btResult .between{border-bottom:1px solid var(--line);padding:14px 0}
+.btDiagnostic{font-size:12px;line-height:1.7;border-radius:9px;padding:12px 15px;background:#101115;color:#c8c9d2;white-space:pre-wrap;word-break:break-word;font-family:inherit}
+#btNote{min-height:104px;resize:vertical}
+#alarmMaps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+#alarmMaps label{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:8px;padding:10px;background:#ffffff04;cursor:pointer;flex-direction:row}
+#alarmMaps label:has(:checked){background:#e5324416;border-color:#b43949;color:#fff}
+#alarmNext{color:#f6ca86}
+.btChart{display:flex;align-items:stretch;overflow-x:auto;margin:16px 0 7px;background:#101015;border-radius:9px;padding:10px 6px}
+.btChart button{min-width:42px;max-width:96px;flex:1;display:grid;grid-template-rows:auto 96px auto;gap:4px;justify-items:stretch;justify-content:stretch;background:transparent;padding:4px 1px;font-size:12px;letter-spacing:-.3px}
+.btChart button:hover{background:#ffffff08}
+.btChart small{font-size:11px;color:var(--mut)}
+.btChart button div{position:relative;height:96px;align-self:stretch;background:linear-gradient(transparent 49%,#4c4c58 49%,#4c4c58 50%,transparent 50%)}
+.btChart i{position:absolute;bottom:50%;left:33%;width:34%;border-radius:3px;background:#46dba1}
+.btChart i.down{top:50%;bottom:auto;background:#ff576b}
+#clipEngine{width:100%;margin-top:4px}
+button:focus-visible{outline:2px solid #ff8995;outline-offset:2px}
+@media(max-height:845px){
+ .brand{height:66px}#nav button,#utility button,#btAll,#btFeedback{min-height:34px;padding-block:5px}
+ #nav .navTitle{margin:12px 0 4px 12px}
+ [data-tab="0"] header{padding-top:15px;padding-bottom:14px}
+ [data-tab="0"] .rankRow{min-height:39px}
+}
+@media(max-height:740px){
+ .brand{height:54px;min-height:54px}#nav,#utility{gap:1px}
+ #nav button,#utility button,#btAll,#btFeedback{min-height:31px;padding-block:4px}
+ #nav .navTitle{margin-block:7px 2px}.local{display:none}#utility{margin-top:6px;padding-top:6px}
+}
+@media(max-height:630px){
+ #nav button,#utility button,#btAll,#btFeedback{min-height:28px;padding-block:2px}
+ #nav .navTitle{margin-block:5px 2px}.folded #nav .navTitle{margin:4px}
+ .brand{min-height:44px;height:44px}
+}
+@media(max-width:1130px){
+ .btPinList .btTile{padding:7px 9px;gap:7px}
+ .actions button{padding-inline:11px}
+ .btPins{padding-inline:12px}
+}
+@media(max-width:960px){
+ .btGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .btTools .btTile{min-height:43px}
+ header #actions button[data-act="beta-alarms"] span{display:none}
+ .btSummaryTitle .autoBar small{display:none}
+}
+@media(max-width:850px){
+ body:not(.folded) [data-tab="0"] .rankSide,body[data-tab="0"]:not(.folded) .rankSide{grid-template-rows:auto}
+ #view .hero .seg button{padding-inline:9px}
+}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important}}
+

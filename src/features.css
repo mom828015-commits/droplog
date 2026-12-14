@@ -1,0 +1,86 @@
+/* Ranked information */
+.boardMetric{position:relative;isolation:isolate;padding:17px 19px}
+.boardMetric .num{font-size:32px;margin:10px 0 6px}
+.boardMetric>.crest{position:absolute;right:4%;width:26%;height:auto;top:50%;transform:translateY(-50%);z-index:-1}
+.boardMetric:has(.crest)>.between svg{display:none}
+.boardMetric.cutHero{background:linear-gradient(110deg,#281c1f,#351e21);border-color:#583134}
+.boardMetric.masterHero{background:linear-gradient(110deg,#211e2c,#2c223c);border-color:#453257}
+.masterHero .num{color:#c8acf7}
+.boardMetric.masterHero small{color:#c1b8ce}
+.boardSummary .boardTable .boardChosen{background:#ff43550b}
+.boardPair .panel{padding:15px 17px}
+.boardTable .placeTag:is(.place1,.place2,.place3){border-radius:5px;background:#ffffff08;min-width:29px;padding:2px 4px;display:inline-block;text-align:center;font-weight:bold}
+.boardTable .placeTag.place1{background:#ffd38c14}
+.boardControls .seg button{padding-block:5px}
+.boardScroll{scrollbar-gutter:stable}
+.boardMeta{color:#a4aeba}
+button.boardEnabled{color:var(--mint)}
+#rankFilter{height:36px}
+.howItWorks{margin-top:11px}
+.howItWorks summary{color:#bfc8b2;font-size:13px;font-weight:500}
+.howItWorks .hint{margin-top:8px}
+#watchState .pill{border:1px solid #ffffff0c}
+#fusionPane{background:linear-gradient(115deg,#1e231d,#171a1e);border-color:#343b2d}
+#fusionPane h2 svg,.lookup h2 svg{color:var(--lime)}
+#watchText{margin:8px 0 14px;border-bottom:1px solid var(--line);padding-bottom:14px}
+#rankSync .rankTotal{margin:12px 0 6px;font-size:20px}
+.running{background:#172b27;border-color:#2d5446}
+/* Practice */
+.rnTabs{border-bottom:1px solid var(--line);gap:8px}
+.rnNav{display:flex;align-items:end;gap:21px}
+.rnNav button{color:#b3bac5;padding:4px 3px 12px;font-size:14px;border-radius:0;border:none;border-bottom:2px solid transparent;gap:8px;margin-bottom:-1px}
+.rnNav button:hover{background:transparent;color:white}
+.rnNav button.on{color:var(--lime);border-color:var(--lime);font-weight:700}
+.rnTabs>.text{margin-bottom:6px}
+.rnGrid{grid-template-columns:minmax(0,1.64fr) minmax(330px,1fr);gap:var(--space)}
+.rnPlot:not(.wideAtlas){padding:13px 14px 12px}
+.rnControls{padding:0 0 10px}
+.rnControls select{background-color:#25292f;border-color:#393e46}
+.rnPlot .rnScreen{border-color:#31373e;background:#0a1420;box-shadow:none;border-radius:9px}
+.rnPlot:not(.wideAtlas) .rnScreen{max-height:none;display:grid;justify-items:center}
+.rnPlot:not(.wideAtlas) #rnCanvas{max-width:max(405px,calc((100vh - 335px) * 1.2))}
+.rnPlot>small{font-size:11px;color:#919caa}
+.rnToggle{border-color:var(--line);background:#101216;font-size:12px;min-height:29px;padding:4px 9px}
+.rnToggle[aria-pressed=true]{background:#ff435510;border-color:#ff435547;color:var(--lime)}
+.rnTools{margin-top:10px}
+.rnKey{column-gap:14px;row-gap:7px;padding:10px 0 4px;color:#dae0e8}
+.rnKey i.guess{background:#ff7052}
+.rnRight .panel{padding:17px}
+.rnRight #rnSide{background:linear-gradient(134deg,#1e2321,transparent 50%),var(--box)}
+#rnSide .rnHead{min-height:22px;align-items:center;margin-bottom:12px}
+.rnHead .rnLabel{display:flex;align-items:center;gap:8px;color:var(--lime);font-size:13px;letter-spacing:.3px}
+.rnStageId{color:#99a4af;font:600 11px/1.4 var(--display);letter-spacing:1.5px}
+#rnSide .seg{width:100%;background:#0f1115;padding:4px;gap:4px}
+#rnSide .seg button{flex:1;padding:5px;font-size:13px;font-weight:600;letter-spacing:.4px}
+#rnSide .seg button.on{background:#ff4355;color:#101509}
+#rnSide .rnTitle{font-size:19px;line-height:1.45;margin:14px 0 7px}
+#rnSide .rnPick{border-color:#353942;background:#121419;margin:13px 0 11px;min-height:41px;color:#d5dae0}
+#rnSide .rnPick svg{color:#ff8f77}
+.rnAct{gap:9px}
+.rnAct button.primary{min-height:40px;padding-block:7px}
+.rnTip{margin-top:13px;background:#78acff0b;border-left:2px solid #77a7f3;color:#bac9dc;padding:9px 12px;font-size:13px;line-height:1.65}
+.rnPredict{background:#152232;border-color:#334863}
+.rnTicks{gap:6px;margin:11px 0 7px}
+.rnTicks i{background:#30353b;height:7px}
+.rnTicks .yes{background:var(--mint)}
+.ringHit{color:var(--ink);font-size:13px}
+.rnSource{margin-top:12px;padding-top:8px}
+.rnSource .row{margin:6px 0 7px}
+.rnSource .row select{height:35px}
+.rnSource .text{font-size:12px}
+#rnTiming{background:linear-gradient(115deg,#1e2620,#111517);border:1px solid #34402f}
+#rnTiming .num{font-size:40px;color:var(--lime)}
+#rnTiming .rnLabel{color:#c8d0c7}
+.rnShortcut{display:flex;align-items:center;gap:10px}
+.rnPlot.wideAtlas{background:#101317}
+.wideAtlas .rnTools{margin-top:6px}
+.wideAtlas .rnKey{padding:5px 0}
+@media(min-width:1550px){.rnGrid{grid-template-columns:minmax(0,1fr) minmax(430px,32%)}.rnRight .panel{padding:22px}#rnSide .rnTitle{font-size:23px}.rnRight .hint,.rnTip{font-size:14px}.rnAct button{min-height:46px}}
+@media(max-width:1130px){.rnGrid{grid-template-columns:minmax(0,1fr) 310px}.rnRight .panel{padding:13px}.rnControls .text{padding-inline:2px}.rnControls select{max-width:133px}.rnControls .sm{padding-inline:7px}.rnPlot:not(.wideAtlas){padding:11px}.boardMetric .num{font-size:27px}.boardMetric{padding:14px}}
+@media(max-width:1050px){.rnControls .row button svg{display:none}.rnControls .row .icon svg{display:block}.rnShortcut{display:none}}
+@media(max-width:900px){.rnControls>.row{gap:4px}.rnControls>.row button{font-size:12px}.rnNav{gap:14px}.rnGrid{grid-template-columns:minmax(0,1fr) 289px}.rnKey{gap:9px}.rnTools .row{gap:4px}.rnTools button{padding-inline:6px}.rnRight #rnSide .rnTitle{font-size:17px}.rnRight .rnAct button{padding-inline:8px}.rnAct .primary{min-width:0}.boardMetric>.crest{width:20%;top:22%}.boardMetric .num{font-size:24px}.boardMetric{padding-inline:11px}}
+@media(min-width:800px) and (max-width:830px){.rnRight{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:799px){.rnGrid{grid-template-columns:minmax(0,1fr)}.rnRight{grid-template-columns:1fr 1fr}}
+@media(max-width:880px){body:not(.folded) .rnGrid{grid-template-columns:minmax(0,1fr)}body:not(.folded) .rnRight{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-height:720px){.rnNav button{padding-bottom:8px}.rnRight .rnTip{font-size:12px}.rnRight .rnPick{padding:6px 9px}.rnPlot>small{display:none}#rnSide .rnHead{margin-bottom:8px}#rnSide .rnTitle{margin-block:10px 4px}.rnKey{padding-bottom:0}.rnControls{padding-bottom:8px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

@@ -1,0 +1,46 @@
+/* ALGS */
+.esGrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(348px,1fr);gap:var(--space)}
+#esStatus,.esGrid .between>span,.esFoot,.esInfo,.esSeries{font-size:12px;color:var(--mut)}
+.esGrid .panel{display:flex;flex-direction:column;padding:16px 20px}
+.esHero{position:relative;isolation:isolate;overflow:hidden;border-radius:15px;background:#181724 var(--esScene) center/cover;display:flex;flex-direction:column;align-items:flex-start;padding:26px clamp(22px,2.15vw,38px);min-height:292px;border:1px solid #ffffff21}
+.esHero:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#121323f7,#17182ed9 31%,#16163535 84%),linear-gradient(0deg,#0b0d17ad,transparent 77%)}
+.esEyebrow{font:600 12px var(--display);letter-spacing:2px;color:var(--lime);display:flex;align-items:center;gap:10px}
+.esEyebrow i{width:13px;height:12px;transform:skew(-22deg);border-inline:5px solid currentColor}
+.esHero h2{font-size:clamp(32px,3vw,48px);font-weight:800;letter-spacing:1.6px;line-height:1.15;margin:12px 0 20px;color:white}
+.esRound{font-weight:600;font-size:14px;color:#e8e9f1}
+#esCount{font:600 26px/1.35 var(--display);font-variant-numeric:tabular-nums;letter-spacing:.5px;margin:3px 0}
+#esMoment{font-size:13px;color:#cbd0de}
+.esHero .row{margin-top:auto;padding-top:22px;display:flex;gap:10px}
+.esHero .soft{background:#171727a8;border-color:#ffffff45}
+.esLine{flex:1;display:flex;align-items:center;gap:5px;border-bottom:1px solid var(--line)}
+.esLine:last-of-type,.esChannels .esLine:nth-last-child(2){border:0}
+.esChoice{justify-content:flex-start;flex:1;min-width:0;text-align:left;padding:8px 6px;margin-left:-6px;gap:14px;height:calc(100% - 8px);white-space:normal}
+.esChoice b,.esChoice small{display:block}
+.esChoice b{font-weight:600;font-size:15px;color:var(--ink)}
+.esChoice small{margin-top:5px;font-size:12px;color:var(--mut);letter-spacing:.25px}
+.esChoice:hover b{color:var(--lime)}
+.esMark{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none}
+.src0{background:#ff435513;color:var(--lime)}
+.src1{background:#b680ff22;color:#c49aff}
+.src2{background:#ff51511a;color:#ff7373}
+.esFoot,.esInfo{display:flex;align-items:center;gap:6px}
+.esFoot{padding-top:7px}.esInfo{justify-content:center;line-height:1.5}
+.esSeries{margin:2px 0 10px}.esVods .text{flex-direction:row-reverse;padding-right:0}
+.esThumb{flex:none;display:grid;place-items:center;width:116px;height:64px;background-position:center;background-size:cover;border-radius:8px;box-shadow:inset 0 0 0 1px #ffffff20}
+.esThumb i{display:grid;place-items:center;background:#090b12ae;color:white;border-radius:50%;border:1px solid #ffffff8f;width:29px;height:29px}
+.esChoice:hover i{background:var(--lime);color:#111}
+#esSchedule{margin-top:6px;display:grid;flex:1}
+.esTime{display:grid;grid-template-columns:52px 59px minmax(0,1fr) auto;align-items:center;min-height:37px;font-size:13px;color:#d4d9e1;border-bottom:1px solid var(--line)}
+.esTime span:first-child,.esTime b,.esTime small{font-variant-numeric:tabular-nums;color:var(--mut)}
+.esTime b{font-size:14px;color:var(--ink);font-weight:600}
+.esTime:last-child{border:0}
+.esTime.nextSlot{border-radius:6px;background:#ff435511;margin-inline:-8px;padding:0 8px;border-color:transparent}
+.esTime.nextSlot,.esTime.nextSlot *{color:var(--lime)}
+@media(max-height:860px){.navTitle{margin-top:12px}#nav button{min-height:36px;padding-block:6px}}
+@media(max-height:790px){.navTitle{margin-top:8px}#nav button{min-height:33px;padding-block:5px}#nav{gap:2px}#season{margin-block:8px 4px}}
+@media(max-height:715px){.brand{height:56px;min-height:50px}.navTitle{margin-block:6px 2px}#nav button,#utility button{min-height:30px;padding-block:4px}#nav{gap:1px}}
+@media(max-width:1110px){.esGrid{grid-template-columns:minmax(0,1.1fr) minmax(326px,1fr)}.esGrid .panel{padding:14px}.esThumb{width:90px;height:56px}.esChoice{gap:9px}.esChoice b{font-size:14px}.esHero{padding:20px}.esTime{grid-template-columns:46px 50px minmax(0,1fr) auto}}
+@media(max-width:900px){#esStatus{font-size:11px}.esTime{font-size:12px}.esChoice b{font-size:13px}.esHero .row button{padding-inline:11px}.esThumb{width:75px;height:50px}.esGrid{grid-template-columns:minmax(0,1fr) minmax(305px,.95fr)}}
+@media(max-width:860px){body:not(.folded) .esGrid{grid-template-columns:minmax(0,1fr)}body:not(.folded) #esStatus{max-width:102px}}
+@media(max-width:755px){.esGrid{grid-template-columns:minmax(0,1fr)}#esStatus{max-width:100px}}
+body[data-tab="10"] main{padding-bottom:20px}

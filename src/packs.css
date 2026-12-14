@@ -1,0 +1,85 @@
+/* Pack ledger */
+.pkWrap{container-type:inline-size;display:grid;gap:var(--space);min-width:0}
+.pkHero{background:radial-gradient(ellipse 29% 150% at 10% 53%,#ad162f57,#87132b13 70%,transparent),linear-gradient(109deg,#260f19,#1e141b 49%,#19171d 87%);border:1px solid #5a252f;border-radius:14px;display:grid;grid-template-columns:minmax(115px,19%) minmax(0,1fr) minmax(191px,24%);align-items:center;padding:24px 28px 24px 15px;gap:clamp(16px,2.5cqw,40px);font-variant-numeric:tabular-nums}
+.pkArt{width:100%;max-width:215px;justify-self:center}
+.pkCaption{display:flex;align-items:center;gap:11px;font-size:17px;font-weight:700;letter-spacing:.6px}
+#pkStatus{border-radius:5px;background:#ff526220;color:#ff8390;font-size:12px;padding:2px 8px;font-weight:500;letter-spacing:.5px}
+.pkCounts{display:flex;gap:clamp(22px,6cqw,125px);margin:19px 0 14px}
+.pkCounts small{display:block;color:#c3bac3;font-size:13px;margin-bottom:4px}
+.pkCounts b{font:bold clamp(36px,4.2cqw,56px)/1.1 var(--display);letter-spacing:-1.2px}
+.pkCounts #pkLeft{color:#ff6371}
+.pkCounts em{font:normal 15px var(--display);color:#c7bfc4}
+.pkMeter{position:relative;height:9px;border-radius:3px;background:#ffffff17;overflow:hidden}
+.pkMeter i{display:block;height:100%;background:linear-gradient(90deg,#c9143a,#ff4a56 80%,#ff986e)}
+.pkMeter:after{position:absolute;content:"";inset:0;background:repeating-linear-gradient(to right,transparent 0,transparent calc(10% - 2px),#20141b calc(10% - 2px),#20141b 10%)}
+#pkHint{font-size:12px;color:#c6bac2;margin-top:10px;min-height:19px}
+.pkStats{border-left:1px solid #ffffff19;padding-left:clamp(15px,2.6cqw,41px)}
+.pkStats>div{display:flex;align-items:center;gap:9px;min-height:49px;font-size:13px;color:#c6c2ce}
+.pkStats>div+div{border-top:1px solid #ffffff10}
+.pkStats b{color:var(--ink);font:600 22px var(--display);margin-left:auto}
+.pkStats svg{color:#fc6474}
+.pkGrid{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);gap:var(--space)}
+.pkGrid .panel{padding:20px 22px}
+.pkInputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:17px}
+.pkGrid label,.pkEarned{color:#bfbec8;gap:6px;font-size:13px}
+.pkGrid input:not([type=checkbox]),.pkGrid select{height:39px;padding:7px 11px}
+.pkGrid input:not([type=checkbox]){font:500 17px var(--display)}
+.pkEarned{display:grid;align-content:start}
+.pkEarned b{display:flex;align-items:center;background:#ff4f6310;border:1px solid #ff4e6129;border-radius:7px;height:39px;padding:0 12px;color:#ff7883;font-size:15px}
+.pkDeduct,.pkQuick{border-top:1px solid #ffffff12;padding-top:16px}
+.pkDirect{grid-template-columns:minmax(120px,.9fr) minmax(0,1.9fr);align-items:end}
+.pkNote,.pkDirect p{font-size:12px;color:#a6a4b2;line-height:1.75;margin:13px 0 0}
+.pkCycle .seg{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px}
+.pkCycle .seg button{min-height:30px}
+.pkAnchor{display:flex;gap:12px;align-items:end;margin-top:15px}
+.pkAnchor label{flex:1;min-width:0}
+.pkAnchor button{height:39px;padding-inline:15px}
+.pkCheck{display:flex;align-items:center;margin:16px 0;cursor:pointer}
+.pkCheck input{flex:none;margin:0 4px 0 0}
+.pkQuick{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.pkQuick b{margin-right:auto;font-size:13px}
+.pkQuick button{font-size:12px;gap:3px}
+.pkQuick button svg{width:14px}
+.pkFoot,.pkFoot>span{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pkFoot{flex-wrap:wrap;color:var(--mut);font-size:12px}
+.pkFoot small{font-size:12px}
+.pkCaution{color:#ffc480!important}
+.pkRules h3{font-size:15px}
+.pkRules p{font-size:14px;line-height:1.8;color:#c1bfca;margin:6px 0 14px}
+.pkRules small{color:var(--mut)}
+@container(max-width:940px){
+ .pkGrid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+ .pkGrid .panel{padding:16px}
+ .pkInputs{gap:11px}
+ .pkHero{padding:18px 18px 18px 9px;grid-template-columns:15% minmax(0,1fr) minmax(160px,23%);gap:16px}
+ .pkStats>div{gap:6px}.pkStats b{font-size:19px}
+ .pkQuick{gap:5px}.pkQuick button{padding-inline:6px}
+ .pkCounts{gap:26px;margin:12px 0}
+ .pkGrid .seg button{padding-inline:8px}
+}
+@container(max-width:790px){
+ .pkGrid{grid-template-columns:minmax(0,1fr)}
+ .pkHero{grid-template-columns:16% minmax(0,1fr) 25%}
+ .pkCaption{font-size:16px}.pkCounts b{font-size:33px}
+ .pkStats{padding-left:11px}.pkStats svg{display:none}
+ .pkStats>div{min-height:42px;font-size:12px}
+ .pkGrid .panel{padding:18px}
+}
+@container(max-width:630px){
+ .pkHero{grid-template-columns:22% minmax(0,1fr);padding:16px}
+ .pkStats{grid-column:1/-1;border:0;border-top:1px solid #ffffff13;padding:8px 0 0;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+ .pkStats>div,.pkStats>div+div{border:none;min-height:26px;gap:8px}
+ .pkFoot .row{margin-left:auto}
+}
+@container(max-width:470px){
+ .pkArt{display:none}.pkHero{grid-template-columns:minmax(0,1fr)}.pkInputs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pkAnchor{flex-wrap:wrap}.pkGrid .panel{padding:12px}.pkGrid label,.pkEarned{font-size:12px}
+}
+@media(max-height:1070px){#nav button{min-height:35px;padding-block:5px}.navTitle{margin-top:12px}#utility button{padding-block:5px}}
+@media(max-height:970px){#nav{gap:1px}#nav button{min-height:32px;padding-block:4px}.navTitle{margin-block:9px 3px}#season{margin-block:9px}.local{padding-top:8px;margin-top:5px}.brand{margin:0;min-height:60px;height:66px}}
+@media(max-height:865px){#nav button,#utility button{min-height:30px;padding-block:3px}.navTitle{margin-block:6px 2px}#season{padding-block:7px;margin-block:6px}}
+@media(max-height:816px){#season{display:none}#nav button{min-height:32px}}
+@media(max-height:748px){#nav button,#utility button{min-height:29px;padding-block:3px}.navTitle{margin-block:5px 2px}.brand{margin:0;min-height:48px;height:52px}}
+@media(max-height:695px){#nav button,#utility button{min-height:28px;padding-block:3px}.folded .navTitle{margin:4px}.navTitle{margin-block:3px 0;font-size:10px}aside{padding-block:0 6px}.local{padding-top:5px;margin-top:3px}}
+@media(max-height:615px){.brand{height:44px;min-height:44px}#nav button,#utility button{min-height:26px;padding-block:2px}#nav{gap:0}.navTitle{margin:3px 5px;height:1px;background:#373138;font-size:0}}
+

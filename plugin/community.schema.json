@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "跃点离线内容包 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "kind", "title", "author", "description", "items"],
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{2,39}$", "not": { "pattern": "[^a-z0-9-]" } },
+    "kind": { "enum": ["guide", "checklist", "training"] },
+    "title": { "$ref": "#/$defs/text", "maxLength": 36 },
+    "author": { "$ref": "#/$defs/text", "maxLength": 24 },
+    "description": { "$ref": "#/$defs/text", "maxLength": 120 },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "detail"],
+        "properties": {
+          "title": { "$ref": "#/$defs/text", "maxLength": 56 },
+          "detail": { "$ref": "#/$defs/text", "maxLength": 240 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[A-Za-z0-9㐀-鿿]",
+      "not": { "pattern": "[^ A-Za-z0-9㐀-鿿，。！？、：；…—「」“”《》（）%＋+-]" }
+    }
+  }
+}
