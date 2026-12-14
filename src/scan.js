@@ -6,7 +6,7 @@ function clearAuto(keepTotals){
   if(field.parentNode.classList.contains('filled')){field.value='';field.parentNode.classList.remove('filled')}
  }
 }
-async function loadImage(file){
+async function loadImage(file,seed=null){
  check(file.size<32*1024*1024,'截图超过 32 MB，请先裁剪。');
  if(!modal.open||!$('#recordForm'))record('',true);
  const request=++scanId;
@@ -35,7 +35,21 @@ async function loadImage(file){
   else {paint();recognize()}
  };
  canvas.onpointercancel=()=>{p=null;paint()};
- paint();modal.scrollTop=0;await recognize();
+ paint();modal.scrollTop=0;
+ if(!seed)return recognize();
+ const form=$('#recordForm');
+ form.dataset.receipt=seed.id;
+ const time=seed.file.lastModified,fromFile=Number.isFinite(time)&&time>=1548979200000&&time<=Date.now();
+ if(fromFile)$('#at').value=datetime(time);
+ const options=chosenOptions(),d=seed.fields;
+ if(seed.reading.data.rp!=null)$('#playMode').value=modes[0];
+ else if(modes.includes(options.mode))$('#playMode').value=options.mode;
+ changeMode();
+ if(d?.map&&modeMaps(modes.indexOf(get('playMode'))).includes(d.map))$('#playMap').value=d.map;
+ if(d?.legend&&names.includes(d.legend))$('#legend').value=d.legend;
+ fillRecognition(seed.reading,$('#readStatus'),true);
+ if(fromFile)$('#recordHint').textContent='时间取自图片修改时间，请确认地图、传奇和对局时间。';
+ if(intakeState.items.length>1)$('#readStatus').insertAdjacentHTML('afterend',btn('desk-intake','回到收件箱','tray','text sm'));
 }
 async function recognize(area=[0,0,1,1]){
  const img=sourceImage;if(!img)return;
@@ -50,21 +64,25 @@ async function recognize(area=[0,0,1,1]){
   const lines=await api('ocr',{image:canvas.toDataURL('image/png').split(',')[1]});
   if(turn!==scanId||!modal.open||!status.isConnected)return;
   out.textContent=lines.map(l=>l.text).join('\n')||'未读取到文字';out.hidden=false;
-  const {data,multi}=parseLines(lines);
-  let n=0;
-  for(const [k,v] of Object.entries(data)){
-   const el=$('#'+k);
-   if(!el.disabled&&el.value===''){el.value=v;el.parentNode.classList.add('filled');n++}
-  }
-  status.textContent=n?'已试填 '+n+' 项（绿色边框），请逐项核对后保存。手填值不会被覆盖。':'未找到可试填的空项。请框选个人数据，或参照下方文字手填。';
-  if(multi)status.textContent='检测到多组数据，请在图上框选自己的数据栏。个人击杀、助攻和伤害暂不填写。';
+  fillRecognition(parseLines(lines),status);
  }catch(err){if(turn===scanId)status.textContent='识别失败，可手填。'+err.message}
+}
+function fillRecognition({data,multi},status,cached=false){
+ let n=0;
+ for(const [k,v] of Object.entries(data)){
+  if(!Object.hasOwn(ocrLabels,k))continue;
+  const el=$('#'+k);
+  if(!el.disabled&&el.value===''){el.value=v;el.parentNode.classList.add('filled');n++}
+ }
+ status.textContent=n?'已试填 '+n+' 项（绿色边框），请逐项核对后保存。手填值不会被覆盖。':'未找到可试填的空项。请框选个人数据，或手动填写。';
+ if(multi)status.textContent='检测到多组数据，请在图上框选自己的数据栏。个人击杀、助攻和伤害暂不填写。';
+ else if(cached)status.textContent+=' 可拖框重识别。';
 }
 function wasCropped(area){return area[2]<1||area[3]<1}
 document.addEventListener('paste',e=>{
  if(modal.open&&!$('#recordForm'))return;
  const file=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));
- if(file){e.preventDefault();if(tab===13&&!modal.open)dropImport(file);else if(tab===9&&!modal.open)loadRingImage(file,true);else if(tab===12&&!modal.open)readPackFile(file,true).catch(err=>toast(err.message));else loadImage(file)}
+ if(file){e.preventDefault();if(!modal.open&&tab===0&&!real){receiveImages([file]);return}if(tab===13&&!modal.open)dropImport(file);else if(tab===9&&!modal.open)loadRingImage(file,true);else if(tab===12&&!modal.open)readPackFile(file,true).catch(err=>toast(err.message));else loadImage(file)}
 });
 $('#imageFile').onchange=e=>{const f=e.target.files[0];if(f)loadImage(f);e.target.value=''};
 $('#jsonFile').onchange=async e=>{

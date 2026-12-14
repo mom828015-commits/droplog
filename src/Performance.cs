@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -84,7 +85,11 @@ sealed class Budget:IDisposable {
         }
     }
 #endif
-    public object Read(bool? change){
+    long panelTime,panelCost;
+    string panelSignature="";
+    double panelCpu=-1;
+    ClipBuffer panelEncoder;
+    public object Read(bool? change,List<int> webIds=null){
         if(change.HasValue){
             File.WriteAllText(path,change.Value?"1":"0");enabled=change.Value;
             if(!enabled){busy=false;hot=cool=critical=0;var c=capture();if(c!=null){c.Conserve(false);if(c.Clips!=null)c.Clips.Conserve(false);}}
@@ -92,7 +97,35 @@ sealed class Budget:IDisposable {
         inspectUntil=clock.ElapsedMilliseconds+3800;
         if(!timer.Enabled)Wake();
         var live=capture();var clips=live!=null?live.Clips:null;
-        return new{cpu=cpu,cores=Environment.ProcessorCount,total=ram,available=free,app=own,memory=appMiB,
+        double measured=own;
+        long totalMiB=appMiB;
+        int views=0;
+        if(webIds!=null&&webIds.Count>0){
+            // The lightweight guard stays independent of this UI-only measurement.
+            long video=0,videoMemory=0,then=clock.ElapsedMilliseconds;
+            if(clips!=null)clips.Usage(out video,out videoMemory);
+            self.Refresh();
+            long ticks=self.TotalProcessorTime.Ticks+video,bytes=self.PrivateMemorySize64+videoMemory;
+            webIds.Sort();
+            string signature="";
+            foreach(int id in webIds){
+                if(id==self.Id)continue;
+                try{
+                    using(var proc=Process.GetProcessById(id)){
+                        long part=proc.TotalProcessorTime.Ticks,privateBytes=proc.PrivateMemorySize64;
+                        ticks+=part;bytes+=privateBytes;views++;signature+="/"+id;
+                    }
+                }catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+            }
+            long elapsed=then-panelTime;
+            bool same=signature==panelSignature&&panelEncoder==clips&&elapsed<6200&&ticks>=panelCost;
+            if(!same||elapsed>=550){
+                panelCpu=same&&elapsed>0?Math.Min(100,Math.Round((ticks-panelCost)/100.0/Environment.ProcessorCount/elapsed,2)):-1;
+                panelTime=then;panelCost=ticks;panelSignature=signature;panelEncoder=clips;
+            }
+            if(views>0){measured=panelCpu;totalMiB=bytes>>20;}
+        }
+        return new{cpu=cpu,cores=Environment.ProcessorCount,total=ram,available=free,app=measured,memory=totalMiB,views=views,
             enabled=enabled,reduced=busy,watch=live!=null,engine=clips!=null&&clips.Active?clips.Engine:"未录制",
             ff=ClipBuffer.EncoderPath()!=null};
     }

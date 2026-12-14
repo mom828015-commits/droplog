@@ -52,12 +52,12 @@ function showKey(){
 }
 function reviewList(){
  const pending=db.rows.filter(r=>r.origin==='auto'&&r.review);
- return `<div class="between"><h2>待复核　<span class="muted small">${pending.length} 局</span></h2>${btn('go','全部对局','arrow','text',2)}</div>
- ${pending.length?pending.slice(0,6).map(r=>`<div class="listrow trow" data-act="edit" data-v="${r.id}"><div class="rankNo">${r.place?'#'+r.place:'—'}</div><div class="grow"><b>${r.legend} · ${r.map}</b><small class="muted">${fmt(r.at)}　${r.mode} · ${sourceLabel(r)}</small></div><div class="right"><b>${nfmt(r.kills)} 击杀 / ${nfmt(r.damage)} 伤害</b><small>${amount(r.rp)} RP</small></div>${icon('edit',16)}</div>`).join(''):'<p class="hint top">新识别的对局会在这里显示。点击可补充死亡数、净 RP，或修正地图和传奇。</p>'}`;
+ return `<div class="between"><h2>待核对　<span class="muted small">${pending.length} 局</span></h2>${btn('go','全部对局','arrow','text',2)}</div>
+ ${pending.length?pending.slice(0,6).map(r=>`<div class="listrow trow" data-act="edit" data-v="${r.id}"><div class="rankNo">${r.place?'#'+r.place:'—'}</div><div class="grow"><b>${r.legend} · ${r.map}</b><small class="muted">${fmt(r.at)}　${r.mode} · ${sourceLabel(r)}</small></div><div class="right"><b>${nfmt(r.kills)} 击杀 / ${nfmt(r.damage)} 伤害</b><small>${amount(r.rp)} RP</small></div>${icon('edit',16)}</div>`).join(''):'<p class="hint top">识别不清的对局会留在这里，核对后再计入统计。</p>'}`;
 }
 function watchStatus(){
- return `<div class="between wrap"><h2 class="row">${icon('photo',20)}窗口识别</h2><span class="pill ${watch.live?'positive':''}">${watch.live?'运行中':'未运行'}</span></div>
- <p class="hint top" id="watchText">${esc(watch.status)}</p>`;
+ return `<div class="between wrap"><h2 class="row">${icon('photo',20)}自动识别结算</h2><span class="pill ${watch.live?'positive':''}">${watch.live?'运行中':'未运行'}</span></div>
+ <p class="hint top" id="watchText">${esc(watch.live||watch.started?watch.status:'可以先开启，再启动 Apex。检测到唯一游戏窗口后自动连接。')}</p>`;
 }
 let paneMark=[];
 function paintFusion(){
@@ -66,45 +66,54 @@ function paintFusion(){
 }
 function updateAuto(){
  if(inGame||document.hidden)return;
+ paintSession();
  updateBadge();
  if(real)return;
  if(tab===12)refreshTracker();
  if($('#autoBar'))refreshPanel($('#autoBar'),barInner());
  if(tab!==7||!$('#watchText'))return;
  const text=watch.status+(watch.live?' · 已识别 '+watch.frames+' 帧 · 已保存 '+watch.saved+' 局':'');
- $('#watchText').textContent=text;
+ if(watch.live||watch.started)$('#watchText').textContent=text;
  $('#watchState .pill').className='pill '+(watch.live?'positive':'');
  $('#watchState .pill').textContent=watch.live?'运行中':'未运行';
  paintFusion();
  refreshPanel($('#rankSync'),syncCard());
- const review=$('#reviewList');if(review._rows!==db.rows){refreshPanel(review,reviewList());review._rows=db.rows}
+ const review=$('#reviewList');if(review&&review._rows!==db.rows){refreshPanel(review,reviewList());review._rows=db.rows}
  if($('#endWatch')&&!watch.live)autoPage();
 }
 async function windowsList(){
  const target=$('#windows');if(!target||watch.live)return;
  const list=await api('gamesList');if(!target.isConnected)return;
- target.innerHTML=list.length?list.map((w,i)=>`<option value="${esc(w.key)}">${esc(w.name)}${list.length>1?' · '+(i+1):''}${w.paused?'（已最小化）':''}</option>`).join(''):'<option value="">未检测到 Apex，请打开游戏后刷新</option>';
+ const previous=target.value;
+ target.innerHTML=list.length?(list.length>1?'<option value="">有多个窗口，请选择一个</option>':'')+list.map((w,i)=>`<option value="${esc(w.key)}">${esc(w.name)}${list.length>1?' · '+(i+1):''}${w.paused?'（已最小化）':''}</option>`).join(''):'<option value="">未检测到 Apex，可以先开启等待</option>';
+ if(previous&&list.some(w=>w.key===previous))target.value=previous;
 }
 function autoPage(){
  if(real){view.innerHTML='<div class="panel">'+empty('当前为演示模式','自动记录仅在真实档案中运行。',btn('demo','退出演示','close'))+'</div>';return}
  const opt=watch.live?watch.opts:chosenOptions(),live=watch.live;
- view.innerHTML=`<div class="panel" id="fusionPane">${fusionPane()}</div><div class="split"><div class="panel lookup">
- <div id="watchState">${watchStatus()}</div>
- <div class="between wrap top"><b>${esc(profileLabel())}</b>${btn('go','切换档案','profile','text',6)}</div>
- ${live?`<div class="running top"><i class="dot"></i> 正在读取所选 Apex 窗口 <div class="hint top">${opt.economy?'省资源':'快速识别'}　·　${opt.mode}　·　${esc(opt.nickname)||'未设昵称'}　·　${opt.legend||'自动判断传奇'}</div></div>
- <div class="top row wrap" id="endWatch">${btn('auto-stop','停止记录','close','warn')}${btn('go',watch.clips?'片段录制中':'开启录像','film','soft',11)}</div>`:`
+ view.innerHTML=`<div id="deskRecorder"></div><section class="panel autoFocus">
+ <div class="between wrap"><div id="watchState">${watchStatus()}</div><div class="row">${live?
+ `<div class="row wrap" id="endWatch">${btn('go',watch.clips?'查看录像':'开启录像','film','soft',11)}${btn('auto-stop','停止记录','close','warn')}</div>`:
+ `${btn('auto-test','识别自检','shield','text sm')}${btn('auto-start','开启自动记录','circlePlay','primary')}`}</div></div>
+ <div class="recordChoices">${live?
+ `<p class="running"><i class="dot"></i> 已连接所选 Apex 窗口　·　${opt.economy?'省资源':'快速识别'}　·　${esc(opt.mode)}　·　${esc(opt.nickname)||'未设昵称'}　·　${esc(opt.legend)||'自动判断传奇'}</p>`:
+ `<label class="row" title="关闭后使用省资源模式"><input id="fastScan" type="checkbox" class="replayToggle" role="switch" ${opt.economy?'':'checked'}><span>快速识别<small>结算页建议停留 2 秒，关闭后 4 秒</small></span></label>
+ <label class="row"><input type="checkbox" class="replayToggle" role="switch" id="autoClip"><span>同时录像<small>${soundLabel(clipOptions(db.cfg.clipPrefs))} · 麦克风默认关</small></span></label>
+ ${btn('go','录像设置','film','text sm',11)}`}</div>
+ ${live?'':`<details id="autoAdvanced"><summary><b>识别设置</b><span>自动选窗口　·　${esc(opt.mode)}　·　${esc(opt.nickname)||'自动找个人栏'}</span></summary>
  <label class="top">游戏窗口<div class="row"><select id="windows"><option value="">查找 Apex 窗口…</option></select>${btn('auto-refresh','刷新','','soft')}</div></label>
  <div class="twocol top"><label>游戏内显示名<input id="alias" value="${esc(opt.nickname)}" placeholder="识别多人结算时使用" maxlength="48"></label>
  <label>个人数据栏<select id="column">${['自动匹配昵称','左栏','中栏','右栏'].map((n,i)=>{const k=['auto','left','middle','right'][i];return `<option value="${k}" ${k===opt.position?'selected':''}>${n}</option>`}).join('')}</select></label>
  <label>默认模式${select('autoMode',modes,opt.mode)}</label><label>未识别传奇时${select('fallbackLegend',names,opt.legend,'留待复核')}</label></div>
- <div class="clipHook between wrap top"><label class="row"><input type="checkbox" class="replayToggle" role="switch" id="autoClip">同时录像 · ${soundLabel(clipOptions(db.cfg.clipPrefs))}</label>${btn('go','录像设置','film','text',11)}</div>
- <div class="row top wrap">${btn('auto-start','开始自动记录','photo','primary')}${btn('auto-test','本地识别自检','shield','text')}<label class="row" title="关闭后切换到省资源模式"><input id="fastScan" type="checkbox" class="replayToggle" role="switch" ${opt.economy?'':'checked'}>快速识别</label></div>`}
- <div class="between wrap top"><span class="hint">${live&&watch.packOnly?'仅追踪礼包，停止后可开启战绩识别':tracked()?'正在同步追踪礼包':trackLog().follow?'启动后同时追踪礼包':'礼包追踪未联动'}</span>${btn('go','礼包估算','pack','text sm',12)}</div>
- <p class="hint top"><b>结算页建议停留</b>　快速识别 2 秒 · 省资源模式 4 秒</p><details class="howItWorks"><summary>哪些对局会自动入库？</summary><p class="hint">净分或战绩连续两次一致即入库，单帧净分与前后总分相符时可补录，其余在上方核对。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div>
- <div class="stack"><div id="rankSync" class="panel">${syncCard()}</div>
- <div class="panel"><h2>${icon('lock')}隐私与范围</h2><p class="hint top">只捕获所选游戏窗口，不读取其他窗口、游戏内存或网络流量。默认仅识别结算。录像和声音仅保存在本机。在此启动录像不会打开麦克风。退出后需重新开启。</p></div></div></div>
- <div class="panel" id="reviewList">${reviewList()}</div>`;
- if(!live)windowsList();
+   <label class="row top"><input id="autoVerify" class="replayToggle" type="checkbox" role="switch" ${opt.verify?'checked':''}>本人结算自动计入统计 <small>需自动匹配昵称，且战绩连续两次一致。</small></label></details>`}
+ <div class="between wrap top"><div class="row wrap"><span class="hint">${esc(profileLabel())}</span>${btn('go','切换档案','profile','text sm',6)}</div>
+ <div class="row"><span class="hint">${live&&watch.packOnly?'仅追踪礼包':tracked()?'正在同步追踪礼包':trackLog().follow?'启动后同时追踪礼包':'礼包追踪未联动'}</span>${btn('go','礼包估算','pack','text sm',12)}</div></div></section>
+ <div class="panel" id="reviewList">${reviewList()}</div>
+ <div class="panel" id="fusionPane">${fusionPane()}</div>
+ <div class="split"><div id="rankSync" class="panel">${syncCard()}</div>
+ <div class="panel"><h2>${icon('lock')}隐私与范围</h2><p class="hint top">只捕获所选游戏窗口，不读游戏内存或网络流量。录像保存在本机。可在「设置与更新」随时停止联动。</p>
+ <details class="howItWorks"><summary>哪些对局会自动入库？</summary><p class="hint">净分或战绩连续两次一致即入库。开启本人结算自动计入时，还要认出昵称、真实地图、传奇和成绩，排位还需明确净 RP。单帧净分与前后总分相符时可补录，其余在上方核对。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div></div>`;
+ if(!live)windowsList();paintSession();
 }
 async function selfCheck(){
  const c=document.createElement('canvas');c.width=880;c.height=530;
@@ -119,7 +128,7 @@ async function autoAction(a,v,el){
  if(real)return;
  switch(a){
  case 'auto-refresh':return windowsList();
- case 'auto-start':return startWatch(get('windows'),{nickname:get('alias').trim(),position:get('column'),mode:get('autoMode'),legend:get('fallbackLegend'),economy:!$('#fastScan').checked},$('#autoClip').checked?clipOptions(db.cfg.clipPrefs):null);
+ case 'auto-start':return startWatch(get('windows'),{nickname:get('alias').trim(),position:get('column'),mode:get('autoMode'),legend:get('fallbackLegend'),economy:!$('#fastScan').checked,verify:$('#autoVerify').checked},$('#autoClip').checked?clipOptions(db.cfg.clipPrefs):null);
  case 'auto-stop':return stopWatch();
  case 'auto-test':return selfCheck();
  case 'auto-key':if(feed.active)return toast('请先停止定时同步。');return showKey();

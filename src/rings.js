@@ -79,22 +79,23 @@ function ringExplore(skip=ring.mode===0?ring.game:-1){
  const cur=ringCurrent();
  ring.similar=ringLook(ring.map,ring.step,cur,skip);
  ring.guide=cur?ringGuide(cur,ring.similar):null;
- ring.forecast=null;
- if(ring.mode===1&&ring.guide){
-  // Average local movements with a distance weight. Keep predicted disk inside the current ring.
-  const totals=[0,0,0];let sum=0;
-  for(const {p,dist} of ring.similar){
-   const w=1/(.08+dist);sum+=w;
-   p.forEach((x,j)=>totals[j]+=w*x);
-  }
-  const q=totals.map(x=>x/sum),d=ringDist(cur,q),f=Math.min(1,(cur[2]-q[2])/(d||1));
-  ring.forecast=[cur[0]+f*(q[0]-cur[0]),cur[1]+f*(q[1]-cur[1]),q[2]];
+ ring.forecast=ring.mode===1&&ring.guide?historicalCenter(cur,ring.similar):null;
+}
+// Both the map and screenshot comparison use identical, unrounded predictions.
+function historicalCenter(cur,similar){
+ if(!cur||similar.length<3)return null;
+ const totals=[0,0,0];let sum=0;
+ for(const {p,dist} of similar){
+  const w=1/(.08+dist);sum+=w;
+  p.forEach((x,j)=>totals[j]+=w*x);
  }
+ const q=totals.map(x=>x/sum),d=ringDist(cur,q),f=Math.min(1,(cur[2]-q[2])/(d||1));
+ return [cur[0]+f*(q[0]-cur[0]),cur[1]+f*(q[1]-cur[1]),q[2]];
 }
 function ringInfo(){
  dialog('看懂你的第一张圈图',`<div class="stack"><div><h3>① 先看白圈</h3><p class="hint">白线是本轮安全区。点一个你想提前站的位置，揭晓后，绿圈内的点就算入圈，不要求正中圆心。图上的上方为北。</p></div>
  <div><h3>② 用历史样本作参考</h3><p class="hint">默认使用 S31 实图。滚轮缩放，拖动平移。地名是辅助译名，EN 可切换原名。探圈台仅显示可能位置。可选热图表示历史第 4 圈圆心分布。金点把同地图、同轮次、起点相近的圈心偏移按半径缩放后移到当前圈。蓝色菱形选自中心附近的网格，优先覆盖较多样本。练习时会排除本题。</p></div>
- <div><h3>③ 截图猜圈</h3><p class="hint">在本页按 Ctrl + V，或点「截图猜圈」选择北向朝上、未缩放的大地图。识别到多个白圈时默认选最外一圈，可切换轮次。蓝色虚线为相似样本加权估计，越近的样本权重越高。看错了可在图上点圆心，再修正圈边。截图只在本机内存中处理。</p></div>
+ <div><h3>③ 截图猜圈</h3><p class="hint">在本页按 Ctrl + V，或点「截图猜圈」选择北向朝上、未缩放的大地图。多圈截图从收件箱打开时默认看最新一圈，也可切换轮次。蓝色虚线为相似样本加权估计，越近的样本权重越高。看错了可在图上点圆心，再修正圈边。截图只在本机内存中处理。</p></div>
  <div><h3>④ 再看能不能走</h3><p class="hint">样本来自往期赛事和视频，蓝点未排除水面和障碍。站点要能到达、有遮挡，并且留有第二个出口。地形改版或比例不一致时，请以游戏内地图为准。</p></div>
  <div class="hint">ALGS 历史研究样本 · 460 场记录去掉 9 条重复轨迹和 2 条异常轨迹，保留 449 场。数据来源为 Apex Legends Status，经 Ge1sT0327 整理。视频作者 PLB_258 · 另加入 546 组视频圈型，按画面估算坐标，缺失轮次自动跳过。覆盖次数不代表预测概率。</div>
  <div class="row wrap">${btn('link','地图来源','link','soft sm',12)}${btn('link','样本来源','link','soft sm',10)}${[1,2,4].map(m=>btn('link',maps[m]+'视频','link','soft sm',videoLinks[m])).join('')}${btn('close','知道了','','primary sm')}</div></div>`);
@@ -135,6 +136,7 @@ function ringPage(){
   if(e.key==='Enter'&&t.pick){e.preventDefault();ringAction('ring-submit').catch(e=>toast(e.message))}
  };
  ringPanel();
+ guideRing();
 }
 function ringChoose(p){
  const t=ring,cur=ringCurrent();

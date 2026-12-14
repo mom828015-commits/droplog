@@ -1,0 +1,82 @@
+#reviewDock{margin-bottom:13px;gap:11px}
+#reviewDock .deskPending{color:var(--gold);border-color:#7c553a}
+#visitDiary{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+#visitDiary .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0;padding:14px 8px;border-radius:12px;background:#14161c}
+#visitDiary .stat{padding:0 13px;border-color:var(--line)}
+#visitDiary .statIco{display:none}
+#visitDiary .stat .num{font-size:26px;margin:3px 0}
+#visitDiary small,.deskReviewLine small,.circlePair small,#cleanList small,.reviewEvidence small{font-size:12px;color:var(--mut)}
+.deskChart{display:grid;gap:7px;padding:17px;background:#15161b;border:1px solid var(--line);border-radius:12px}
+.deskChart svg{width:100%;max-height:170px;color:var(--tone);overflow:visible}
+.deskChart .chartBase{stroke:#545763;stroke-width:1;stroke-dasharray:5 5;fill:none}
+.deskChart circle{stroke:var(--tone);stroke-width:2;fill:#191b20;cursor:pointer}
+.deskChart circle:hover,.deskChart circle:focus-visible{fill:white;stroke-width:4}
+.deskReviewLine,.deskReviewLine button[data-act="desk-digest"]{display:flex;gap:9px;align-items:center;min-width:0}
+.deskReviewLine{border-top:1px solid #30313b}
+.deskReviewLine button[data-act="desk-digest"]{display:grid;grid-template-columns:45px minmax(137px,1.35fr) minmax(116px,1.05fr) minmax(70px,.58fr) 16px;flex:1;text-align:left;padding:12px 8px}
+.deskReviewLine button[data-act="desk-digest"]:hover{background:#282a32}
+.deskReviewLine button>span,.deskReviewLine strong{font-size:13px;min-width:0}
+.deskReviewLine button>b{text-align:center;font:600 19px var(--display);color:#cbced9}
+.deskReviewLine button>b.deskChampion{color:var(--gold)}
+.deskReviewLine small,.circlePair small,#cleanList small,.reviewEvidence small{display:block;margin-top:3px;overflow-wrap:anywhere}
+.deskReviewLine strong{text-align:right}
+.deskReviewLine svg{color:var(--mut)}
+.deskReviewLine .row{gap:3px}
+.deskReviewList{max-height:42vh}
+#reviewQueue .deskReviewList{margin-top:14px;max-height:55vh}
+.deskMatchBanner,.deskNumbers{display:flex;align-items:center;gap:22px}
+.deskMatchBanner{padding:25px 23px;min-height:154px;border-radius:13px;background:linear-gradient(97deg,#11131ae8,#0d1016a1),var(--match-art,none) center/cover no-repeat,#20222b}
+.deskMatchBanner>div{margin-right:auto}
+.deskMatchBanner small{color:#dadde6}
+.deskMatchBanner h2{font-size:22px;margin-top:9px}
+.deskMatchBanner strong{font:700 42px var(--display);color:var(--gold)}
+.deskMatchBanner>b{font:600 26px var(--display)}
+.deskNumbers{gap:0;margin:18px 0;padding:5px 0}
+.deskNumbers>div{flex:1;text-align:center;border-left:1px solid var(--line)}
+.deskNumbers>div:first-child{border:0}
+.deskNumbers span{font-size:13px;color:var(--mut)}
+.deskNumbers b{display:block;font:600 25px var(--display);margin-top:6px}
+.deskNote{white-space:pre-wrap;overflow-wrap:anywhere;padding:13px 17px;margin-top:12px;border-left:2px solid var(--tone);background:#111318}
+.reviewEvidence{margin:0 0 14px;padding-bottom:13px;border-bottom:1px solid var(--line)}
+.reviewEvidence span{font-size:12px;color:#b9bcc8}
+.reviewEvidence b{display:block;margin:5px 0;color:#f0eade;font-size:14px}
+.circleKey{gap:19px;font-size:13px}
+.circleKey span:nth-child(2){color:var(--mint)}
+.circleKey span:last-child{color:#76bbff}
+.circlePair{display:grid;grid-template-columns:145px minmax(0,1fr);gap:20px;align-items:center;padding:13px;border-radius:12px;background:#12151a}
+.circlePair h3{margin-bottom:7px}
+.circlePair p{font-size:13px}
+.circlePair svg{max-width:100%}
+.circlePair .row{margin-top:11px}
+button.clipStar{position:absolute;top:9px;right:48px;min-height:31px;width:31px;height:31px;padding:4px;color:#f8eae0;border-radius:9px;background:#0f1016cc;outline-offset:1px;border-color:#ffffff26}
+button.clipStar:hover{background:#30303c}
+#view button.clipStar[aria-pressed=true],#playerStar button[aria-pressed=true]{color:#ffd26f;background:#342820}
+.moments{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding-top:12px}
+.moments:empty{display:none}
+.moments small{color:var(--mut)}
+#cleanList,#cleanSelection{margin-top:14px;max-height:48vh}
+#cleanList label,#cleanSelection div{padding:9px 6px;border-top:1px solid var(--line);font-size:13px}
+#cleanList label{display:flex;gap:12px;align-items:center;cursor:pointer}
+#cleanList label:has(:checked){background:#e95a4714}
+#cleanList label span:last-child{margin-left:auto}
+#cleanList input{flex:none;accent-color:var(--tone);width:17px;height:17px}
+#clipMoments .soft{background:#2c2f38}
+@media(max-width:935px){.deskReviewLine .row svg{display:none}.deskReviewLine .row button{padding-inline:6px}#visitDiary .stat small{font-size:11px}.deskReviewLine{gap:5px}.deskReviewLine button[data-act="desk-digest"]{gap:6px;font-size:12px}.deskReviewLine button>span{font-size:12px}.deskPrefs .deskCard>svg{display:none}.deskPrefs .deskCard{padding-inline:11px}}
+
+.circlePair>svg{overflow:hidden;background:#0e141b;border-radius:10px}.deskReviewLine>button[data-act="desk-clips"]{flex:none}#verifyBlock label{font-weight:400}
+@media(max-height:625px){#sessionPanel #verifyBlock .deskSwitch span{display:flex;align-items:center;gap:8px;flex-wrap:wrap} #sessionPanel:has(#verifyBlock:not([hidden])) .sessionLead{display:none}}
+
+.chart circle[data-v]{cursor:pointer;stroke-width:1;transition:r .12s}
+.chart circle[data-v]:focus-visible,.chart circle[data-v]:hover{fill:white;r:6px;stroke:var(--tone);stroke-width:2}
+.lossPanel p{font-size:13px;margin:10px 0 12px;color:#e6e3e5}
+.lossPanel small,.deskRaw small{color:var(--mut);font-size:12px}
+.lossBars{display:grid;gap:4px;margin-bottom:13px}
+.lossBars button{display:grid;grid-template-columns:max-content minmax(35px,1fr) 50px 14px;padding:8px 4px;align-items:center;gap:9px;font-size:12px;text-align:left}
+.lossBars b{text-align:right;color:#ff9889;font:600 14px var(--display)}
+.lossBars svg{color:#9699a3}
+.lossTrack{background:#32333b;border-radius:20px;height:7px;overflow:hidden}
+.lossTrack i{display:block;height:100%;background:#ff7c68;border-radius:20px}
+.deskRaw{border-top:1px solid var(--line);margin-top:14px;padding-top:13px}
+.deskRaw summary{cursor:pointer;padding:1px 0;color:#d1d4dc;font-size:13px}
+.deskRaw small{margin-left:10px}
+@media(max-width:1020px){#view .deskTrendRow{grid-template-columns:minmax(0,1fr)}}

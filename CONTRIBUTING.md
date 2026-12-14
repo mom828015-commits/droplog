@@ -14,6 +14,13 @@
 - 只提交自有源码和去标识化测试。不要提交私人素材、服务密钥、SQLite 数据库、排行榜、配置、录屏、测试用户目录或二进制。
 - `node plugin/check.cjs` 校验插件。构建后运行 `node check-public.cjs` 校验资源缺失处理。原有 `src/tests.js` 包含对有授权内部资料的回归测试，不属于公开构建的必需输入。
 
+## 5.0 的入口
+
+- `src/desk.js` 控制首页、菜单和设置。`src/session.js` 负责授权、等待游戏、撤销和状态提示。任何采集功能都需要在原生端保留相应的权限检查。
+- `src/intake.js` 和 `src/Inbox.cs` 管理临时截图与文件夹。图片识别由 `src/visionJobs.js` 的本地工作线程和 Windows OCR 完成。不要把用户文件或内容包文本插入脚本。
+- `src/review.js` 计算本次小结、核对、战报和截图对照。`src/clips.js` 和 `src/Clips.cs` 管理只读回放、时间点和需要确认的回收站操作。
+- 改动时请检查 800 × 570 和 1440 × 900 两个尺寸，以及游戏存在、最小化、退出、切换本地档案、没有可用题库等状态。源代码检查不需要游戏、账号或真实截图。
+
 ## 发布一个版本
 
 1. 更新 `src/App.cs` 的四位 AssemblyVersion、AssemblyFileVersion，以及三位 AssemblyInformationalVersion。同步清单、界面和说明。
@@ -22,14 +29,14 @@
 ```powershell
 ./src/build.ps1 -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v4.1.0
+./release.ps1 -Repository owner/droplog -Tag v5.0.0
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v4.1.0
-git push origin v4.1.0
+git tag v5.0.0
+git push origin v5.0.0
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

@@ -33,7 +33,7 @@ static class PublicData {
         if(i<0||i>=urls.Length)throw new ArgumentException("未知数据源");
         var sw=Stopwatch.StartNew();
         try{
-            string data=await Read(urls[i]);
+            string data=await Read(urls[i],i==1||i==2);
             bool ok=false;
             switch(i){
                 case 0:ok=data.Contains("__NUXT_DATA__")&&data.Contains("rankedSchedule");break;
@@ -50,7 +50,7 @@ static class PublicData {
             // Windows curl supports modern TLS even on machines with legacy .NET defaults.
             // No shell, user URL, redirects, optional config file or saved session.
             var start=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"curl.exe"),
-                "-q --noproxy * --silent --fail "+(ranking?"--http1.1 --connect-timeout 9 --max-time 24 ":"--connect-timeout 3 --max-time 7 ")+"--max-filesize 3000000 \""+url+"\""){
+                "-q --noproxy * --silent --fail "+(ranking?"--http1.1 --compressed --connect-timeout 11 --max-time 32 ":"--connect-timeout 3 --max-time 7 ")+"--max-filesize 3000000 \""+url+"\""){
                 UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8
             };
             using(var p=Process.Start(start)){

@@ -92,7 +92,7 @@ async function save(change,msg='保存成功',background=false){
 }
 function resetFilter(){filters={};analysis={};historyPage=0;period=0;metric=0;focusRole='';search='';onlyFav=false}
 function demo(){
- if(watch.live||syncing||feed.active)return toast('请停止窗口识别与定时同步，并等待段位查询完成后再切换演示。');
+ if(watch.live||sessionState.armed||intakeState.enabled||syncing||feed.active)return toast('请先停止联动、截图收件箱和同步，再切换演示。');
  if(real){db=real;real=null}
  else{
   real=db;
@@ -121,6 +121,7 @@ function render(){
  if(!real&&currentUser())$('#title').insertAdjacentHTML('beforeend',btn('go',currentUser().player+' · '+currentUser().platform,'profile','userBadge sm',6));
  rotKey='';
  [home,rotation,historyView,insights,handbook,settings,playerPage,autoPage,ladderPage,ringPage,esportsPage,clipsPage,packsPage,dropPage,navigatorPage][tab]();
+ deskHeader();
  updateBadge();
  tick();
  ladderPulse();

@@ -20,6 +20,7 @@ function applyGamePresence(active){
  const next=typeof active==='boolean'?active:null;
  if(next===gamePresent)return;
  gamePresent=next;
+ onDeskPresence(next);
  const training=tab===9||tab===13;
  if(gamePresent!==false){
   // Retire pending decodes and timers as well as the visible canvases. Preserve

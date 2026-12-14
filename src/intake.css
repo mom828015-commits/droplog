@@ -1,0 +1,82 @@
+#dropSheet{position:fixed;inset:15px;z-index:1000;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;border:2px dashed var(--tone);border-radius:20px;background:#14151af0;color:var(--mut)}
+#dropSheet b{font-size:27px;color:#fff}
+#deskInbox,#deskPick,#sessionPanel{display:grid;grid-template-columns:minmax(0,1fr);gap:15px}
+.imageTarget{flex-direction:column;align-items:center;justify-content:center;width:100%;padding:22px 12px;border:1.5px dashed #62443f;border-radius:14px;color:#c9cbd5;background:#261f23;gap:6px}
+.imageTarget:hover{border-color:var(--tone);background:#342628}
+.imageTarget svg{color:var(--tone);margin-bottom:4px}
+.imageTarget strong{font-size:17px;color:white}
+.imageTarget span,.imageTarget small{font-size:13px;color:var(--mut)}
+.inboxControl,.deskSwitch,.sessionLead,.sessionIdentity,.sessionMedia{display:flex;align-items:center;gap:12px}
+.inboxControl,.sessionLead{padding:14px;border-radius:12px;background:#23252e}
+.inboxControl,.deskSwitch{justify-content:space-between}
+.inboxControl button{flex-shrink:0}
+.inboxControl small,.inboxRow small,.deskSwitch small{display:block;color:var(--mut);margin-top:3px;overflow-wrap:anywhere}
+.inboxResults,.deskReviewList,#cleanList,#cleanSelection{display:grid;grid-template-columns:minmax(0,1fr);max-height:clamp(150px,35vh,420px);overflow-y:auto;overscroll-behavior:contain}
+.inboxResults,.deskReviewList,#cleanList,#cleanSelection{grid-auto-rows:max-content;align-content:start}
+.inboxRow{min-height:66px}
+.inboxResults:not(:has(.inboxRow)){overflow:visible;max-height:none}
+.inboxRow{display:grid;grid-template-columns:20px minmax(0,1fr) 15px;gap:13px;text-align:left;align-items:center;padding:13px 10px;border-top:1px solid var(--line);border-radius:0}
+.inboxRow svg{color:var(--tone)}
+.inboxRow>svg:last-child{color:var(--mut)}
+.inboxRow span{min-width:0}
+.inboxRow small{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#sessionPanel{gap:10px}
+.sessionLead{align-items:start;color:#f0eceb;margin-bottom:3px}
+.sessionLead svg{color:var(--tone);margin-top:3px}
+.sessionLead b{font-size:16px}
+.sessionLead p{font-size:13px;color:#c3c6d0;margin-top:3px}
+.sessionIdentity{align-items:end;gap:10px}
+.sessionIdentity label:first-child{flex:2}
+.sessionIdentity label:last-child{flex:1}
+.sessionIdentity label{min-width:0;display:block}
+.sessionIdentity small{color:var(--mut);font-weight:400;font-size:11px;margin-left:4px}
+.sessionIdentity select,.sessionIdentity input{display:block;width:100%;height:40px;margin-top:7px}
+#sessionPanel label.deskSwitch{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;padding:8px 4px;margin:0;border-bottom:1px solid var(--line)}
+#sessionPanel .replayToggle{flex-shrink:0}
+.sessionMedia{align-items:stretch;gap:16px;padding:6px 12px;border-radius:9px;background:#14161c}
+#sessionPanel .sessionMedia label{flex:1;border-bottom:none}
+.sessionMedia .deskSwitch b{font-size:13px}
+.sessionMedia .deskSwitch small{font-size:11px}
+.sessionRisk{font-size:12px;line-height:1.72;padding:11px 14px;background:#312622;color:#f3c4ac;border-radius:10px}
+#sessionError{color:#ffb2a8;font-size:13px}
+#sessionError:empty{display:none}
+#deskPick .deskCard{background:#22252c}
+#deskPick .deskCard:hover{background:#2c2f38}
+@media(max-height:700px){body dialog{padding:17px;max-height:calc(100vh - 30px)}dialog .dialoghead{margin-bottom:12px}#sessionPanel{gap:6px}.sessionLead,.sessionRisk,.inboxControl{padding:9px 12px}#sessionPanel label.deskSwitch{padding-block:6px}.imageTarget{padding-block:12px}.imageTarget svg{height:24px}.sessionLead b{font-size:14px}.sessionMedia{padding-block:0}.sessionIdentity select,.sessionIdentity input{height:35px;padding-block:6px;font-size:13px}}
+
+.recordChoices{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-top:18px;padding:17px 20px;background:#23262e;border-radius:12px}
+.recordChoices label.row{gap:13px;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
+.recordChoices small{display:block;margin-top:4px;color:var(--mut);font-weight:400;font-size:12px}
+#autoAdvanced{padding:12px 2px;border-bottom:1px solid var(--line)}
+#autoAdvanced>summary{cursor:pointer;padding:6px 0;font-size:13px}
+#autoAdvanced>summary span{margin-left:14px;color:var(--mut);font-size:12px}
+#autoAdvanced label{color:var(--mut)}
+#autoAdvanced[open]{padding-bottom:19px}
+#autoAdvanced[open]>summary span{display:none}
+#watchState .pill{margin-left:10px}
+#watchState>.between{justify-content:flex-start}
+#watchText{margin-top:6px}
+#view .autoFocus{padding:21px 24px 13px}
+#deskRecorder:not([hidden]) .deskRun{margin-bottom:0}
+@media(max-width:1000px){.recordChoices{gap:10px;padding:14px}.recordChoices label.row{gap:9px}#view .autoFocus{padding:15px}.recordChoices label.row small{font-size:11px}}
+@media(max-height:655px){
+ body dialog:has(#sessionPanel){padding:13px 17px;width:min(735px,94vw);max-height:calc(100vh - 20px)}
+ dialog:has(#sessionPanel) .dialoghead{margin-bottom:7px;padding-bottom:5px}
+ #sessionPanel{gap:5px}
+ .sessionLead{align-items:center;padding:6px 10px;margin-bottom:1px}
+ .sessionLead div{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+ .sessionLead svg{width:20px;height:20px}
+ .sessionLead p{margin:0;font-size:12px}
+ .sessionIdentity label{font-size:12px}
+ .sessionIdentity select,.sessionIdentity input{margin-top:4px;height:33px}
+ .sessionRisk{padding:7px 10px;font-size:12px}
+ #sessionPanel label.deskSwitch{padding-block:4px}
+ #sessionPanel label.deskSwitch b{font-size:13px}
+ #sessionPanel .deskSwitch small{font-size:11px;margin-top:1px}
+ #sessionPanel .between button{min-height:34px;padding:6px 11px}
+}
+
+#view .autoFocus #watchState{border:0;margin:0;padding:0}
+#view .autoFocus #watchState h2{font-size:17px}
+#view .autoFocus .recordChoices{margin-top:16px}
+@media(max-width:920px){.deskMapMain button{justify-content:start}.autoFocus .recordChoices{gap:12px;align-items:center}.autoFocus .recordChoices label.row{gap:9px}}

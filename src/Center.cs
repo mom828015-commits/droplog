@@ -33,9 +33,10 @@ partial class Dashboard {
     void RequireLive(){
         if(!liveAllowed)throw new Exception("仅限复盘模式已开启。需要录制或悬浮窗时，请到「全部工具 → 安全与更新」手动授权本次使用。");
     }
-    void SetLiveAccess(bool allow){
+    void SetLiveAccess(bool allow,bool? showHud=null){
         liveAllowed=allow;
-        overlay.Restrict(!allow);
+        overlay.Restrict(!allow,allow?showHud:null);
+        Send(new{evt="liveAccessChanged",active=allow});
         if(!allow&&capture!=null){
             int run=capture.Run;
             StopWatching();

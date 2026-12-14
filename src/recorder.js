@@ -62,7 +62,7 @@ function evaluateFrame(raw,options){
  const hero=legends.filter(([cn,en])=>strings.some(t=>[compactText(cn),compactText(en)].includes(t.replace(/^(?:传奇|LEGEND)[:：]?/,''))));
  const legend=hero.length===1?hero[0][0]:null;
  const map=maps.filter((m,i)=>text.includes(m)||text.includes(compactText(english[i])));
- return {type:'game',identified:sel.identified,legend,map:map.length===1?map[0]:null,
+ return {type:'game',identified:sel.identified,explicitRP:explicit.size===1,legend,map:map.length===1?map[0]:null,
   place:full.data.place??null,kills:a.kills,assists:a.assists??null,deaths:a.deaths??null,
   damage:a.damage,rp:rp!=null&&Math.abs(rp)<=2500?rp:null};
 }
@@ -110,7 +110,18 @@ function stableEvent(w,d,t){
  if(d.type==='game'){
   for(const k of ['deaths','rp','legend','map'])if(prior[k]!==d[k])d[k]=null;
  }
- return {sig,d};
+ // A complete, independently repeated set of fields is required to skip review.
+ const verified=verifiedMatch(prior,d,w.opts);
+ return {sig,d,verified};
+}
+function verifiedMatch(first,second,options){
+ if(!options?.verify||options.position!=='auto'||compactText(options.nickname).length<2||
+    first?.type!=='game'||second?.type!=='game'||!first.identified||!second.identified)return false;
+ if(!names.includes(second.legend)||!modeMaps(modes.indexOf(options.mode)).includes(second.map))return false;
+ const ranked=options.mode===modes[0];
+ if(ranked&&(!first.explicitRP||!second.explicitRP||second.rp==null)||!ranked&&second.rp!=null)return false;
+ const required=['map','legend','kills','place','damage','assists'];
+ return required.every(k=>second[k]!=null&&second[k]===first[k])&&first.rp===second.rp&&first.deaths===second.deaths;
 }
 function buildMatch(d,opt,t){
  const ranked=d.rp!=null||opt.mode==='排位',mi=ranked?0:Math.max(1,modes.indexOf(opt.mode)),s=slot(db.cfg,mi,t);
@@ -120,6 +131,7 @@ function buildMatch(d,opt,t){
   place:d.place,kills:d.kills,assists:d.assists,deaths:d.deaths,damage:d.damage,rp:ranked?d.rp:null,
   tag:'',note:'',origin:'auto',review:true});
 }
+function editingRecords(){return modal.open&&!!modal.querySelector('form,#deskInbox,#sessionPanel,#communityRoot')}
 async function onAutoMessage({data:e}){
  const w=watch;
  if(!e.evt||e.run!==w.run||!w.live)return;
@@ -151,12 +163,14 @@ async function onAutoMessage({data:e}){
   if(newPoints||(!ev&&w.pending&&w.pending.t===w.lastSeen))
    await api('confirmNext',{run:w.run,slot:e.slot});
   if(w!==watch||!w.live||e.slot!==users.active)return;
-  if(ev&&!busy&&!modal.open)await storeEvent(w,ev,w.lastSeen)
+  if(ev&&!busy&&!editingRecords())await storeEvent(w,ev,w.lastSeen)
  }catch(err){w.status='未保存 · '+err.message}
  finally{w.lock=false;updateAuto()}
 }
 window.chrome.webview.addEventListener('message',onAutoMessage);
 async function startWatch(key,options,clips=null,packOnly=false){
+ if(!key||!sessionState.allowed&&!(await api('liveAccess')))return sessionSetup({opts:options,clips,packOnly,key});
+ if(sessionState.armed&&!sessionState.probing)return toast('已在等待游戏，取消等待后可修改记录方式。');
  check(key,'未检测到 Apex 游戏窗口。请启动游戏并刷新。');
  check(!real&&!watch.live,'请先退出演示或停止当前识别。');
  const cfg=validCfg({...db.cfg,...(packOnly?{}:{capture:options}),...(clips?{clipPrefs:clips}:{})});
@@ -170,6 +184,7 @@ async function startWatch(key,options,clips=null,packOnly=false){
 async function stopWatch(){
  const w=watch;
  if(w.live){await api('unwatch');w.live=false;if(!w.lock)await missedFrame(w,w.pending);w.status='本次自动记录已停止'}
+ if(sessionState.oneShot){sessionState.ended=Date.now();await api('liveAccess',{enabled:false})}
  if(tab===7)autoPage();if(tab===11)clipsPage();updateAuto();
 }
 async function syncRank(provider,token,fixture){

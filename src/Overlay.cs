@@ -79,20 +79,23 @@ sealed class GameOverlay:Form {
         pulse.Tick+=(s,e)=>Tick();
         pulse.Start();
     }
-    public void Restrict(bool block){
+    bool? sessionVisible;
+    bool ShowHud{get{return !restricted&&(sessionVisible??enabled);}}
+    public void Restrict(bool block,bool? show=null){
+        sessionVisible=show;
         restricted=block;
         if(block){LeaveGame();notice="";clearTime=0;}
         else Tick();
     }
     public bool SavedEnabled{get{return enabled;}}
-    public object Options(){return new{enabled=enabled&&!restricted,restricted=restricted,anchor=anchor,opacity=alpha,secondary=useSecond,layout=layout,displays=Screen.AllScreens.Length};}
+    public object Options(){return new{enabled=ShowHud,restricted=restricted,anchor=anchor,opacity=alpha,secondary=useSecond,layout=layout,displays=Screen.AllScreens.Length};}
     public void Set(bool show,int pin,int opacity,bool persist,bool secondary=false,int? style=null){
         int mode=style??layout;
         if(pin<0||pin>5||opacity<45||opacity>100||mode<0||mode>=Layouts.Length)throw new Exception("请检查悬浮窗设置。");
         if(persist)File.WriteAllText(pref,(show?"1":"0")+","+pin+","+opacity+","+(secondary?"1":"0")+","+mode);
         layout=mode;
         useSecond=secondary;area=Rectangle.Empty;
-        enabled=show;anchor=pin;alpha=opacity;temporary=false;painted="";
+        enabled=show;sessionVisible=null;anchor=pin;alpha=opacity;temporary=false;painted="";
         if(!persist)return;
         if(enabled){pulse.Start();Tick();}
         else{LeaveGame();}
@@ -116,7 +119,7 @@ sealed class GameOverlay:Form {
     }
     protected override void WndProc(ref Message msg){
         if(msg.Msg==0x0312){
-            if(!restricted&&enabled&&lastForeground!=IntPtr.Zero&&GetForegroundWindow()==lastForeground&&global::Capture.Matches(lastForeground)){
+            if(ShowHud&&lastForeground!=IntPtr.Zero&&GetForegroundWindow()==lastForeground&&global::Capture.Matches(lastForeground)){
                 if(msg.WParam.ToInt32()==817){temporary=!temporary;Tick();}
                 else if(msg.WParam.ToInt32()==818){
                     var c=source();
@@ -135,14 +138,14 @@ sealed class GameOverlay:Form {
             var h=GetForegroundWindow();
             bool game=global::Capture.Matches(h);
             if(game!=wasGame){wasGame=game;focus(game);}
-            if(!restricted&&game&&enabled)Display(h,true);
+            if(ShowHud&&game)Display(h,true);
             else if(keys||Visible)LeaveGame();
             if(pulse.Interval!=(game?300:540))pulse.Interval=game?300:540;
         }catch{LeaveGame();}
     }
     void Display(IntPtr fg,bool checkedTitle=false){
         var c=source();
-        if(restricted||!enabled||(!checkedTitle&&!global::Capture.Matches(fg))||c!=null&&c.Target!=fg){LeaveGame();return;}
+        if(!ShowHud||(!checkedTitle&&!global::Capture.Matches(fg))||c!=null&&c.Target!=fg){LeaveGame();return;}
         var clip=c==null?null:c.Clips;
         bool rec=clip!=null&&clip.Active;
         if(!keys){

@@ -57,17 +57,13 @@ function home(){
  const start=+midnight,end=midnight.setDate(midnight.getDate()+1),rows=[],latest=db.rows.slice(0,4);
  // SQLite and incremental saves both return newest first.
  for(const r of db.rows){if(r.at<start)break;if(r.at<end)rows.push(r)}
- const match=r=>`<button class="matchLine" data-act="edit" data-v="${r.id}">
+ const match=r=>`<button class="matchLine" data-act="desk-digest" data-v="${r.id}">
  <span class="matchImage" ${mapArt(r.map).art?`style="background-image:url('${mapArt(r.map).art}')"`:''}><b class="${r.place===1?'winPlace':''}">${r.place?'#'+r.place:'—'}</b></span>
- <span class="matchName"><b>${r.legend}</b><small>${r.mode} · ${r.map}</small></span>
+ <span class="matchName"><b>${esc(r.legend)}${r.review?' · 待核对':''}</b><small>${r.mode} · ${r.map}</small></span>
  <span class="matchTime">${day(r.at)===day()?hour(r.at):fmt(r.at)}</span>
  <span class="matchKills">${nfmt(r.kills)} 击杀 · ${nfmt(r.assists)} 助攻</span>
  <b class="matchScore">${r.mode===modes[0]?amount(r.rp)+' RP':nfmt(r.damage)+' 伤害'}</b>${icon('next',15)}</button>`;
- view.innerHTML=`${navHome()}<div class="homeDeck">${hero()}<div class="rankSide">${real?practiceTile():ladderStrip()}${seasonStrip()}</div></div>
- <section class="panel today">${runSection(rows)}</section>
- <div class="homeDeck recentDeck"><section class="panel recent"><div class="between"><h2>最近对局</h2>${btn('go','查看全部','arrow','text',2)}</div>
- ${latest.length?latest.map(match).join(''):`<div class="startToday"><div class="recordIcon">${icon('list',25)}</div><div><h3>记录第一局</h3><p>粘贴结算截图 <kbd>Ctrl V</kbd> 或手动填写</p></div><div class="row">${btn('go','自动记录','photo','soft sm',7)}${btn('demo','查看演示','','text')}</div></div>`}</section>
- ${pinPanel()}</div>${db.cfg.plan?planCard():''}`;
+ deskStart(rows,latest,match);
 }
 function rotation(){
  const t=Date.now(),s=slot(db.cfg,mode,t),spec=customSchedule(db.cfg,mode)||presets[mode];
@@ -98,8 +94,8 @@ function filtered(f){
 }
 function historyView(){
  const rows=filtered(filters),n=rows.length,max=Math.max(1,Math.ceil(n/12));historyPage=Math.min(max-1,historyPage);
- view.innerHTML=`<div class="panel">${filterBar(filters,'history')}</div>${stats(rows)}
+ view.innerHTML=`<div class="panel">${filterBar(filters,'history')}</div>${stats(rows.filter(r=>!r.review&&r.at<=Date.now()))}
  <div class="panel"><div class="between"><h2>对局明细　<small class="muted">${n} 局</small></h2>${n?btn('csv','导出筛选结果','download','text','filtered'):''}</div>
- ${n?`<div class="scroll top"><table><thead><tr>${['时间','模式 / 地图','传奇','名次','击杀 / 助攻 / 死亡','伤害','净 RP','复盘',''].map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>${rows.slice(historyPage*12,historyPage*12+12).map(r=>`<tr class="trow" tabindex="0" data-act="edit" data-v="${r.id}"><td>${fmt(r.at)}</td><td><span class="histMap" style="background-image:url('${mapArt(r.map).art}')"></span>${r.mode} · ${r.map}</td><td>${r.legend} ${r.origin==="auto"?'<span class="pill">'+(r.review?"待复核":"自动")+"</span>":""}</td><td class="${r.place===1?'accent':''}">${r.place?'#'+r.place:'—'}</td><td>${nfmt(r.kills)} / ${nfmt(r.assists)} / ${nfmt(r.deaths)}</td><td>${nfmt(r.damage)}</td><td>${amount(r.rp)}</td><td class="note muted" title="${esc(r.note)}">${esc(r.tag||r.note||'—')}</td><td>${btn('edit','','edit','icon',r.id,'修改')}</td></tr>`).join('')}</tbody></table></div><div class="row end top">${btn('page','上一页','','text',-1)}<span class="small muted">${historyPage+1} / ${max}</span>${btn('page','下一页','','text',1)}</div>`:empty(db.rows.length?'没有符合条件的对局':'还没有对局记录','可以补记过去的战绩，或在数据管理中导入备份。',db.rows.length?btn('resetFilters','清除筛选','','soft','history'):btn('new','记录对局','plus','soft'))}</div>`;
+ ${n?`<div class="scroll top"><table><thead><tr>${['时间','模式 / 地图','传奇','名次','击杀 / 助攻 / 死亡','伤害','净 RP','复盘',''].map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>${rows.slice(historyPage*12,historyPage*12+12).map(r=>`<tr class="trow" tabindex="0" data-act="desk-digest" data-v="${r.id}"><td>${fmt(r.at)}</td><td><span class="histMap" style="background-image:url('${mapArt(r.map).art}')"></span>${r.mode} · ${r.map}</td><td>${r.legend} ${r.origin==="auto"?'<span class="pill">'+(r.review?"待核对":"自动")+"</span>":""}</td><td class="${r.place===1?'accent':''}">${r.place?'#'+r.place:'—'}</td><td>${nfmt(r.kills)} / ${nfmt(r.assists)} / ${nfmt(r.deaths)}</td><td>${nfmt(r.damage)}</td><td>${amount(r.rp)}</td><td class="note muted" title="${esc(r.note)}">${esc(r.tag||r.note||'—')}</td><td>${btn('edit','','edit','icon',r.id,'修改')}</td></tr>`).join('')}</tbody></table></div><div class="row end top">${btn('page','上一页','','text',-1)}<span class="small muted">${historyPage+1} / ${max}</span>${btn('page','下一页','','text',1)}</div>`:empty(db.rows.length?'没有符合条件的对局':'还没有对局记录','可以补记过去的战绩，或在数据管理中导入备份。',db.rows.length?btn('resetFilters','清除筛选','','soft','history'):btn('new','记录对局','plus','soft'))}</div>`;
 }
 

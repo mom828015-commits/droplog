@@ -1,6 +1,6 @@
 // Local replay tags. Trigger text is never written to disk.
 const clipReasons=['手动保留','夺冠','单局 4 击杀以上','伤害达到 1,500','击倒或淘汰','早早出局','自己倒地'];
-const clipTypes=['全部','精彩操作','下饭操作','手动保留'];
+const clipTypes=['全部','精彩操作','下饭操作','手动保留','收藏'];
 const clipDefaults={quality:1,engine:0,seconds:15,game:true,good:true,bad:true};
 let clipPageNo=0,clipFilter=0,clipRequest=0,clipRows=[],clipOwner=-1,clipChecking=false;
 function clipOptions(value){
@@ -112,32 +112,32 @@ function clipCover(){
  <i class="clipPlay">${icon('play',26,'currentColor')}</i><span class="coverLabel"><strong>${clipReasons[last.why]}</strong>${fmt(last.at)}　·　${last.duration}　·　${last.resolution}</span></button>`;
 }
 function clipListMarkup(){
- const visible=clipRows.filter(x=>!clipFilter||x.kind===clipFilter),pages=Math.max(1,Math.ceil(visible.length/9));
+ const visible=libraryVisible(),pages=Math.max(1,Math.ceil(visible.length/9));
  clipPageNo=Math.min(clipPageNo,pages-1);
- return `<div class="between wrap clipFilters"><h2>本地片段 <small>${visible.length}</small></h2>${segment('clip-filter',clipTypes,clipFilter)}</div>
+ return `<div class="between wrap clipFilters"><div class="row"><h2>本地片段 <small>${visible.length}</small></h2>${visible.length&&clipFilter!==4?btn("clip-clean","整理","tune","text sm"):""}</div>${segment('clip-filter',clipTypes,clipFilter)}</div>
  ${visible.length?`<div class="clipGallery">${visible.slice(clipPageNo*9,clipPageNo*9+9).map(x=>`<div class="replayItem"><button class="clipCard" data-act="clip-play" data-v="${x.name}">
  <span class="clipPhoto" style="background-image:url('${x.thumb}')"><span class="clipChip kind${x.kind}">${clipTypes[x.kind]}</span><i>${icon('play',16,'currentColor')}</i><small>${x.duration}</small></span>
- <span class="between"><b>${clipReasons[x.why]}</b><small>${fmt(x.at)}</small></span></button><button type="button" class="replayTrash" data-act="clip-trash" data-v="${x.name}" title="删除片段" aria-label="删除 ${clipReasons[x.why]} ${fmt(x.at)}">${icon("replayTrash",16)}</button></div>`).join('')}</div>
+ <span class="between"><b>${clipReasons[x.why]}</b><small>${fmt(x.at)}</small></span></button>${bookmarkButton(x)}<button type="button" class="replayTrash" data-act="clip-trash" data-v="${x.name}" title="删除片段" aria-label="删除 ${clipReasons[x.why]} ${fmt(x.at)}">${icon("replayTrash",16)}</button></div>`).join('')}</div>
  ${pages>1?`<div class="row end top">${btn('clip-page','上页','','text',-1)} ${clipPageNo+1} / ${pages} ${btn('clip-page','下页','','text',1)}</div>`:''}`:
  '<div class="clipEmpty">'+icon('film',24)+'<b>还没有'+(clipFilter?clipTypes[clipFilter]:'录像')+'片段</b><span>保存完成后会显示在这里。</span></div>'}`;
 }
 async function loadClips(){
  const slot=users.active,req=++clipRequest;
- const rows=await api('clipList');
+ const [rows,stars]=await Promise.all([api('clipList'),api('clipStars',{slot})]);
  if(req!==clipRequest||users.active!==slot||real||tab!==11)return;
- clipRows=rows.map(parseClip).filter(Boolean);clipOwner=slot;
+ clipRows=rows.map(parseClip).filter(Boolean);clipOwner=slot;clipFavorites=new Set(stars);
  $('#clipLead').innerHTML=clipCover();$('#clipList').innerHTML=clipListMarkup();
 }
 function clipsPage(){
  if(real){view.innerHTML='<div class="panel">'+empty('当前为演示模式','退出演示后才能录制或查看本机片段。',btn('demo','退出演示','close'))+'</div>';return}
  if(clipOwner!==users.active){clipRows=[];clipPageNo=clipFilter=0}
- view.innerHTML=`<div class="clipDeck"><section id="clipLead">${clipCover()}</section><section class="panel clipSettings" id="clipSetup">${clipControls()}</section></div>
+ view.innerHTML=`<div id="deskRecorder"></div><div class="clipDeck"><section id="clipLead">${clipCover()}</section><section class="panel clipSettings" id="clipSetup">${clipControls()}</section></div>
  <details class="panel clipRules"><summary>如何判定精彩与下饭操作？</summary>
  <p>精彩操作会参考画面中央的个人击倒、淘汰或夺冠提示。结算时夺冠、至少 4 杀或伤害达到 1,500 也会保存。下饭操作参考明确的本人倒地提示，或名次在第 12 名及以后、零击杀且伤害低于 150 的结算。画面提示需要连续识别两次。标签只供复盘，可能漏判或误判。</p>
  <p>输出 1920 × 1080、60 帧/秒。推荐在游戏中使用 1080p 或更高分辨率，画面按比例缩放。低帧率或静止画面会重复帧。采样是去掉编码器补帧后的近似值，并非游戏帧率。自动模式优先尝试检测到的硬件。AMD 优先使用 BGRA 输入，启动失败时会用 NV12 兼容路径重试。CPU 模式需手动选择，对处理器压力较高。低配电脑可选 8 秒回看和 18 Mbps，或仅开启结算识别。</p>
  <p>自动触发后多留约 3 秒。开启游戏悬浮窗后，游戏内按 Ctrl + Shift + F9 可手动保存。只录所选窗口的画面。游戏声仅捕获游戏进程及其子进程，可能包含游戏内语音。麦克风使用系统默认输入，仅本次开启。调整声音请先停止再开始。两项都关时不写音轨。录音失败时会暂停录像，设备静音或游戏没有声音时请留意信号提示。内存缓存有上限，实际时长和帧率会受场景、负载和启动时间影响。录像只保存在当前档案的本机文件夹，达到 5 GB 后暂停保存，旧片段不会自动删除。列表显示最近 500 条。</p></details>
  <section id="clipList" class="panel">${clipListMarkup()}</section>`;
- if(!watch.live)windowsList();else clipMeter();
+ paintSession();if(!watch.live)windowsList();else clipMeter();
  const setup=$('#clipSetup');
  setup.addEventListener('change',updateReplaySummary);updateReplaySummary();
  if(!watch.clips||!watch.live)api('videoAvailable').then(ok=>{
@@ -170,16 +170,22 @@ async function clipsAction(a,v){
  if(a==='clip-now')return requestClip(watch,0);
  if(a==='clip-folder')return api('clipFolder');
  if(a==='clip-refresh')return loadClips();
+ if(a==='clip-clean')return cleanVideos();
+ if(a==='clip-clean-review')return confirmClean();
+ if(a==='clip-clean-execute')return executeClean();
+ if(a==='clip-seek')return seekMoment(+v);
  if(a==='clip-filter'||a==='clip-page'){
   if(a==='clip-filter'){clipFilter=+v;clipPageNo=0}else clipPageNo=Math.max(0,clipPageNo+Number(v));
   $('#clipList').innerHTML=clipListMarkup();return;
  }
  const x=clipRows.find(r=>r.name===v);
  if(!x||clipOwner!==users.active)return;
+ if(a==='clip-star')return toggleBookmark(x);
  if(a==='clip-trash'){
+  if(clipFavorites.has(x.name))return toast('这条已收藏，取消收藏后才能删除。');
   const player=$('.replayVideo');
   if(player){player.pause();player.removeAttribute('src');player.load()}
-  dialog('移到回收站？',`<div class="replayRemove"><b>${clipReasons[x.why]} · ${x.duration}</b><small>${fmt(x.at)}　·　${x.size}</small><p>视频和封面将一起移到 Windows 回收站。对局记录会保留。</p></div>
+  dialog('移到回收站？',`<div class="replayRemove"><b>${clipReasons[x.why]} · ${x.duration}</b><small>${fmt(x.at)}　·　${x.size}</small><p>视频、时间标记和封面将一起移到 Windows 回收站。对局记录会保留。</p></div>
    <div class="row end top">${btn('close','取消','','soft')}${btn('clip-confirm','移到回收站','replayTrash','primary',x.name)}</div>`);
   return;
  }
@@ -199,8 +205,11 @@ async function clipsAction(a,v){
  }
 
  if(a==='clip-external'||x.format!=='mp4')return api('clipOpen',{slot:users.active,name:x.name});
- if(a==='clip-play')dialog(clipTypes[x.kind]+' · '+clipReasons[x.why],`<video class="replayVideo" autoplay controls playsinline src="${x.url}" poster="${x.thumb}"></video>
- <div class="between wrap top"><small class="muted">${seasonDate(x.at)}　·　${x.resolution}　·　${x.size}</small><div class="row">${btn('clip-trash','删除','replayTrash','warn sm',x.name)}${btn('clip-external','系统播放器','link','soft sm',x.name)}</div></div>`,true);
+ if(a==='clip-play'){
+ dialog(clipTypes[x.kind]+' · '+clipReasons[x.why],`<video class="replayVideo" autoplay controls playsinline src="${x.url}" poster="${x.thumb}"></video>
+ <div class="moments" id="clipMoments"></div><div class="between wrap top"><small class="muted">${seasonDate(x.at)}　·　${x.resolution}　·　${x.size}</small><div class="row"><span id="playerStar">${bookmarkButton(x,true)}</span>${btn('clip-trash','删除','replayTrash','warn sm',x.name)}${btn('clip-external','系统播放器','link','soft sm',x.name)}</div></div>`,true);
+  await loadMarkers(x);
+ }
 }
 window.chrome.webview.addEventListener('message',({data:e})=>{
  if(e.evt!=='clip'||e.slot!==users.active||real)return;
@@ -210,3 +219,96 @@ window.chrome.webview.addEventListener('message',({data:e})=>{
  if(e.type==='paused'&&e.run===watch.run){watch.clips=null;if(tab===11){clipsPage();const box=document.createElement('p');box.className='clipProblem';box.textContent=message;$('#clipSetup')?.append(box)}if(tab===7)autoPage();updateBadge()}
  if(!inGame&&!document.hidden)toast(message);
 });
+
+
+let clipFavorites=new Set(),clipCleaning=false,clipStarring=false;
+function resetLibraryTools(){
+ ++clipRequest;
+ clipOwner=-1;clipRows=[];clipFilter=clipPageNo=0;clipFavorites.clear();
+}
+function libraryVisible(){
+ return clipRows.filter(x=>!clipFilter||(clipFilter===4?clipFavorites.has(x.name):clipFilter===x.kind));
+}
+function bookmarkButton(x,player=false){
+ const on=clipFavorites.has(x.name),label=on?'取消收藏':'收藏';
+ const attr=player?'class="soft sm"':`class="clipStar"`;
+ return `<button type="button" ${attr} title="${label}" aria-label="${label}" aria-pressed="${on}" data-act="clip-star" data-v="${x.name}">${icon('star',16,on?'currentColor':'none')}${player?'<span>'+label+'</span>':''}</button>`;
+}
+async function toggleBookmark(x){
+ if(clipStarring||clipCleaning)return;
+ const slot=clipOwner;
+ clipStarring=true;
+ try{
+  const starred=!clipFavorites.has(x.name);
+  const saved=await api('clipStars',{slot,name:x.name,starred});
+  if(slot!==users.active||slot!==clipOwner||real)return;
+  clipFavorites=new Set(saved);
+  if($('#clipList'))$('#clipList').innerHTML=clipListMarkup();
+  const mark=$('#playerStar');
+  if(mark&&mark.firstElementChild?.dataset.v===x.name)mark.innerHTML=bookmarkButton(x,true);
+  toast(starred?'已收藏，整理时会跳过这段':'已取消收藏');
+ }finally{clipStarring=false}
+}
+function cleanVideos(selected=[]){
+ if(clipCleaning||clipOwner!==users.active||real)return;
+ const list=libraryVisible().filter(x=>!clipFavorites.has(x.name));
+ if(!list.length)return toast('没有可整理的未收藏片段。');
+ const set=new Set(selected);
+ dialog('整理未收藏的片段',`<p class="hint">仅列出当前分类中没有收藏的录像。勾选不想保留的片段，下一步再核对。单次最多 50 段。</p>
+ <div id="cleanList">${list.map(x=>`<label><input type="checkbox" value="${x.name}" ${set.has(x.name)?'checked':''}>
+ <span><b>${clipReasons[x.why]}</b><small>${fmt(x.at)}　·　${x.duration}</small></span><span>${x.size}</span></label>`).join('')}</div>
+ <div class="between wrap top"><small id="cleanSummary" class="muted"></small><div class="row">${btn('close','取消','','text')}${btn('clip-clean-review','下一步','next','soft sm')}</div></div>`);
+ function update(){
+  const marked=$$('#cleanList input:checked').map(el=>el.value);
+  const mb=list.filter(x=>marked.includes(x.name)).reduce((s,x)=>s+parseFloat(x.size),0);
+  $('#cleanSummary').textContent=`已选 ${marked.length} 段 · ${mb.toFixed(1)} MB`;
+  $('[data-act="clip-clean-review"]').disabled=!marked.length||marked.length>50;
+ }
+ $('#cleanList').onchange=update;update();
+}
+function confirmClean(){
+ if(!modal.open||!$('#cleanList')||clipOwner!==users.active||real)return;
+ const selected=$$('#cleanList input:checked').map(el=>el.value);
+ const rows=clipRows.filter(x=>selected.includes(x.name)&&!clipFavorites.has(x.name));
+ if(!rows.length||rows.length>50)return;
+ dialog('移到回收站？',`<p>这 ${rows.length} 段视频、封面和时间标记将一起移到 Windows 回收站。保留对局记录和收藏。</p>
+ <div id="cleanSelection">${rows.map(x=>`<div data-file="${x.name}">${fmt(x.at)}　${clipReasons[x.why]}　${x.size}</div>`).join('')}</div>
+ <div class="row end top"><button type="button" class="soft" id="cleanBack">返回检查</button>${btn('clip-clean-execute','移到回收站','replayTrash','primary')}</div>`);
+ $('#cleanBack').onclick=()=>cleanVideos(selected);
+}
+async function executeClean(){
+ const root=$('#cleanSelection');
+ if(clipCleaning||!modal.open||!root||clipOwner!==users.active||real)return;
+ const slot=clipOwner,names=$$('#cleanSelection [data-file]').map(el=>el.dataset.file);
+ if(names.length<1||names.length>50)return;
+ clipCleaning=true;let total=0,failed=0;
+ const current=()=>modal.open&&root.isConnected&&!real&&users.active===slot&&clipOwner===slot;
+ try{
+  $('#cleanBack').disabled=$('[data-act="clip-clean-execute"]').disabled=true;
+  const saved=new Set(await api('clipStars',{slot}));
+  for(const name of names){
+   if(!current())break;
+   if(saved.has(name)||!clipRows.some(x=>x.name===name))continue;
+   try{if(await api('clipTrash',{slot,name}))total++;else failed++}catch{failed++}
+  }
+  if(current())shut();
+  toast('已移到回收站 '+total+' 段'+(failed?'，'+failed+' 段未完成，请检查录像文件夹':''));
+ }finally{
+  clipCleaning=false;
+  if(tab===11&&clipOwner===slot&&!real)await loadClips();
+ }
+}
+async function loadMarkers(x){
+ const target=$('#clipMoments'),slot=clipOwner;
+ const cues=await api('clipCues',{slot,name:x.name}).catch(()=>[]);
+ if(!target?.isConnected||!modal.open||slot!==users.active||real)return;
+ const items=cues.filter(([why,t])=>Number.isInteger(why)&&why>=0&&why<=6&&Number.isInteger(t)&&t>=0&&t<=parseFloat(x.duration)*1000+50);
+ if(!items.length)return;
+ target.innerHTML='<small>点击从标记前 3 秒回看</small>'+items.map(([why,ms])=>btn('clip-seek',(ms/1000).toFixed(1)+'s · '+clipReasons[why],'flag','soft sm',ms)).join('');
+}
+function seekMoment(ms){
+ const v=$('.replayVideo');
+ if(!modal.open||!v||!Number.isFinite(ms))return;
+ v.currentTime=Math.min(Math.max(0,ms/1000-3),v.duration||60);
+ v.play().catch(()=>toast('请点播放继续'));
+}

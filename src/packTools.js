@@ -148,7 +148,9 @@ async function readPackFile(file,imageMode){
  }finally{bitmap.close()}
  const lines=await api('ocr',{image:c.toDataURL('image/jpeg',.95).split(',')[1]});
  if(profile!==db||tab!==12||real)return;
- const f=inspectPackScreen({width:c.width,height:c.height,lines});
+ previewPackReading(inspectPackScreen({width:c.width,height:c.height,lines}));
+}
+function previewPackReading(f){
  check(!['store','match','other'].includes(f.scene)&&!f.ambiguous,'没有识别到明确的礼包信息。可裁剪出数量和礼包名称再试。');
  const from=db.cfg.packs?.stock??0,to=f.stock,delta=to==null?0:from-to;
  const type=f.scene==='shard'?'shard':f.kind==='special'?'special':f.scene==='result'&&delta>0?'open':to!=null?'align':'extra';

@@ -109,7 +109,12 @@ function ladderPulse(force=false){
  const key=tab===8?ladderPlatform:currentUser()?.platform||'PC';
  const requested=key==='SWITCH'?['all']:tab===8||ladders[key].error?[key,'all']:[key];
  if(manual&&requested.every(k=>ladders[k].busy||Date.now()-ladders[k].attempt<30000))return toast('刚刚查询过，两次手动刷新至少间隔 30 秒。');
- return Promise.all(requested.map(k=>loadBoard(k,manual))).then(()=>{
+ return Promise.all(requested.map(k=>loadBoard(k,manual))).then(async()=>{
+  // A slow or unavailable primary must not make the home screen wait one
+  // additional refresh interval before asking for the independent summary.
+  if(!real&&!requested.includes('all')&&ladders[key]?.error&&[0,8].includes(tab)&&!document.hidden&&!inGame&&(manual||ladderAutomatic)){
+   await loadBoard('all',manual);
+  }
   if(!manual&&tab===8&&key===ladderPlatform&&ladderAutomatic&&!document.hidden&&!inGame)startFull(key,false);
   if(tab===0&&ladders[key].error&&!real&&ladderAutomatic&&key!=='SWITCH')return loadBoard('all');
  });

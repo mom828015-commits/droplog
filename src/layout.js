@@ -30,14 +30,8 @@ let navMark=-1;
 function renderNavigation(){
  if(navMark===tab)return;
  navMark=tab;paintRail();document.body.dataset.tab=tab;
- const nav=i=>`<button type="button" title="${tabs[i]}" aria-label="${tabs[i]}" data-act="go" data-v="${i}" ${i===tab?'class="on" aria-current="page"':''}>${icon(navicons[i],19)}<span>${tabs[i]}</span></button>`;
  $('#findPage').innerHTML=icon('find',16)+'<span>查找功能</span><kbd>Ctrl K</kbd>';
- $('#nav').innerHTML=[['游戏助手',[0,1,13,9]],['我的战绩',[7,2,3,11]]].map(([label,items])=>'<div class="navTitle">'+label+'</div>'+items.map(nav).join('')).join('');
- if([4,6,8,10,12].includes(tab))$('#nav').insertAdjacentHTML('beforeend',nav(tab));
- $('#btAll').innerHTML=icon('tools',18)+'<span>全部工具</span>'+icon('next',14);
- $('#btFeedback').innerHTML=icon('chat',18)+'<span>内测反馈</span>';
- $('#utility').innerHTML='<button type="button" data-act="performance" title="性能与网络" aria-label="性能与网络">'+icon('trend',19)+'<span>性能与网络</span></button>'+'<button type="button" data-act="hud" title="游戏悬浮窗" aria-label="游戏悬浮窗">'+icon('tv',19)+'<span>游戏悬浮窗</span></button>'+nav(5);
-
+ deskTabs();
 }
 const routes=()=>{
  const hints=['首页 总览 地图','地图 轮换 外卡 人机 机器人 bot 混合模式 死斗 控制 武器竞赛 冬季特快 wildcard mixtape','对局 记录 战绩 复盘','统计 分析 比赛 数据 kd','英雄 传奇','数据 管理 备份 导出','id uid 排位 段位 查询','ocr 自动 记录 同步 秒匹','大师 底分 猎杀 排行榜','猜圈 视频 训练 练习','algs 观赛 直播 回放 赛程 多视角 比赛 冠军赛 twitch youtube','精彩操作 下饭 录像 录制 回放 视频 剪辑 片段 高光','开箱 抽包 抽了多少 组合包 传家宝 碎片 保底 红装 计算器 自动追踪 开包记录 EA数据 packs heirloom','落点制 闪击 被闪击 进化收割器 钱 刷新点 标点 截图 地图 evo poi '+maps.join(' ')];
@@ -65,6 +59,12 @@ const routes=()=>{
   ['社区插件','tools',communityDialog,'插件 清单 指南 训练 AI 扩展 JSON'],
   ['内测反馈','chat',feedbackDialog,'建议 问题 诊断 beta'],
   ['自定义常用工具','edit',pickPins,'快捷方式 首页 收藏'],
+  ['识别截图','photo',()=>deskAction('desk-open'),'智能 导入 地图 礼包 复盘 截图'],
+  ['截图收件箱','tray',intakePanel,'截图 智能 自动 图片 文件夹 导入 历史 批量'],
+  ['本次小结','trend',sessionReport,'下机 总结 对局 时间轴 高光 复盘'],
+  ['智能记录','circlePlay',sessionSetup,'自动记录 自动录像 开启 设置 等待游戏'],
+  ['待核对','note',reviewPending,'确认 核实 漏记 修复'],
+  ['设置','tune',prefsPanel,'偏好 选项 切换 版本'],
   ['冲分目标','trend',editPlan,'rp 计划 上分']
  ];
 };

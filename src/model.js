@@ -140,7 +140,7 @@ function validCfg(c){
  if(c.capture){
   const {nickname,position,mode,legend}=c.capture;
   check(typeof nickname==='string'&&nickname.length<=48&&['auto','left','middle','right'].includes(position)&&modes.includes(mode)&&(legend===''||names.includes(legend)),'请检查自动识别设置。');
-  out.capture={nickname,position,mode,legend,economy:c.capture.economy===true};
+  out.capture={nickname,position,mode,legend,economy:c.capture.economy===true,verify:c.capture.verify===true};
  }
  if(c.ranks!=null){
   check(Array.isArray(c.ranks)&&c.ranks.length<=120,'段位记录格式不正确。');

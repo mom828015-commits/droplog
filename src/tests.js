@@ -557,7 +557,10 @@
    await test(mismatch.rows.length===0&&mismatch.cfg.inbox.length===1,'manual score protected from conflicting UID');
    await save({cfg:mismatch.cfg},'');await resolveCue('fusion-ignore',extra.matchTime?'uid_'+Date.parse(extra.matchTime):'');
    await test(!reconcile([extra],18588).changed,'dismissed UID not reimported');
-   await save({del:'manual_1'},'');go(3);toastBox.classList.remove('on');await shot('rpAnalysis');
+   await save({del:'manual_1'},'');go(3);toastBox.classList.remove('on');
+   await test(db.rows.every(r=>r.review)&&view.innerText.includes('0 / 0 局')&&view.innerText.includes('已排除 3 局'),'unverified UID results visible but excluded');
+   await save({rows:db.rows.map(r=>({...r,review:false,map:maps[0],legend:names[0]}))},'');
+   go(3);toastBox.classList.remove('on');await shot('rpAnalysis');
    await test(view.innerText.includes('3 / 3 局')&&view.innerText.includes('33%'),'scoring coverage and positive rate');
    go(7);await api('resize',{w:880,h:620});await pause(250);
    await test($('main').scrollWidth<=$('main').clientWidth,'compact fusion controls');
@@ -798,6 +801,7 @@
   await test(!db.rows[0].review&&db.rows[0].origin==='auto'&&db.rows[0].deaths===1,'manual review accepted');
   go(3);await shot('daily');
   await save({del:persisted.rows[0].id,cfg:{}},'');go(7);
+  await test(await api('liveAccess'),'explicit full app grant survives closing one window');
   const slow=await api('sampleWindow');await windowsList();
   $('#windows').value=slow;$('#fastScan').checked=false;
   await autoAction('auto-start');
@@ -807,10 +811,13 @@
   await test(watch.saved===1&&db.rows[0].damage===1234,'low power recording');
   await stopWatch();await api('closeSample');await test(!$('#fastScan').checked,'low power setting restored');
   await save({del:db.rows[0].id,cfg:{}},'');await activate('switch',{slot:0});go(0);
+  await test(!await api('liveAccess'),'switching account clears previous access');
+  await api('liveAccess',{enabled:true});
   await api('resize',{w:880,h:620});toastBox.classList.remove('on');await shot('compact');await test($('main').scrollWidth<=$('main').clientWidth,'compact size');
   {
    await api('resize',{w:1280,h:830});go(11);await pause(160);toastBox.classList.remove('on');await shot('clipSetup');
    await action('performance');await pause(2300);await shot('budget');
+   await test((await api('budget')).views>0&&$('#pcScope').textContent.includes('个界面子进程'),'includes WebView processes only in open performance view');
    await test(!!$('#pcGuard')&&$$('.pcRoute').length===5&&(await api('budget')).total>0,'performance and route panel');
    await test((await api('guardVerify'))&&!(await api('budget',{enabled:false})).enabled&&(await api('budget',{enabled:true})).enabled,'sustained pressure, hysteresis and settings');
    shut();await pause(120);
@@ -881,6 +888,12 @@
     await test(!watch.live&&!(await api('clipBuffer')),'stop releases rolling cache');
    }
    await test(clipRows.filter(x=>!initial.has(x.name)).length===2,'one clip per event');
+   const favClip=clipRows[0];
+   await clipsAction('clip-star',favClip.name);await loadClips();await clipsAction('clip-filter','4');
+   await test(clipFavorites.has(favClip.name)&&$$('.clipGallery .clipCard').length===1,'saved favorites and distinct filter');
+   await clipsAction('clip-trash',favClip.name);
+   await test(!modal.open&&!$('[data-act="clip-confirm"]'),'favorites protected from removal');
+   await clipsAction('clip-filter','0');
    await windowsList();toastBox.classList.remove('on');await shot('clips');
    await clipsAction('clip-filter','2');await test(!$('.kind1')&&!!$('.kind2'),'filter lowlights');
    const sample=clipRows.find(x=>!initial.has(x.name));
@@ -889,6 +902,11 @@
     await clipsAction('clip-play',sample.name);const player=$('.replayVideo');
     await test(await waitFor(()=>player.currentTime>.1&&player.videoWidth===1920&&player.videoHeight===1080,5000),'embedded H264 playback');
      await test(await waitFor(()=>player.currentTime>3.0,5000),'playback advances into result');
+     const markers=await api('clipCues',{slot:users.active,name:sample.name});
+     await test(markers.length>=1&&markers.every(([code,ms])=>code>=0&&code<=6&&ms>=0&&ms<=player.duration*1000+20),'recorded event offsets are within video');
+     await test($$('#clipMoments button').length===markers.length,'bounded cue controls in player');
+     await clipsAction('clip-seek',String(markers[0][1]));await pause(90);
+     await test(Math.abs(player.currentTime-Math.max(0,markers[0][1]/1000-3))<1,'seek with three-second lead-in');
      await shot('clipPlayback');shut();
    }
    await clipsAction('clip-filter','0');await api('resize',{w:800,h:600});await pause(110);await shot('clipSmall');
@@ -912,7 +930,14 @@
    }
    await clipsAction('clip-trash',victim.name);await clipsAction('clip-confirm',victim.name);
    await test(!clipRows.some(x=>x.name===victim.name)&&clipRows.length===initial.size+2&&!modal.open,'remove only confirmed video and refresh');
-   await activate('switch',{slot:active});await pause(240);await test(clipRows.length===0,'clips separated by local profile');
+   await clipsAction('clip-clean');
+   await test($$('#cleanList input').length===1&&!$('#cleanList input').checked&&$('#cleanList input').value!==favClip.name,'batch list skips favorites, empty by default');
+   $('#cleanList input').click();await clipsAction('clip-clean-review');
+   await test(!!$('#cleanSelection')&&clipRows.length===2,'batch review is not a delete');await shot('batchCheck');
+   $('#cleanBack').click();await test($('#cleanList input').checked,'batch review can go back');
+   await clipsAction('clip-clean-review');await clipsAction('clip-clean-execute');
+   await test(clipRows.length===1&&clipRows[0].name===favClip.name,'only selected disposable test video removed');
+   await activate('switch',{slot:active});await pause(240);await test(clipRows.length===0&&!clipFavorites.size,'clips and favorites separated by local profile');
    await activate('switch',{slot:0});
    for(const r of db.rows.filter(r=>r.id.startsWith('auto_')))await save({del:r.id},'');
    await save({cfg:{}},'');

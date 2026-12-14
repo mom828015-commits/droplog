@@ -93,7 +93,7 @@ function ringDraw(){
 async function loadRingImage(file,auto=false){
  if(tab!==9||!allowReview())return;
  const t=ring,job=++ringImageJob;
- const active=()=>job===ringImageJob&&t===ring&&tab===9&&!modal.open;
+ const active=()=>gamePresent===false&&job===ringImageJob&&t===ring&&tab===9&&!modal.open;
  let img;
  try{
   check(file.size<32*1024*1024&&/^image\/(png|jpeg|webp|bmp)$/.test(file.type),'请使用小于 32 MB 的 PNG、JPG、BMP 或 WebP 截图。');
@@ -101,14 +101,10 @@ async function loadRingImage(file,auto=false){
   if(!active()||!auto&&t.mode===2){img.close();return}
   if(Math.min(img.width,img.height)<240||img.width*img.height>40000000){img.close();throw Error('请提供清晰的完整大地图，建议 1080p。')}
   if(auto){
-   const templates=await visionLoad();
+   const found=await locateAndRead(img,active);
    if(!active()){img.close();return}
-   const loc=visionLocate(img,templates);
-   if(loc){
-    const scan=visionScan(img,loc),size=1280;
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
-    canvas.getContext('2d').drawImage(img,loc.x,loc.y,loc.size,loc.size,0,0,size,size);
-    const photo=await createImageBitmap(canvas);
+   if(found){
+    const {loc,scan}=found,photo=await mapPhoto(img,loc);
     img.close();
     if(!active()){photo.close();return}
     showReadout(scan,photo);
@@ -158,4 +154,3 @@ async function finishCrop(){
 }
 $('#ringFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadRingImage(f)};
 modal.addEventListener('close',()=>{if(ring.crop&&!modal.open){ring.crop.img.close();ring.crop=null}});
-

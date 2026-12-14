@@ -22,6 +22,13 @@ sealed class ClipBuffer:IDisposable {
         internal int reason;
         internal long at,until;
         internal List<Chunk> data;
+        // Only event code and playback offset are saved. OCR text stays in RAM.
+        internal readonly List<int[]> marks=new List<int[]>();
+        internal void AddMark(int code,long delay){
+            int offset=data.Sum(item=>item.count)*1000/60+(int)Math.Min(500,Math.Max(0,delay));
+            if(marks.Count>=16||marks.Any(m=>m[0]==code&&offset-m[1]<1200))return;
+            marks.Add(new[]{code,offset});
+        }
         internal Chunk cover;
         internal ReplayAudio sound;
     }
@@ -261,11 +268,13 @@ sealed class ClipBuffer:IDisposable {
             long now=clock.ElapsedMilliseconds;
             if(off||reason==0&&ring.Count==0||now-last>4000)return false;
             if(pending!=null){
+                pending.AddMark(reason,now-last);
                 if(reason==1||pending.reason==4&&reason==2||pending.reason==6&&reason==5)pending.reason=reason;
                 return true;
             }
             if(Jobs>=2){report("error","正在处理前两个片段，请稍后再试。");return false;}
             pending=new Pending{reason=reason,at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),until=now+(reason==0?0:3000),data=ring.ToList()};
+            pending.AddMark(reason,now-last);
             return true;
         }
     }
@@ -352,11 +361,27 @@ sealed class ClipBuffer:IDisposable {
             try{SaveFile(new List<Chunk>{p.cover??p.data.Last()},"-frames:v 1 -vf scale=640:360 -threads 1 -q:v 3 -update 1",path+".jpg");}
             catch(Exception ex){Debug.WriteLine(ex.Message);}
             File.Move(tmp,path+".mp4");
+            try{
+                using(var f=new FileStream(path+".marks",FileMode.CreateNew,FileAccess.Write,FileShare.Read))
+                using(var writer=new StreamWriter(f))
+                    foreach(var m in p.marks)writer.WriteLine(m[0]+","+Math.Min(Math.Max(0,duration-17),m[1]));
+            }catch(Exception ex){Debug.WriteLine(ex.Message);}
             report("saved",stem+".mp4");
         }finally{try{if(File.Exists(tmp))File.Delete(tmp);}catch(IOException){}}
     }
     public static bool Valid(string name){
         return name!=null&&Regex.IsMatch(name,@"^\d{13}_[0-6]_\d{1,7}_\d{1,4}_\d{1,4}_[0-9a-f]{10}\.(mp4|avi)\z");
+    }
+    public static int[][] Markers(string dir,string name){
+        if(!Valid(name))throw new ArgumentException("片段名称无效。");
+        var list=new List<int[]>();
+        var f=new FileInfo(Path.ChangeExtension(Path.Combine(dir,name),".marks"));
+        if(!f.Exists||f.Length>512||(f.Attributes&FileAttributes.ReparsePoint)!=0)return list.ToArray();
+        foreach(string line in File.ReadLines(f.FullName).Take(16)){
+            if(!Regex.IsMatch(line,@"^[0-6],[0-9]{1,7}\z"))continue;
+            var v=line.Split(',');list.Add(new[]{Int32.Parse(v[0]),Int32.Parse(v[1])});
+        }
+        return list.ToArray();
     }
     public static bool Trash(string dir,string name){
         if(!Valid(name))throw new ArgumentException("片段名称无效。");
@@ -364,11 +389,13 @@ sealed class ClipBuffer:IDisposable {
         if(!folder.Exists)return false;
         var file=new FileInfo(Path.Combine(folder.FullName,name));
         var thumb=new FileInfo(Path.ChangeExtension(file.FullName,".jpg"));
+        var marks=new FileInfo(Path.ChangeExtension(file.FullName,".marks"));
         if(!file.Exists)return false;
         if((folder.Attributes&FileAttributes.ReparsePoint)!=0||(folder.Parent.Attributes&FileAttributes.ReparsePoint)!=0||
-            (file.Attributes&FileAttributes.ReparsePoint)!=0||(thumb.Exists&&(thumb.Attributes&FileAttributes.ReparsePoint)!=0))
+            (file.Attributes&FileAttributes.ReparsePoint)!=0||(marks.Exists&&(marks.Attributes&FileAttributes.ReparsePoint)!=0)||(thumb.Exists&&(thumb.Attributes&FileAttributes.ReparsePoint)!=0))
             throw new IOException("为避免误删，无法处理链接到其他位置的文件。");
         Recycle(file.FullName);
+        if(marks.Exists)try{Recycle(marks.FullName);}catch(Exception ex){Debug.WriteLine(ex.Message);}
         if(thumb.Exists)try{Recycle(thumb.FullName);}catch(Exception){throw new IOException("视频已移至回收站，封面被占用，请在片段文件夹中清理。");}
         return true;
     }

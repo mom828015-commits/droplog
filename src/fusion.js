@@ -144,7 +144,7 @@ function captureRow(d,opt,t){
  row.map=row.legend='待确认';return row;
 }
 async function missedFrame(w,ev){
- if(!ev||busy||modal.open||!w.opts||ev.d.type==='uncertain')return;
+ if(!ev||busy||editingRecords()||!w.opts||ev.d.type==='uncertain')return;
  const row=captureRow(ev.d,w.opts,ev.t);
  if(db.rows.some(r=>nearMatch(r,row,20000)&&compatible(r,row)&&rpFields.every(k=>row[k]==null||r[k]===row[k])))return;
  const cfg={...db.cfg};
@@ -172,6 +172,7 @@ async function storeEvent(w,ev,t){
   w.status='接近上一局，已放入待核对';
  }else{
   target=row;added=true;
+  if(ev.verified&&w.opts?.verify&&!recent.length)target.review=false;
   w.status=hasStats(row)?'已保存一局 · '+row.kills+' 击杀 / '+row.damage+' 伤害':'已保存净分 '+signed(row.rp)+' RP · 等待补全';
  }
  if(target){
@@ -272,7 +273,8 @@ function fusionPane(){
  ${gaps.length?`<div class="between wrap top"><b>总分差额</b><small class="muted">近 24 小时 · 同来源 · 不自动分摊</small></div>${gaps.map(g=>`<div class="between wrap top"><div>${fmt(g.a.at)} – ${hour(g.b.at)}　${nfmt(g.a.rp)} → ${nfmt(g.b.rp)} RP　已记 ${amount(g.known)}　未分配 ${amount(g.left)}</div>${btn('fusion-gap','核对差额','','soft sm',g.b.at)}</div>`).join('')}`:''}`;
 }
 function rpAnalysis(rows){
- const a=rows.filter(r=>r.mode==='排位');if(!a.length)return '';
+ const raw=rows.filter(r=>r.mode==='排位');if(!raw.length)return '';
+ const a=raw.filter(r=>!r.review&&r.at<=Date.now());
  const scored=a.filter(r=>r.rp!=null),up=scored.filter(r=>r.rp>0),down=scored.filter(r=>r.rp<0),flat=scored.length-up.length-down.length;
  const linked=new Set((db.cfg.receipts||[]).map(r=>r.id));
  const uid=scored.filter(r=>linked.has(r.id)||r.id.startsWith('uid_')).length;
@@ -281,6 +283,6 @@ function rpAnalysis(rows){
  return `<div class="panel"><div class="between wrap"><h2>${icon('trend')}排位加减分</h2>${real?'':btn('go','核对漏局','arrow','text',7)}</div>
  <div class="four top">${mini('已知净分',known+' / '+a.length+' 局',a.length-known+' 局缺分 · UID 核对 '+uid+' 局')}${mini('上分 · '+up.length+' 局',up.length?amount(sum(up,'rp'))+' RP':'—','场均 '+(up.length?signed(+avg(up,'rp').toFixed(1)):'—'))}${mini('掉分 · '+down.length+' 局',down.length?amount(sum(down,'rp'))+' RP':'—','场均 '+(down.length?signed(+avg(down,'rp').toFixed(1)):'—'))}${mini('上分率',known?Math.round(100*up.length/known)+'%':'—',flat+' 局持平 · 仅统计已知净分')}</div>
  ${known?`<div class="rpMix top" aria-hidden="true"><i style="width:${100*up.length/known}%"></i><i style="width:${100*flat/known}%"></i><i style="width:${100*down.length/known}%"></i></div>`:''}
- <div class="scroll top" style="max-height:270px"><table><thead><tr><th>近期排位</th><th>记录来源</th><th>净 RP</th><th>结算总 RP</th><th>击杀 / 伤害</th></tr></thead><tbody>${a.slice(0,30).map(r=>{const p=proof(r);return `<tr class="trow" data-act="edit" data-v="${r.id}"><td>${fmt(r.at)}</td><td>${sourceLabel(r)}</td><td>${r.rp==null?'待补':amount(r.rp)}</td><td>${p?.rp===r.rp?nfmt(p.final):'—'}</td><td>${nfmt(r.kills)} / ${nfmt(r.damage)}</td></tr>`}).join('')}</tbody></table></div>
- <p class="hint top">仅统计筛选范围内已入库的对局。缺分不按 0 分计算，表格最多显示最近 30 局。</p></div>`;
+ <details class="deskRaw"><summary>查看逐局加减分 <small>共 ${raw.length} 局${raw.length>a.length?` · ${raw.length-a.length} 局未计入统计`:``}</small></summary><div class="scroll top" style="max-height:270px"><table><thead><tr><th>近期排位</th><th>记录来源</th><th>净 RP</th><th>结算总 RP</th><th>击杀 / 伤害</th></tr></thead><tbody>${raw.slice(0,30).map(r=>{const p=proof(r);return `<tr class="trow" tabindex="0" data-act="desk-digest" data-v="${r.id}"><td>${fmt(r.at)}</td><td>${sourceLabel(r)}</td><td>${r.rp==null?'待补':amount(r.rp)}</td><td>${p?.rp===r.rp?nfmt(p.final):'—'}</td><td>${nfmt(r.kills)} / ${nfmt(r.damage)}</td></tr>`}).join('')}</tbody></table></div>
+ <p class="hint top">只计算已核对的记录。缺分不按 0 分计算，原始明细最多显示最近 30 局。</p></details></div>`;
 }

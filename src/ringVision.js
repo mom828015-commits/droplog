@@ -176,11 +176,10 @@ function applyReadout(scan){
  ring.custom=c?.p.slice()||null;
  ring.readout={...scan,cover:c?.cover};
 }
-function showReadout(scan,photo){
+function showReadout(scan,photo,latest=false,round=null){
  const t=ring;
  ringLeave();t.photo?.close();t.photo=photo;t.autoPhoto=true;t.mode=1;t.map=scan.map;t.source=0;t.heat=false;
- ringNew(scan.choices[0]?.step||0,false);
+ ringNew(round??(latest?scan.choices.at(-1):scan.choices[0])?.step??0,false);
  applyReadout(scan);ringPage();$('main').scrollTop=0;
 }
 $('#ringAutoFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadRingImage(f,true)};
-

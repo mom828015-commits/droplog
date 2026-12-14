@@ -1,4 +1,5 @@
 async function action(a,v,el){
+ if(a.startsWith('desk-'))return deskAction(a,v,el);
  if(a.startsWith('paper-'))return paperAction(a,v,el);
  if(a.startsWith('nav-'))return navAction(a,v,el);
  if(a.startsWith('beta-'))return betaAction(a,v);
@@ -81,6 +82,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.matches('.trow'))e.target.click();
+ if([' ','Enter'].includes(e.key)&&e.target.matches('.chart circle[data-v]')){e.preventDefault();detailReview(e.target.dataset.v)}
  if(e.ctrlKey&&e.key.toLowerCase()==='n'&&!modal.open){e.preventDefault();record()}
 });
 document.addEventListener('input',e=>{
@@ -123,7 +125,10 @@ document.addEventListener('submit',async e=>{
     if(!original&&db.rows.slice(0,10).some(x=>Math.abs(r.at-x.at)<60000&&['map','mode','legend','place','kills','assists','damage','rp'].every(k=>x[k]===r[k]))&&!e.target.dataset.again){
      e.target.dataset.again=1;toast('一分钟内已有相同数据，如需重复记录请再次保存。');return;
     }
-    await save({rows:[r]},'对局已保存');break;
+    const item=intakeState.items.find(x=>x.id===+e.target.dataset.receipt);
+    await save({rows:[r]},'对局已保存');
+    if(item&&intakeState.items.includes(item)){item.savedId=r.id;updateIntakeBadge()}
+    break;
    }
    case 'planForm':await save({cfg:{...db.cfg,plan:{from:get('from'),to:get('to'),base:num('base'),goal:num('goal')}}},'目标已保存');break;
    case 'calForm':{
@@ -159,5 +164,6 @@ const ready=api('start').then(async bundle=>{
  calendarPulse();setInterval(()=>{publishDaily();calendarPulse();if(db.cfg.reminder)armAlarm()},60000);
  if(rankService)syncRank();
  scheduleReleases();
+ await initSession();
 }).catch(err=>{$('#title').textContent='无法载入数据';view.textContent=err.message;throw err});
 

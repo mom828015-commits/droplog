@@ -2,8 +2,9 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),asse
 const root=path.join(__dirname,'src')
 const read=n=>fs.readFileSync(fs.existsSync(path.join(root,'.public',n+'.js'))?path.join(root,'.public',n+'.js'):path.join(root,n+'.js'),'utf8')
 for(const n of fs.readdirSync(path.join(root,'.public'))){new vm.Script(read(n.slice(0,-3)),{filename:n})}
+for(const file of fs.readdirSync(root).filter(n=>n.endsWith('.js')))new vm.Script(fs.readFileSync(path.join(root,file),'utf8'),{filename:file})
 const source=['model','atlasData','atlas','ringData','ringChecks','rings','ringPlot','ringVision','ringPlan','dropData','drop','dropScan','paper','navigator','duet','fairplay'].map(read).join('\n')
-const input={window:{chrome:{webview:{addEventListener(){}}},addEventListener(){}},document:{addEventListener(){}},clearInterval(){},console,assert,trace:[],view:{innerHTML:''},tab:0,icon:()=>'',btn:()=>'',toast(m){input.trace.push(m)},$:()=>({replaceChildren(){},textContent:''}),modal:{open:false,addEventListener(){}},db:{cfg:{},rows:[]}}
+const input={window:{chrome:{webview:{addEventListener(){}}},addEventListener(){}},document:{addEventListener(){}},clearInterval(){},onDeskPresence(){},console,assert,trace:[],view:{innerHTML:''},tab:0,icon:()=>'',btn:()=>'',toast(m){input.trace.push(m)},$:()=>({replaceChildren(){},textContent:''}),modal:{open:false,addEventListener(){}},db:{cfg:{},rows:[]}}
 vm.runInNewContext(source+'\n'+`
 (async()=>{
 assert.equal(ringData.length,0);assert.equal(dropData.every(d=>!d.evo.length),true);

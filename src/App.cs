@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 4.1")]
-[assembly: AssemblyVersion("4.1.0.0")]
-[assembly: AssemblyFileVersion("4.1.0.0")]
-[assembly: AssemblyInformationalVersion("4.1.0")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.0")]
+[assembly: AssemblyVersion("5.0.0.0")]
+[assembly: AssemblyFileVersion("5.0.0.0")]
+[assembly: AssemblyInformationalVersion("5.0.0")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -78,7 +78,7 @@ partial class Dashboard:Form {
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     4.1 内测版";
+        Text="跃点   /   DROPLOG     ·     5.0 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
@@ -158,6 +158,7 @@ partial class Dashboard:Form {
             var users=master.Profiles(slot);
             master.Remember(slot);
             if(store!=null&&store!=master)store.Dispose();
+            if(active!=slot){StopInbox();if(liveAllowed)SetLiveAccess(false);}
             active=slot;store=next;overlay.Stats(0,0,null);
             return new {users=users,data=data,service=next.Service()};
         }catch{if(next!=master)next.Dispose();throw;}
@@ -242,12 +243,12 @@ partial class Dashboard:Form {
     void UpdateBudget(bool game){
         playing=game;
         try{
-            if(browser.CoreWebView2!=null)browser.CoreWebView2.MemoryUsageTargetLevel=playing||WindowState==FormWindowState.Minimized?
+            if(browser.CoreWebView2!=null)browser.CoreWebView2.MemoryUsageTargetLevel=playing||WindowState==FormWindowState.Minimized||tray!=null?
                 CoreWebView2MemoryUsageTargetLevel.Low:CoreWebView2MemoryUsageTargetLevel.Normal;
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     4.1 内测版";
+        Text="跃点   /   DROPLOG     ·     5.0 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -267,12 +268,12 @@ partial class Dashboard:Form {
         Directory.CreateDirectory(root);
         browser.DefaultBackgroundColor=BackColor;
         browser.Dock=DockStyle.Fill;
-        browser.AllowExternalDrop=false;
+        browser.AllowExternalDrop=true;
         Controls.Add(browser);
         Shown+=Boot;
         SizeChanged+=(s,e)=>UpdateBudget(playing);
         FormClosing+=FinishCapture;
-        FormClosed+=(s,e)=>{ClearAlert();if(budget!=null)budget.Dispose();if(overlay!=null)overlay.Dispose();if(viewer!=null&&!viewer.IsDisposed)viewer.Close();if(lookupViewer!=null&&!lookupViewer.IsDisposed)lookupViewer.Close();if(store!=null&&store!=master)store.Dispose();if(master!=null)master.Dispose();};
+        FormClosed+=(s,e)=>{StopInbox();ClearTray();ClearAlert();if(budget!=null)budget.Dispose();if(overlay!=null)overlay.Dispose();if(viewer!=null&&!viewer.IsDisposed)viewer.Close();if(lookupViewer!=null&&!lookupViewer.IsDisposed)lookupViewer.Close();if(store!=null&&store!=master)store.Dispose();if(master!=null)master.Dispose();};
     }
     async void Boot(object sender,EventArgs args) {
         try{
@@ -367,8 +368,25 @@ partial class Dashboard:Form {
             object result=null;
             switch(cmd){
                 case "gamePresent":result=RefreshPresence();break;
+                case "trayMinimize":HideToTray();result=true;break;
+                case "clipStars":result=ClipStars(req);break;
+                case "clipCues":{
+                    if(Convert.ToInt32(req["slot"])!=active)throw new Exception("档案已切换。");
+                    result=ClipBuffer.Markers(ClipDir,(string)req["name"]);break;
+                }
+                case "inboxChoose":result=ChooseInbox(Convert.ToInt32(req["slot"]));break;
+                case "inboxStop":StopInbox();result=InboxState();break;
+                case "inboxState":result=InboxState();break;
+                case "inboxNext":result=await NextInbox(Convert.ToInt32(req["slot"]));break;
+#if CHECK
+                case "inboxSample":{
+                    string name=(string)req["name"];
+                    if(inbox==null||!PhotoPath(name))throw new Exception("Invalid fixture.");
+                    File.WriteAllBytes(Path.Combine(inbox.Path,name),Convert.FromBase64String((string)req["raw"]));break;
+                }
+#endif
                 case "liveAccess":
-                    if(req.ContainsKey("enabled"))SetLiveAccess((bool)req["enabled"]);
+                    if(req.ContainsKey("enabled"))SetLiveAccess((bool)req["enabled"],req.ContainsKey("hud")?(bool?)req["hud"]:null);
                     result=liveAllowed;break;
                 case "communityLoad":result=Community(null);break;
                 case "communitySave":result=Community((string)req["raw"]);break;
@@ -392,7 +410,17 @@ partial class Dashboard:Form {
 #endif
                     result=true;break;
                 }
-                case "budget":result=budget.Read(req.ContainsKey("enabled")?(bool?)Convert.ToBoolean(req["enabled"]):null);break;
+                case "budget":{
+                    // Query only this WebView environment, only while the user
+                    // is inspecting the performance panel. Never poll game processes.
+                    var webIds=new List<int>();
+                    if(!playing&&browser.CoreWebView2!=null)try{
+                        foreach(var p in browser.CoreWebView2.Environment.GetProcessInfos())
+                            if(!webIds.Contains(p.ProcessId))webIds.Add(p.ProcessId);
+                    }catch(Exception ex){Debug.WriteLine(ex.Message);}
+                    result=budget.Read(req.ContainsKey("enabled")?(bool?)Convert.ToBoolean(req["enabled"]):null,webIds);
+                    break;
+                }
 #if CHECK
                 case "guardVerify":result=Budget.Verify();break;
 #endif

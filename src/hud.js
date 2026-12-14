@@ -6,7 +6,7 @@ function backgroundMode(on){
   document.querySelectorAll('.replayVideo').forEach(v=>v.pause());
   return;
  }
- resumeDashboard();
+ resumeDashboard();scheduleIntake();paintSession();
 }
 function resumeDashboard(){
  if(document.hidden||inGame)return;

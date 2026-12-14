@@ -24,7 +24,7 @@ function betaConfig(c,out){
 }
 function toolGrid(){
  const group=(label,items)=>`<section><h3>${label}</h3><div class="btGrid">${items.map(i=>btn('go',tabs[i],navicons[i],'btTile',i)).join('')}</div></section>`;
- dialog('全部工具',`<div class="btTools"><div class="row wrap">${btn("go","约点娘 · 领航室","compass","soft",14)}${btn("paper-open","纸鹤路书","route","soft")}${btn("nav-duet","同题约战","game","soft")}</div>${group('地图与训练',[1,13,9,4])}${group('对局与复盘',[7,11,2,3])}${group('玩家与赛事',[6,8,10,12])}
+ dialog('全部工具',`<div class="btTools"><div class="row wrap deskExtras">${btn("desk-open","识别截图","photo","primary sm")}${btn("desk-intake","截图收件箱","tray","soft sm")}${btn("desk-session","本次小结","trend","soft sm")}${btn("desk-prefs","设置","tune","text sm")}</div><div class="row wrap">${btn("go","约点娘 · 领航室","compass","soft",14)}${btn("paper-open","纸鹤路书","route","soft")}${btn("nav-duet","同题约战","game","soft")}</div>${group('地图与训练',[1,13,9,4])}${group('对局与复盘',[7,11,2,3])}${group('玩家与赛事',[6,8,10,12])}
  <section><h3>设置与测试</h3><div class="btGrid">${btn('go',tabs[5],'data','btTile',5)+btn('performance','性能与网络','trend','btTile')+btn('hud','游戏悬浮窗','tv','btTile')+btn('beta-feedback','内测反馈','chat','btTile')+btn('center','安全与更新','shield','btTile')+btn('community','社区插件','tools','btTile')}</div></section></div>`,true);
 }
 function pinPanel(){
@@ -53,9 +53,9 @@ function rankedRun(rows,now=Date.now()){
  return {block,confirmed,s,streak,ended:!!block.length&&now-block[0].at>=3600000};
 }
 let runView=false;
-function runSection(today){
+function runSection(today,short=false){
  const title=segment('beta-period',['今日战绩','本次排位'],+runView);
- const label=`<div class="between wrap btSummaryTitle">${title}${autoBar()||btn('go','表现分析','trend','text',3)}</div>`;
+ const label=short?'':`<div class="between wrap btSummaryTitle">${title}${autoBar()||btn('go','表现分析','trend','text',3)}</div>`;
  if(!runView){const now=Date.now(),counted=today.filter(r=>!r.review&&r.at<=now);return label+stats(counted)+(counted.length<today.length?`<div class="hint top">${today.length-counted.length} 局待核对或时间未到，暂不计入今日统计。</div>`:"")}
  const {block,confirmed,s,streak,ended}=rankedRun(db.rows),limit=db.cfg.lossLimit??3;
  const n=block.length,gap=n-confirmed.length;
@@ -154,7 +154,7 @@ async function feedbackDialog(){
  const load=$('#btLoad');
  const [names,b]=await Promise.all([api('gpuNames').catch(()=>[]),api('budget').catch(()=>null)]);
  if(!load.isConnected||!modal.open)return;
- const report=['跃点 4.1.0 · Windows x64','页面 '+tabs[tab],'显卡厂商 '+(names.join(' / ')||'未识别'),'窗口 '+innerWidth+'×'+innerHeight+' · 缩放 '+Math.round(devicePixelRatio*100)+'%'];
+ const report=['跃点 5.0.0 · Windows x64','页面 '+tabs[tab],'显卡厂商 '+(names.join(' / ')||'未识别'),'窗口 '+innerWidth+'×'+innerHeight+' · 缩放 '+Math.round(devicePixelRatio*100)+'%'];
  if(b)report.push('性能保护 '+(b.enabled?'开':'关')+' · 减载 '+(b.reduced?'是':'否')+' · 录像组件 '+(b.ff?'有':'无')+' · 引擎 '+b.engine);
  if(amdLast)report.push('AMF 标准 '+amdLast.fast+' · 兼容 '+amdLast.compat+' · '+amdLast.mbps+' Mbps');
  dialog('内测反馈',`<p class="hint">可以先试试换图提醒、排位小结或 AMD 自检。请勿填写账号、密钥和个人信息。</p>
@@ -178,7 +178,7 @@ async function betaAction(a,v){
   case 'beta-feedback':return feedbackDialog();
   case 'beta-copy':{
    const note=get('btNote').trim();if(!note)return toast('请填写遇到的问题或建议。');
-   const text=($('#btInclude').checked?$('.btDiagnostic').textContent:'跃点 4.1.0')+'\n\n'+note;
+   const text=($('#btInclude').checked?$('.btDiagnostic').textContent:'跃点 5.0.0')+'\n\n'+note;
    await api('betaCopy',{text});toast('已复制，请核对后自行发送。');return;
   }
   case 'beta-amd':return amdTest();

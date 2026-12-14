@@ -29,7 +29,7 @@ jobs:
         run: |
           node ./plugin/check.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v4.1.0 -ValidateOnly -Version 4.1.0
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.0.0 -ValidateOnly -Version 5.0.0
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -41,6 +41,8 @@ jobs:
           }
           ./src/build.ps1 -Repository $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
+          node ./check-public.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Offline behavior checks failed.' }
       - name: Verify versions and package the public build
         id: package
         run: |
