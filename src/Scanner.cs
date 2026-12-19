@@ -83,8 +83,9 @@ static class Scanner {
         // Live reads reuse the current luminance buffer. Still images only
         // need a scratch buffer for a potentially truncated short score.
         bool rank=FrameProbe.IsScoreCard(res);
+        var total=res.Lines.Any(l=>l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0||l.Text.IndexOf("R P",StringComparison.OrdinalIgnoreCase)>=0)?FrameProbe.FindTotalCaption(res):null;
         if(probe!=null)probe.SkipFocus=rank||!lookForCombat||FrameProbe.HasBanner(res);
-        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||(rank&&probe==null)){
+        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||((rank||total!=null)&&probe==null)){
             try{
                 using(var gray=SoftwareBitmap.Convert(bmp,BitmapPixelFormat.Gray8)){
                     probe=new FrameProbe();
@@ -96,8 +97,12 @@ static class Scanner {
         if(rank&&probe!=null){
             try{card=await probe.RankZoom(engine,res);}catch{}
         }
+        int? below=null;
+        if(total!=null&&probe!=null&&!card.HasValue){
+            try{below=await probe.ReadBelow(engine,total,res);}catch{}
+        }
         return res.Lines.Where(l=>l.Words.Count>0).Select((l,i)=>new {
-            card=i==0?card:null,
+            card=i==0?card:null,below=below.HasValue&&l==total?below:null,
             dash=DashWord(l,probe),clipped=(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||Clipped(l,probe),
             text=l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
             right=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),h=l.Words.Max(w=>w.BoundingRect.Height)

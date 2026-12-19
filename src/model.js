@@ -203,7 +203,7 @@ function ocrNearby(label,values,pattern){
  return tie?'':choice;
 }
 const ocrClean=s=>String(s||'').normalize('NFKC').replace(/[\s,:，：]/g,'').replace(/[–—−]/g,'-').replace(/[|\\]/g,'/').toUpperCase()
- .replace(/^[一·•_~《》〈〉\u201c\u201d"]{1,2}(?=死亡|DEATHS|造成伤害|造成傷害|DAMAGE)/,'').replace(/([总總])(?:讠十|言十)/g,'$1计').replace(/[总總][计計]/g,'总计').replace(/^[《〈<>~·•]+(?=总计RP)/,'').replace(/淨/g,'净').replace(/積分/g,'积分').replace(/總共/g,'总计').replace(/ASS[1L/|]STS/g,'ASSISTS').replace(/K[1L/|]LLS/g,'KILLS');
+ .replace(/^[一·•_~《》〈〉\u201c\u201d"]{1,2}(?=死亡|DEATHS|造成伤害|造成傷害|DAMAGE)/,'').replace(/([总總])(?:讠十|言十)/g,'$1计').replace(/[总總][计計]/g,'总计').replace(/^[《〈<>~·•]+(?=总计RP)/,'').replace(/淨/g,'净').replace(/^氵[争爭]RP/,'净RP').replace(/積分/g,'积分').replace(/總共/g,'总计').replace(/ASS[1L/|]STS/g,'ASSISTS').replace(/K[1L/|]LLS/g,'KILLS');
 const resultTriple=/(?:^|击倒|擊倒|KNOCKS|KNOCKDOWNS|ASSISTS|助攻)(\d{1,2})\/(\d{1,2})\/\d{1,2}(?![\/\d])/;
 const statChallenge=/(?:上赛季|上賽季|每过挑战|每過挑戰|累计|累計|(?:每日|每周|本周|本週|今日|本日|每週)(?:任务|任務|挑战|挑戰)|完成挑战|DAILYCHALLENGES|WEEKLYCHALLENGES|BATTLEPASS|LIFETIME(?:STATS|KILLS)|生涯数据|生涯數據|生涯統計|生涯统计|总击杀|總擊殺|总伤害|總傷害|TOTALKILLS|TOTALDAMAGE|好友列表|好友清單|FRIENDSLIST)/;
 // A ranked breakdown contains individual awards, costs and progress bars.
@@ -250,7 +250,7 @@ function parseLines(lines){
   // A truncated thousands group (for example "1,2?" in a 1,2xx damage
   // number) must not quietly turn into the much smaller 12.
   const malformed=/\d,(?!\d{3}(?:\D|$))|\d[.·•。~?…]\d/.test(value);
-  let s=ocrClean(value);
+  let s=ocrClean(value).replace(/^[。·•]{1,2}(?=(?:净RP|总计RP|本局RP|TOTALRP|RPCHANGE|NETRP))/,'');
   if(t.dash)s=s.replace(/^(.*)[一·•.](?=\d{1,4}(?:RP)?$)/,(word,label)=>
    !label||netLabel.test(label)||cardCaption.test(label)?label+'-':word);
   return {...t,s:malformed||t.clipped?s.replace(/\d/g,'?'):s};
@@ -276,7 +276,9 @@ function parseLines(lines){
    const direct=s.match(/([+\-]\d{1,4}|0)(?:RP)?$/)?.[1];
    const signedVal=direct||ocrNearby(l,numbers,/^(?:[+\-]\d{1,4}|0)(?:RP)?$/).replace(/RP$/,'');
    if(direct&&!l.dash)directNet=true;
-   if(signedVal)explicit.add(+signedVal);else netMissing=true;
+   const native=Number.isInteger(l.below)&&Math.abs(l.below)<=2500&&netLabel.test(s)&&!l.clipped;
+   if(native)explicit.add(l.below);
+   if(signedVal)explicit.add(+signedVal);else if(!native)netMissing=true;
   }
   else if(/^(?:净(?:排位分|积分|RP)|总计RP|本局(?:RP|得分|排位分)|TOTALRP|NETRP|RPCHANGE|MATCHRP)[一·•.\d]/.test(s))netMissing=true;
   if(rpComponent.test(s))breakdown=true;

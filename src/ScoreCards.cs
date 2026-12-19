@@ -81,6 +81,23 @@ sealed partial class FrameProbe {
         }
         return top&&bottom;
     }
+    // A round bullet can have both a long central row and a long central
+    // column. A plus must also have narrow arms and empty corners.
+    bool CrossStroke(DigitRun r,int level){
+        int area=r.Width*r.Height,ink=0,corners=0,cornerInk=0;
+        for(int y=r.Top;y<=r.Bottom;y++){
+            int row=width*y;
+            bool edge=Math.Min(y-r.Top,r.Bottom-y)<r.Height*.22;
+            for(int x=r.Left;x<=r.Right;x++){
+                bool outside=edge&&Math.Min(x-r.Left,r.Right-x)<r.Width*.22;
+                if(outside)corners++;
+                if(pixels[row+x]<level)continue;
+                ink++;
+                if(outside)cornerInk++;
+            }
+        }
+        return ink<area*.70&&cornerInk<=corners*.18;
+    }
     int Sign(DigitRun r,int top,int h,int level,double aspect=1){
         double mid=((r.Top+r.Bottom)*.5-top)/h;
         if(mid<.30||mid>.72||r.Width<.20*h||r.Width>.86*h*aspect||r.Height>.86*h)return 0;
@@ -95,7 +112,7 @@ sealed partial class FrameProbe {
         }
         if(horizontal<1)return 0;
         if(r.Height<=h*.24&&r.Width>=r.Height*1.70*aspect&&vertical>=r.Width*.6&&horizontal>=r.Height*.60)return -1;
-        if(r.Height>=.31*h&&r.Height>r.Width*.58/aspect&&vertical>=1&&horizontal<=.62*r.Height&&vertical<=.74*r.Width)return 1;
+        if(r.Height>=.31*h&&r.Height>r.Width*.58/aspect&&vertical>=1&&horizontal<=.62*r.Height&&vertical<=.74*r.Width&&CrossStroke(r,level))return 1;
         return 0;
     }
     internal int TruncatedTotal = -1;
@@ -257,6 +274,90 @@ sealed partial class FrameProbe {
                    (allowHeader&&!output.Lines.Any(l=>NotNet.IsMatch(l.Text.Replace(" ","").ToUpperInvariant()))&&Regex.IsMatch(text,@"(?:^|\|)RANKE[D0O](?:$|\|)|NEXTRANK|排位|段位"));
         }
     }
+    // A compact scoreboard may put the signed total on an otherwise empty
+    // line immediately below a unique net-RP caption. The full OCR result
+    // can drop the entire short line. Recover from pixels only when the label,
+    // nearby blank space, leading sign, digit run and repeated reads agree.
+    static readonly Regex SplitCaption=new Regex(@"^(?:净RP|淨RP|氵[争爭]RP|[总總](?:[计計]|讠十|言十)RP|本局RP|NETRP|TOTALRP|RPCHANGE|RPNETCHANGE|MATCHRP)$");
+    internal static OcrLine FindTotalCaption(OcrResult result){
+        if(result.Lines.Count<3)return null;
+        OcrLine caption=null;bool board=false;
+        foreach(var l in result.Lines){
+            if(l.Words.Count==0)continue;
+            string s=l.Text.ToUpperInvariant().Replace(" ","").TrimEnd(':','：').TrimStart('，',',','。','·','•');
+            if(SplitCaption.IsMatch(s)){
+                if(caption!=null)return null;
+                caption=l;
+            }
+            if(s.Contains("SQUADPLACED")||s.Contains("小队排")||s.Contains("小隊排")||s.Contains("KILLS/ASSISTS")||
+               s.Contains("击杀/助攻")||s.Contains("擊殺/助攻")||s.Contains("MATCHSUMMARY")||s.Contains("比赛总结")||s.Contains("比賽總結"))board=true;
+        }
+        return board?caption:null;
+    }
+    internal async Task<int?> ReadBelow(OcrEngine engine,OcrLine caption,OcrResult result){
+        if(pixels==null||unavailable)return null;
+        var words=caption.Words;
+        double x=words.Min(w=>w.BoundingRect.X),y=words.Min(w=>w.BoundingRect.Y);
+        double edge=words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),unit=words.Max(w=>w.BoundingRect.Height);
+        if(unit<11||unit>145||edge-x<unit*1.8||edge-x>unit*13)return null;
+        int sx=(int)(x-.60*unit),sy=(int)(y+unit*.99);
+        int sw=(int)Math.Ceiling(Math.Max(6.1*unit,edge-x+1.5*unit)),sh=Math.Min(height-sy,(int)Math.Ceiling(3*unit));
+        if(sx<0||sy<0||sx+sw>=width||sh<1.3*unit)return null;
+        foreach(var l in result.Lines){
+            if(l==caption||l.Words.Count==0)continue;
+            var box=l.Words[0].BoundingRect;
+            if(box.X>edge-.2*unit&&box.X<edge+4*unit&&Math.Abs(box.Y-y)<unit*.62)return null;
+            if(box.X>=x-unit&&box.X<x+4*unit&&box.Y>y+.6*unit&&box.Y<y+3.3*unit){
+                string s=l.Text.Replace(" ","");
+                if(Regex.IsMatch(s,@"^[+\-]\d{1,4}$")||Regex.IsMatch(s,@"[a-zA-Z/%]")||s.Length>5)return null;
+            }
+        }
+        // Only copy this small crop. Keep the original frame intact for
+        // edge checks and future still-frame suppression.
+        var crop=new FrameProbe{width=sw,height=sh,pixels=new byte[sw*sh]};
+        int bright=0,dark=0;
+        for(int j=0;j<sh;j++){
+            int offset=(sy+j)*width+sx;
+            Array.Copy(pixels,offset,crop.pixels,j*sw,sw);
+            for(int i=0;i<sw;i+=3){
+                int tone=pixels[offset+i];
+                if(tone>165)bright++;else if(tone<90)dark++;
+            }
+        }
+        if(bright>dark){
+            for(int i=0;i<crop.pixels.Length;i++)crop.pixels[i]=(byte)(255-crop.pixels[i]);
+        }
+        return await crop.TotalGlyphs(engine,unit,(x+edge)*.5-sx);
+    }
+    async Task<int?> TotalGlyphs(OcrEngine engine,double unit,double labelCenter){
+        foreach(int level in new[]{165,210,124}){
+            int top=-1;
+            for(int y=0;y<height;y++){
+                int lit=0;
+                for(int x=0;x<width;x++)if(pixels[width*y+x]>=level)lit++;
+                if(lit>0){if(top<0)top=y;continue;}
+                if(top<0)continue;
+                int lo=top,hi=y-1,h=y-top;top=-1;
+                if(h<unit*.38&&lo<unit*.25)continue;
+                if(lo<Math.Max(3,unit*.17)||lo>unit*1.86||h<unit*.59||h>unit*1.29||hi>=height-3)break;
+                var parts=Runs(0,width-1,lo,hi,level);
+                SeparateMinus(parts,lo,hi,level);
+                if(parts.Count<2||parts.Count>5)break;
+                int sign=Sign(parts[0],lo,h,level);
+                bool leftAligned=parts[0].Left>=unit*.36&&parts[0].Left<=unit*1.45;
+                bool centered=Math.Abs((parts[0].Left+parts.Last().Right)*.5-labelCenter)<unit*.42;
+                if(sign==0||(!leftAligned&&!centered)||parts[0].Left<3||parts.Last().Right>width-4)break;
+                var nums=parts.Skip(1).ToArray();
+                if(nums.Any(p=>p.Height<h*.79||p.Width>h*1.03||p.Width<h*.13)||
+                   nums.Where((p,i)=>p.Left-parts[i].Right>1+h*.48).Any())break;
+                int? value=await ReadNumber(engine,nums,lo,h,level);
+                return value.HasValue?(int?)(sign*value.Value):null;
+            }
+        }
+        return null;
+    }
+
+
     static class OcrGuides {
         internal const int Width=144;
         internal static readonly int[] Height={44,56,49,57};

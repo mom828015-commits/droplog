@@ -43,6 +43,14 @@
    raw.lines.push(line('TOTAL RP +41',3));
    await test(evaluateFrame(raw,opt)==null,'conflicting signed totals '+label);
   }
+  const under=frame(['MATCH SUMMARY','總計 RP']);under.lines[1].below=-79;
+  await test(evaluateFrame(under,opt)?.rp===-79&&!parseLines(under.lines).explicitRP,'split numbers only enter review');
+  under.lines.push(line('TOTAL RP +44',3));
+  await test(evaluateFrame(under,opt)==null,'inconsistent totals remain ambiguous');
+  const wrongLabel=frame(['MATCH SUMMARY','ENTRY COST']);wrongLabel.lines[1].below=-44;
+  await test(evaluateFrame(wrongLabel,opt)==null,'non-net crop ignored');
+  const damaged=frame(['MATCH SUMMARY','。净 RP 一 90']);damaged.lines[1].dash=true;
+  await test(evaluateFrame(damaged,opt)?.rp===-90&&!parseLines(damaged.lines).explicitRP,'decorative prefix and minus keep net for review');
   const fees=frame(['MATCH SUMMARY','ENTRY COST · 41']);fees.lines[1].dash=true;
   await test(evaluateFrame(fees,opt)==null,'flat fee is not net');
   const huge={...d,kills:77,damage:1320,place:10};

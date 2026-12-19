@@ -16,9 +16,9 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
 [assembly: AssemblyProduct("跃点 / DROPLOG 5.3")]
-[assembly: AssemblyVersion("5.3.1.0")]
-[assembly: AssemblyFileVersion("5.3.1.0")]
-[assembly: AssemblyInformationalVersion("5.3.1")]
+[assembly: AssemblyVersion("5.3.2.0")]
+[assembly: AssemblyFileVersion("5.3.2.0")]
+[assembly: AssemblyInformationalVersion("5.3.2")]
 
 static class Entry {
     internal static byte[] Asset(string name) {

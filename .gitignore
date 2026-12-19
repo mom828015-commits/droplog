@@ -19,6 +19,8 @@
 !/tests/rankplus.js
 !/tests/blindrp.js
 !/tests/stroke.js
+!/tests/split.js
+!/tests/split-live.js
 !/.github/
 !/.github/workflows/
 !/.github/workflows/release.yml
