@@ -53,7 +53,7 @@ function evaluateFrame(raw,options){
  const rankScreen=full.rankCard||/(?:排名得分|排位积分|排位分|排位赛战报|积分明细|RANKED(?:LEAGUES|SCORE|POINTS|BREAKDOWN)|RPBREAKDOWN|总计RP|TOTALRP)/.test(text);
  const result=/(?:小队排名|小隊排名|队伍排名|小队名次|小隊名次|SQUADPLACED|SQUADPLACEMENT|比赛总结|比赛摘要|比赛结算|战绩总结|比賽摘要|MATCHSUMMARY|SQUADSUMMARY|比赛结果|小队战绩|结算详情|(?:击杀|擊殺|KILLS)\/(?:助攻|ASSISTS)\/)/.test(text);
  const separateRP=result&&options.mode===modes[0]&&lines.some(l=>/^(?:[+\-]\d{1,4}|0)RP$/.test(ocrClean(l.text)));
- const rankOnly=(rankScreen||explicitRP||separateRP)&&rp!=null&&Math.abs(rp)<=2500?{type:'rp',rp}:null;
+ const rankOnly=(rankScreen||explicitRP||separateRP||full.labelledRP&&options.mode===modes[0])&&rp!=null&&Math.abs(rp)<=2500?{type:'rp',rp}:null;
  if(!result||full.rankCard)return rankOnly;
  const sel=estimateColumn(lines,full,options,raw.width);
  if(!sel)return rankOnly||{type:'uncertain'};
@@ -127,6 +127,10 @@ function checkShortDamage(r){
 function scoreChecks(r){
  const keys=[];
  if(r?.damage!=null&&(checkShortDamage(r)||r.damage>=5000))keys.push('damage');
+ // Large values may be legitimate, but a damaged 11 can read as 77.
+ // Ask for corroboration without capping results a player can confirm.
+ if(r?.kills>=30)keys.push('kills');
+ if(r?.assists>=30)keys.push('assists');
  if(r?.deaths>=5)keys.push('deaths');
  return keys;
 }

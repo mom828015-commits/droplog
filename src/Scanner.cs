@@ -26,8 +26,13 @@ static class Scanner {
     // The zh-Hans recognizer sometimes labels a printed minus as a middle dot
     // or the Chinese character for one. Only mark a short, flat stroke located
     // at mid-height immediately before digits. The parser still needs RP context.
-    static bool DashWord(OcrLine line) {
-        if(line.Text.IndexOfAny(new[]{'一','·','•','．','.'})<0)return false;
+    static readonly char[] UncertainMinus={'一','·','•','．','.'};
+    static bool SuspectSign(OcrLine line) {
+        string t=line.Text;
+        return t.IndexOfAny(UncertainMinus)>=0&&t.Any(Char.IsDigit);
+    }
+    static bool DashWord(OcrLine line,FrameProbe probe) {
+        if(!SuspectSign(line))return false;
         var words=line.Words;
         bool seen=false;
         for(int i=0;i<words.Count-1;i++){
@@ -37,10 +42,13 @@ static class Scanner {
             var bar=words[i].BoundingRect;
             var next=words[i+1].BoundingRect;
             double unit=next.Height;
-            if(unit<9||bar.Height<=0||bar.Width<2.15*bar.Height||bar.Height>unit*.23||
+            if(unit<9||bar.Height<=0||bar.Width<1.60*bar.Height||bar.Height>unit*.27||
                 bar.Width<unit*.28||bar.Width>unit*.78)return false;
             double gap=(next.X-bar.X-bar.Width)/unit,mid=(bar.Y+bar.Height/2-next.Y)/unit;
             if(gap<-.08||gap>.36||mid<.34||mid>.72)return false;
+            if(bar.Width<2.15*bar.Height||bar.Height>unit*.23){
+                if(probe==null||!probe.MinusInk(bar.X,bar.Y,bar.Width,bar.Height,unit))return false;
+            }
             seen=true;
         }
         return seen;
@@ -76,7 +84,7 @@ static class Scanner {
         // need a scratch buffer for a potentially truncated short score.
         bool rank=FrameProbe.IsScoreCard(res);
         if(probe!=null)probe.SkipFocus=rank||!lookForCombat||FrameProbe.HasBanner(res);
-        if((photo&&res.Lines.Any(NeedsEdgeCheck))||(rank&&probe==null)){
+        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||(rank&&probe==null)){
             try{
                 using(var gray=SoftwareBitmap.Convert(bmp,BitmapPixelFormat.Gray8)){
                     probe=new FrameProbe();
@@ -90,7 +98,7 @@ static class Scanner {
         }
         return res.Lines.Where(l=>l.Words.Count>0).Select((l,i)=>new {
             card=i==0?card:null,
-            dash=DashWord(l),clipped=(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||Clipped(l,probe),
+            dash=DashWord(l,probe),clipped=(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||Clipped(l,probe),
             text=l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
             right=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),h=l.Words.Max(w=>w.BoundingRect.Height)
         }).ToArray();

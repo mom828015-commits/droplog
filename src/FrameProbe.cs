@@ -46,6 +46,36 @@ sealed partial class FrameProbe {
             return true;
         }
     }
+    // Compressed text can inflate a minus box enough to resemble a centred
+    // dot. Require a solid, flat stroke in the source image before recovering it.
+    public bool MinusInk(double x,double y,double w,double h,double unit){
+        if(pixels==null||unit<12||unit>190)return false;
+        int l=(int)x,r=(int)Math.Ceiling(x+w)-1,t=(int)y,b=(int)Math.Ceiling(y+h)-1;
+        if(l<1||r>=width-1||t<2||b>=height-2||r-l<4||t>b)return false;
+        int a=0,lo=255,hi=0;
+        for(int i=l;i<=r;i++){
+            a+=pixels[(t-2)*width+i]+pixels[(b+2)*width+i];
+            for(int j=t;j<=b;j++){
+                int v=pixels[j*width+i];
+                lo=Math.Min(lo,v);hi=Math.Max(hi,v);
+            }
+        }
+        if(hi-lo<55)return false;
+        bool light=a<(r-l+1)*(hi+lo);
+        int edge=light?lo+(hi-lo)*55/100:hi-(hi-lo)*55/100;
+        int ink=0,min=r,max=l,first=b,last=t,wide=0;
+        for(int j=t;j<=b;j++){
+            int span=0;
+            for(int i=l;i<=r;i++){
+                int v=pixels[j*width+i];
+                if(light?v<edge:v>edge)continue;
+                span++;ink++;min=Math.Min(min,i);max=Math.Max(max,i);first=Math.Min(first,j);last=Math.Max(last,j);
+            }
+            if(span>=(r-l+1)*.73)wide++;
+        }
+        int dx=max-min+1,dy=last-first+1;
+        return ink>0&&dx>=unit*.26&&dy<=unit*.22&&dx>=dy*1.92&&wide>=.52*dy&&ink>=dx*dy*.70;
+    }
     // A short result can actually be the start of a longer number. Look just
     // beyond its OCR box for a closely spaced, digit-sized continuation.
     // Only a rejection signal is returned; no extra digits are inferred.

@@ -18,6 +18,7 @@
 !/tests/rankgrid.js
 !/tests/rankplus.js
 !/tests/blindrp.js
+!/tests/stroke.js
 !/.github/
 !/.github/workflows/
 !/.github/workflows/release.yml

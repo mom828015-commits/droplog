@@ -1,5 +1,5 @@
 # PowerShell 7, Windows x64, interactive desktop. No Steam or EA sign-in required.
-param([ValidateSet('accounts','guards','memory','combat','roundtrip','blindrp','rankgrid','rankplus')][string]$Suite='accounts')
+param([ValidateSet('accounts','guards','memory','combat','roundtrip','blindrp','rankgrid','rankplus','stroke')][string]$Suite='accounts')
 $ErrorActionPreference='Stop'
 $run=Join-Path $PSScriptRoot ('check/profiles-'+$Suite+'-'+[Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory("$run/src")

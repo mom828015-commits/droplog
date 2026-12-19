@@ -23,7 +23,7 @@
 - 试验使用新档案或 CHECK 隔离构建。重启后确认不会恢复游戏联动权限、录制或麦克风。
 
 - 账号面板和快捷键由 `src/accounts.js`、`src/accounts.css` 管理。`src/Accounts.cs` 处理本机档案的资料、汇总、更正和重置。`src/GameClients.cs` 只接受两个预定义的官方程序，不把客户端路径或登录数据交给网页。
-- 运行 `./test-profiles.ps1 -Suite roundtrip` 验证逐局写入，再运行 `-Suite combat` 验证提示、去重及标记。`rankgrid`、`rankplus`、`blindrp` 依赖简体中文 OCR，用内存生成的合成图测试多种尺寸。不同系统语言及 OCR 版本可能导致结果不同。请在隔离测试目录查看 trace.txt。
+- 运行 `./test-profiles.ps1 -Suite roundtrip` 验证逐局写入，再运行 `-Suite combat` 验证提示、去重及标记。`rankgrid`、`rankplus`、`blindrp`、`stroke` 依赖简体中文 OCR，用内存生成的合成图测试多种尺寸。不同系统语言及 OCR 版本可能导致结果不同。请在隔离测试目录查看 trace.txt。
 - 在 Windows 交互式桌面执行 `./test-profiles.ps1`，使用独立的测试目录覆盖切换、取消、权限、快捷键、恢复和改归属。测试版的跳转分支不启动官方客户端。测试日志在本次 check 目录下。请勿把该目录加入提交。
 
 - `src/desk.js` 控制首页、菜单和设置。`src/session.js` 负责授权、等待游戏、撤销和状态提示。任何采集功能都需要在原生端保留相应的权限检查。
@@ -39,14 +39,14 @@
 ```powershell
 ./src/build.ps1 -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.3.0
+./release.ps1 -Repository owner/droplog -Tag v5.3.1
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.3.0
-git push origin v5.3.0
+git tag v5.3.1
+git push origin v5.3.1
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

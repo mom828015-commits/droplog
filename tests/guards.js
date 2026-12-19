@@ -35,6 +35,20 @@
   const d=evaluateFrame(frame([...game,maps[0],names[0]]),opt);
   await test(d.identified&&d.damage===1095&&d.place===5&&d.deaths===0&&d.explicitRP,'known nickname and complete result');
   await test(verifiedMatch(d,{...d},opt),'matching direct evidence can pass');
+  for(const label of ['RP CHANGE','RP NET CHANGE','TOTAL RP EARNED','本局 RP']){
+   const raw=frame(['MATCH SUMMARY',label+' · 41']);
+   await test(evaluateFrame(raw,opt)==null,'dot without a flat bar '+label);
+   raw.lines[1].dash=true;
+   await test(evaluateFrame(raw,opt)?.rp===-41&&!parseLines(raw.lines).explicitRP,'flat minus, keep for review '+label);
+   raw.lines.push(line('TOTAL RP +41',3));
+   await test(evaluateFrame(raw,opt)==null,'conflicting signed totals '+label);
+  }
+  const fees=frame(['MATCH SUMMARY','ENTRY COST · 41']);fees.lines[1].dash=true;
+  await test(evaluateFrame(fees,opt)==null,'flat fee is not net');
+  const huge={...d,kills:77,damage:1320,place:10};
+  await test(!verifiedMatch(huge,huge,opt)&&clipFromResult(huge)===0,'implausible kills do not prove a highlight');
+  await test(!verifiedMatch({...d,assists:55},{...d,assists:55},opt),'review unusually high assists');
+  await test(clipFromResult({...d,kills:8,damage:1330,place:10})===2,'ordinary result recording remains available');
   const short={...d,damage:12};
   await test(!verifiedMatch(short,short,opt),'short damage needs a check');
   await test(!verifiedMatch(d,{...d,identified:false},opt),'unidentified player never auto-approved');

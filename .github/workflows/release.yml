@@ -29,7 +29,7 @@ jobs:
         run: |
           node ./plugin/check.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.3.0 -ValidateOnly -Version 5.3.0
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.3.1 -ValidateOnly -Version 5.3.1
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {

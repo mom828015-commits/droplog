@@ -13,7 +13,7 @@ function clipOptions(value){
 function clipFromResult(d){
  if(d?.type!=='game')return 0;
  if(d.place===1)return 1;
- if(d.kills>=4)return 2;
+ if(d.kills>=4&&!scoreChecks(d).includes('kills'))return 2;
  if(d.damage>=1500)return 3;
  if(d.place>=12&&d.kills===0&&d.damage!=null&&d.damage<150)return 5;
  return 0;

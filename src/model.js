@@ -251,7 +251,8 @@ function parseLines(lines){
   // number) must not quietly turn into the much smaller 12.
   const malformed=/\d,(?!\d{3}(?:\D|$))|\d[.·•。~?…]\d/.test(value);
   let s=ocrClean(value);
-  if(t.dash)s=s.replace(/^((?:.*(?:RP|排位分|积分))?)[一·•.](?=\d{1,4}(?:RP)?$)/,'$1-');
+  if(t.dash)s=s.replace(/^(.*)[一·•.](?=\d{1,4}(?:RP)?$)/,(word,label)=>
+   !label||netLabel.test(label)||cardCaption.test(label)?label+'-':word);
   return {...t,s:malformed||t.clipped?s.replace(/\d/g,'?'):s};
  }).filter(t=>t.s);
  const numbers=list.filter(t=>/^[#\d+\-]/.test(t.s));
@@ -300,5 +301,5 @@ function parseLines(lines){
  if(explicit.size===1&&!netMissing&&!card.blocked){data.rp=[...explicit][0];ambiguous.delete('rp')}
  else if(breakdown||netMissing||explicit.size>1)ambiguous.add('rp');
  for(const k of ambiguous)delete data[k];
- return {data,multi:!card.active&&multi,rankCard:card.active,needsNet:netMissing&&explicit.size===0,explicitRP:directNet&&!card.active&&!card.blocked&&explicit.size===1&&!netMissing,conflicts:[...ambiguous]};
+ return {data,multi:!card.active&&multi,rankCard:card.active,labelledRP:!card.blocked&&!netMissing&&explicit.size===1&&data.rp!=null,needsNet:netMissing&&explicit.size===0,explicitRP:directNet&&!card.active&&!card.blocked&&explicit.size===1&&!netMissing,conflicts:[...ambiguous]};
 }
