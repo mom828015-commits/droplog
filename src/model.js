@@ -203,7 +203,7 @@ function ocrNearby(label,values,pattern){
  return tie?'':choice;
 }
 const ocrClean=s=>String(s||'').normalize('NFKC').replace(/[\s,:，：]/g,'').replace(/[–—−]/g,'-').replace(/[|\\]/g,'/').toUpperCase()
- .replace(/^(?:[一·•_~])(?=死亡|DEATHS|造成伤害|造成傷害|DAMAGE)/,'').replace(/([总總])(?:讠十|言十)/g,'$1计').replace(/[总總][计計]/g,'总计').replace(/^[《〈<>~·•]+(?=总计RP)/,'').replace(/淨/g,'净').replace(/積分/g,'积分').replace(/總共/g,'总计').replace(/ASS[1L/|]STS/g,'ASSISTS').replace(/K[1L/|]LLS/g,'KILLS');
+ .replace(/^[一·•_~《》〈〉\u201c\u201d"]{1,2}(?=死亡|DEATHS|造成伤害|造成傷害|DAMAGE)/,'').replace(/([总總])(?:讠十|言十)/g,'$1计').replace(/[总總][计計]/g,'总计').replace(/^[《〈<>~·•]+(?=总计RP)/,'').replace(/淨/g,'净').replace(/積分/g,'积分').replace(/總共/g,'总计').replace(/ASS[1L/|]STS/g,'ASSISTS').replace(/K[1L/|]LLS/g,'KILLS');
 const resultTriple=/(?:^|击倒|擊倒|KNOCKS|KNOCKDOWNS|ASSISTS|助攻)(\d{1,2})\/(\d{1,2})\/\d{1,2}(?![\/\d])/;
 const statChallenge=/(?:累计|累計|(?:每日|每周|本周|本週|今日|本日|每週)(?:任务|任務|挑战|挑戰)|完成挑战|DAILYCHALLENGES|WEEKLYCHALLENGES|BATTLEPASS|LIFETIME(?:STATS|KILLS)|生涯数据|生涯數據|生涯統計|生涯统计|总击杀|總擊殺|总伤害|總傷害|TOTALKILLS|TOTALDAMAGE|好友列表|好友清單|FRIENDSLIST)/;
 const netLabel=/^(?:净(?:排位分|积分|RP)|总计RP|本局(?:RP|得分|排位分)|TOTALRP|NETRP|RPCHANGE|TOTALRPEARNED|RPNETCHANGE|MATCHRP)$/;

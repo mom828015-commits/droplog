@@ -201,7 +201,12 @@ function retryReason(pass){
   return opts.position==='auto'&&compactText(opts.nickname).length>=2?1:0;
  }
  if(scoreChecks(reading.data).length||lines.some(l=>l.clipped))return 1;
- if(!t||t.length<9)return 2;
+ const d=reading.data;
+ // A sparse read can have clear labels but no player stats, or just a
+ // few stray digits on a busy background. Give it one contrast pass.
+ if(classification.type==='record'&&d.damage!=null&&d.kills==null&&d.assists==null&&!reading.conflicts?.includes('kills'))return 1;
+ if(classification.type==='record'&&d.kills!=null&&d.damage!=null&&d.assists==null&&d.deaths!=null&&d.place!=null&&!reading.conflicts?.includes('assists'))return 1;
+ if(!t||t.length<9||classification.type==='unknown'&&lines.length<=4&&(t.match(/\p{L}/gu)||[]).length<3)return 2;
  if(classification.type==='unknown'&&/(?:组合包|組合包|PACKS?|击倒|擊倒|助攻|ASSISTS|RP[+\-]|排名|死亡|#\d)/.test(t))return 2;
  if(reading.data.place==null&&reading.data.kills!=null&&reading.data.damage!=null&&reading.data.deaths!=null)return 1;
  if(reading.data.deaths!=null&&reading.data.damage==null&&reading.data.kills==null)return 1;
@@ -241,7 +246,12 @@ async function readScorePhoto(img,active,rect){
  // Unusual numbers are still valid values. Require a corroborating
  // pass before suggesting them rather than truncating or changing them.
  const verify={};
- for(const k of scoreChecks(first.reading.data)){
+ const d=first.reading.data;
+ const checks=scoreChecks(d);
+ // A two-digit damage value without a kill count or placement can be
+ // a truncated thousands group. Do not display it without corroboration.
+ if(!first.reading.multi&&d.damage!=null&&d.damage<100&&d.kills==null&&d.assists==null&&d.place==null)checks.push('damage');
+ for(const k of checks){
   verify[k]=first.reading.data[k];delete first.reading.data[k];
   first.classification.note='部分数字需确认，请对照原图';
  }

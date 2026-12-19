@@ -56,7 +56,7 @@ function prefsPanel(){
   ['community','tools','社区插件','导入清单或用 AI 做训练题']
  ];
  dialog('设置',`<div class="deskPrefs">${entries.map(v=>deskCard(...v)).join('')}</div>
- <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.2.0</small></div></div>`,true);
+ <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.2.1</small></div></div>`,true);
 }
 function deskMap(){
  const now=Date.now(),s=slot(db.cfg,mode,now),next=slot(db.cfg,mode,now,1),a=mapArt(s.map);

@@ -1,7 +1,7 @@
 # Local packaging only. This script does not create tags, publish or contact GitHub.
-# ./release.ps1 -Repository owner/repo -Tag v5.2.0 -ValidateOnly -Version 5.2.0
+# ./release.ps1 -Repository owner/repo -Tag v5.2.1 -ValidateOnly -Version 5.2.1
 # ./src/build.ps1 -Repository owner/repo
-# ./release.ps1 -Repository owner/repo -Tag v5.2.0
+# ./release.ps1 -Repository owner/repo -Tag v5.2.1
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Repository,
@@ -17,7 +17,7 @@ if ($Repository -cnotmatch '\A[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?/[a-z
     throw 'Expected owner/repo without a URL or .git suffix.'
 }
 if ($Tag -cnotmatch '\Av(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}\z') {
-    throw 'Expected a stable release tag such as v5.2.0.'
+    throw 'Expected a stable release tag such as v5.2.1.'
 }
 $expected = $Tag.Substring(1)
 foreach ($part in $expected.Split('.')) {

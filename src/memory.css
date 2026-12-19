@@ -33,3 +33,6 @@
 #scoreTeam button:hover{color:#fff;background:#af3734}
 #scoreChoices button{min-width:58px;font-variant-numeric:tabular-nums}
 #scoreChoices button:hover{background:#c34638;color:#fff}
+
+/* Keep OCR suggestions distinct from manual entries in all themes. */
+#recordForm label.filled input:not(:focus){border-color:var(--mint);box-shadow:inset 3px 0 var(--mint)}

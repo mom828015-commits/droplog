@@ -55,6 +55,7 @@
   api=host;
   await test(calls===2&&get('damage')===''&&$$('#scoreChoices button').length===2,'one retry and no guessed number');
   await test(get('rp')==='135'&&get('place')==='3'&&!memoDraft(),'confirmed fields and no photo draft');
+  await test(getComputedStyle($('#kills')).boxShadow!=='none'&&getComputedStyle($('#damage')).boxShadow==='none','suggested values have a visible border, empty inputs do not');
   await shot('selectNumber');
   $$('#scoreChoices button')[1].click();
   await test(get('damage')==='2764'&&!$('#scoreChoices')&&!memoDraft(),'chosen candidate filled on request');
@@ -63,6 +64,31 @@
   await test(get('kills')==='3','existing manual fields never overwritten');
   shut();await pause(80);
   await test(!db.rows.length&&!memoDraft()&&!sourceImage,'cancelled form leaves no saved records or image');
+  await test(getData(['\u201c 死亡 3','》 造成伤害 1609']).damage===1609&&getData(['\u201c 死亡 3']).deaths===3,'decorative quotes do not hide a label');
+  const photo=async (a,b)=>{
+   const image=await createImageBitmap(f);
+   const replies=[a,b];let count=0;
+   api=async(cmd,args)=>cmd==='ocr'?lines(replies[count++]):host(cmd,args);
+   try{
+    const result=await readScorePhoto(image,()=>true);
+    return {...result,count};
+   }finally{api=host;image.close()}
+  };
+  const weak=['DAMAGE 47','DEATHS 1'];
+  const strong=['SQUAD PLACED #6','KILLS / ASSISTS / KNOCKS','5 / 3 / 7','DAMAGE 4,713','DEATHS 1','NET RP +98'];
+  const amend=await photo(weak,strong),score=amend.reading;
+  await test(amend.count===2&&score.data.damage==null&&score.data.place===6&&score.data.assists===3&&score.data.rp===98,'sparse first pass adds verified fields without accepting a conflicting number');
+  await test(score.choices?.damage?.join('/')==='47/4713'&&score.conflicts.includes('damage'),'both original numbers available for manual selection');
+  const lost=await photo(weak,[]);
+  await test(lost.count===2&&lost.reading.data.damage==null&&lost.reading.data.deaths===1,'unconfirmed short score left blank');
+  const small=await photo(weak,weak);
+  await test(small.count===2&&small.reading.data.damage===47,'genuine low damage kept when independently read again');
+  const noisy=await photo(['3 7 5 / 2 9 4 1 8 6 0','+ ?'],strong);
+  await test(noisy.count===2&&noisy.reading.data.damage===4713,'background-only noise retried once');
+  const clear=await photo(strong,[]);
+  await test(clear.count===1&&clear.reading.data.damage===4713,'clear record needs a single pass');
+  const challenge=await photo(['WEEKLY CHALLENGES','DAMAGE 47','DEATHS 1'],strong);
+  await test(challenge.count===1&&challenge.classification.type==='unknown'&&challenge.classification.blocked,'challenge remains blocked without retry');
   const team=[line('小队排名  #4',0),line('净 RP +81',1)];
   g.fillStyle='#17191e';g.fillRect(0,0,1200,780);
   g.fillStyle='#efefef';g.font='bold 48px Microsoft YaHei UI';g.fillText('小队排名 #4',55,88);
