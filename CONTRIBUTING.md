@@ -14,7 +14,13 @@
 - 只提交自有源码和去标识化测试。不要提交私人素材、服务密钥、SQLite 数据库、排行榜、配置、录屏、测试用户目录或二进制。
 - `node plugin/check.cjs` 校验插件。构建后运行 `node check-public.cjs` 校验资源缺失处理。原有 `src/tests.js` 包含对有授权内部资料的回归测试，不属于公开构建的必需输入。
 
-## 5.1 的入口
+## 5.2 的入口
+
+在 Windows 桌面中，用 PowerShell 7 分别执行 `./test-profiles.ps1 -Suite memory` 和 `./test-profiles.ps1 -Suite guards`。前者重启程序验证本地恢复，后者检查识别边界和预填确认。两者均使用独立的测试档案。
+
+- 记忆由 `src/Memory.cs` 校验字段、范围和档案代次，`src/memory.js` 只保存枚举和数值。换档和重置后必须拒绝迟到的写入。勿把使用记忆加入公开报告、分享卡或战绩备份。
+- `src/FrameProbe.cs` 只判断所选画面是否近似静止、短数字是否截断。不能将历史读取作为新一帧的确认。修改识别时请覆盖任务、生涯页、同名队员、分行净分和互相冲突的读数。
+- 试验使用新档案或 CHECK 隔离构建。重启后确认不会恢复游戏联动权限、录制或麦克风。
 
 - 账号面板和快捷键由 `src/accounts.js`、`src/accounts.css` 管理。`src/Accounts.cs` 处理本机档案的资料、汇总、更正和重置。`src/GameClients.cs` 只接受两个预定义的官方程序，不把客户端路径或登录数据交给网页。
 - 在 Windows 交互式桌面执行 `./test-profiles.ps1`，使用独立的测试目录覆盖切换、取消、权限、快捷键、恢复和改归属。测试版的跳转分支不启动官方客户端。测试日志在本次 check 目录下。请勿把该目录加入提交。
@@ -32,14 +38,14 @@
 ```powershell
 ./src/build.ps1 -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.1.0
+./release.ps1 -Repository owner/droplog -Tag v5.2.0
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.1.0
-git push origin v5.1.0
+git tag v5.2.0
+git push origin v5.2.0
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

@@ -91,9 +91,11 @@ sealed class Capture : IDisposable {
     readonly Stopwatch clock=Stopwatch.StartNew();
     Windows.Media.Ocr.OcrEngine engine;
     long due,lastStart;
+    int confirmFrame;
+    readonly FrameProbe probe=new FrameProbe();
     public bool PackOnly;
     volatile bool sleep;
-    int Cadence{get{return PackOnly?(sleep?1950:economy?650:320):(economy?450:175);}}
+    int Cadence{get{return PackOnly?(sleep?1950:economy?650:320):(economy?285:120);}}
     public void PackSleep(bool value){
         if(!PackOnly||stopped)return;
         sleep=value;
@@ -118,7 +120,8 @@ sealed class Capture : IDisposable {
     // The parser requests just one fresh confirmation frame after a candidate.
     public void ConfirmNext(){
         long previous=Volatile.Read(ref due);
-        long earlier=Volatile.Read(ref lastStart)+(economy?340:215);
+        Interlocked.Exchange(ref confirmFrame,1);
+        long earlier=Volatile.Read(ref lastStart)+(PackOnly?(economy?340:215):(economy?258:112));
         if(earlier<previous)Interlocked.CompareExchange(ref due,earlier,previous);
     }
     int w,h;
@@ -167,16 +170,22 @@ sealed class Capture : IDisposable {
                 if(IsIconic(window)||frame.ContentSize.Width<360||frame.ContentSize.Height<240)return;
                 if(frame.ContentSize.Width!=w||frame.ContentSize.Height!=h){
                     var size=frame.ContentSize;w=size.Width;h=size.Height;
-                    sender.Recreate(device,Format,2,size);return;
+                    probe.Reset();sender.Recreate(device,Format,2,size);return;
                 }
                 image=await Scanner.WaitFor<SoftwareBitmap>(SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface));
             }
             try{
                 if(ocr&&!stopped){
-                    Volatile.Write(ref lastStart,now);
-                    Volatile.Write(ref due,now+(economy?1500:530));
+                    Volatile.Write(ref due,now+(economy?1250:430));
                     SoftwareBitmap gray=null;
                     if(!useOriginal)try{gray=SoftwareBitmap.Convert(image,BitmapPixelFormat.Gray8);}catch{useOriginal=true;}
+                    bool confirm=Interlocked.Exchange(ref confirmFrame,0)!=0;
+                    if(gray!=null&&!PackOnly&&!probe.Inspect(gray)&&!confirm&&now-Volatile.Read(ref lastStart)<(economy?3600:1650)){
+                        gray.Dispose();
+                        Volatile.Write(ref due,now+(economy?385:154));
+                        return;
+                    }
+                    Volatile.Write(ref lastStart,now);
                     if(gray!=null)Read(gray,now);
                     else{Read(image,now);image=null;}
                 }
@@ -187,8 +196,7 @@ sealed class Capture : IDisposable {
     void Failure(Exception e){
         if(!stopped&&Interlocked.Increment(ref failures)>=3)finished("窗口识别中断。"+e.Message);
     }
-    byte[] mask;
-    Windows.Storage.Streams.IBuffer maskBuffer;
+    int passes;
     long nextRetry;
     async void Read(SoftwareBitmap image,long now){
         Interlocked.Exchange(ref reading,1);
@@ -196,35 +204,29 @@ sealed class Capture : IDisposable {
             using(image){
                 if(stopped)return;
                 if(engine==null)engine=Scanner.CreateEngine();
-                var lines=await Scanner.Lines(image,engine);
+                var lines=await Scanner.Lines(image,engine,!PackOnly&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8?probe:null);
                 // A busy backdrop can suppress every OCR line. Isolate bright HUD text on empty reads.
                 if(!PackOnly&&!stopped&&now>=nextRetry&&((Array)lines).Length==0&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8){
                     nextRetry=now+(economy?3000:1000);
-                    int count=image.PixelWidth*image.PixelHeight;
-                    if(mask==null||mask.Length!=count){
-                        mask=new byte[count];
-                        maskBuffer=new Windows.Storage.Streams.Buffer((uint)count);
+                    if(probe.IsolateBrightText(image)){
+                        lines=await Scanner.Lines(image,engine,!PackOnly&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8?probe:null);
+                        if(((Array)lines).Length>0)nextRetry=now;
                     }
-                    image.CopyToBuffer(maskBuffer);
-                    using(var r=Windows.Storage.Streams.DataReader.FromBuffer(maskBuffer))r.ReadBytes(mask);
-                    for(int i=0;i<count;i++)mask[i]=mask[i]>224?(byte)0:(byte)255;
-                    using(var writer=new Windows.Storage.Streams.DataWriter()){
-                        writer.WriteBytes(mask);
-                        image.CopyFromBuffer(writer.DetachBuffer());
-                    }
-                    lines=await Scanner.Lines(image,engine);
-                    if(((Array)lines).Length>0)nextRetry=now;
                 }
                 // Avoid back-to-back full-window scans on a busy machine.
                 long cost=clock.ElapsedMilliseconds-now;
-                long interval=economy?Math.Max(1500,Math.Min(2450,5*cost)):Math.Max(530,Math.Min(1350,3*cost));
-                if(PackOnly)interval=sleep?8000:Math.Max(interval,economy?2100:1050);
+                long interval;
+                if(PackOnly)interval=sleep?8000:economy?Math.Max(2100,Math.Min(2450,5*cost)):Math.Max(1050,Math.Min(1350,3*cost));
+                else {
+                    bool quiet=passes++==0||probe.Still;
+                    interval=economy?Math.Max(quiet?420:1210,Math.Min(2450,5*cost)):Math.Max(quiet?172:425,Math.Min(1450,3*cost));
+                }
                 Volatile.Write(ref due,now+Math.Max(interval,cost+75));
                 failures=0;
                 if(!stopped)callback(new {width=image.PixelWidth,height=image.PixelHeight,lines=lines});
             }
         }catch(Exception e){
-            engine=null;useOriginal=true;Failure(e);
+            engine=null;useOriginal=true;probe.Reset();Failure(e);
         }finally{Interlocked.Exchange(ref reading,0);}
     }
     public void Dispose(){

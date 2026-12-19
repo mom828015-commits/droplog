@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 5.1")]
-[assembly: AssemblyVersion("5.1.0.0")]
-[assembly: AssemblyFileVersion("5.1.0.0")]
-[assembly: AssemblyInformationalVersion("5.1.0")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.2")]
+[assembly: AssemblyVersion("5.2.0.0")]
+[assembly: AssemblyFileVersion("5.2.0.0")]
+[assembly: AssemblyInformationalVersion("5.2.0")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -78,7 +78,7 @@ partial class Dashboard:Form {
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     5.1 内测版";
+        Text="跃点   /   DROPLOG     ·     5.2 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
@@ -150,6 +150,7 @@ partial class Dashboard:Form {
     DemoScreen fixture;
 #endif
     object OpenProfile(int slot){
+        FlushViews(false);
         if(capture!=null)StopWatching();
         if(!master.Exists(slot))throw new Exception("找不到本机档案。");
         var next=slot==0?master:new Store(Path.Combine(root,"player-"+slot+".sqlite3"));
@@ -160,7 +161,7 @@ partial class Dashboard:Form {
             if(store!=null&&store!=master)store.Dispose();
             if(active!=slot){StopInbox();if(liveAllowed)SetLiveAccess(false);}
             active=slot;store=next;overlay.Stats(0,0,null);
-            return new {users=users,data=data,service=next.Service(),backup=next.RecoveryInfo()};
+            return new {users=users,data=data,service=next.Service(),backup=next.RecoveryInfo(),views=next.UiState(),epoch=++memoryEpoch};
         }catch{if(next!=master)next.Dispose();throw;}
     }
     static readonly string[] sites={
@@ -248,7 +249,7 @@ partial class Dashboard:Form {
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     5.1 内测版";
+        Text="跃点   /   DROPLOG     ·     5.2 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -272,6 +273,7 @@ partial class Dashboard:Form {
         Controls.Add(browser);
         Shown+=Boot;
         SizeChanged+=(s,e)=>UpdateBudget(playing);
+        InitializeMemory();
         FormClosing+=FinishCapture;
         FormClosed+=(s,e)=>{StopInbox();ClearTray();ClearAlert();if(budget!=null)budget.Dispose();if(overlay!=null)overlay.Dispose();if(viewer!=null&&!viewer.IsDisposed)viewer.Close();if(lookupViewer!=null&&!lookupViewer.IsDisposed)lookupViewer.Close();if(store!=null&&store!=master)store.Dispose();if(master!=null)master.Dispose();};
     }
@@ -594,6 +596,7 @@ partial class Dashboard:Form {
                     break;
                 case "unwatch":StopWatching();break;
                 case "client":result=await ClientCommand(req);break;
+                case "rememberView":result=RememberView(req);break;
                 case "accountMeta":result=EditLocalAccount(req);break;
                 case "accountPreview":result=await InspectAccount(req);break;
                 case "accountReset":result=ChangeAccountData(req);break;
@@ -603,6 +606,10 @@ partial class Dashboard:Form {
                 case "register":result=OpenProfile(master.Register(Player.From(req)));break;
                 case "save":
                     if(Convert.ToInt32(req["slot"])!=active)throw new Exception("档案已切换，请重新打开记录。");
+                    if(req.ContainsKey("draftEpoch")){
+                        if(Convert.ToInt32(req["draftEpoch"])!=memoryEpoch)throw new Exception("档案已改变，请重新打开草稿。");
+                        FlushViews(true);
+                    }
                     result=store.Write(req);break;
                 case "playerSite":
                     var dest=Player.From(req).Website((bool)req["recent"]);

@@ -11,6 +11,8 @@
 !/test-profiles.ps1
 !/tests/
 !/tests/accounts.js
+!/tests/memory.js
+!/tests/guards.js
 !/.github/
 !/.github/workflows/
 !/.github/workflows/release.yml

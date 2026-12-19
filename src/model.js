@@ -181,33 +181,85 @@ function csv(rows){
  const cell=v=>typeof v==='string'?'"'+(/^[\s\u0000-\u001f]*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/.test(v)?"'":"")+v.replaceAll('"','""')+'"':v??'';
  return ['时间,模式,地图,传奇,名次,击杀,助攻,死亡,伤害,净RP,标签,笔记,来源,待复核',...rows.map(r=>[datetime(r.at).replace('T',' '),r.mode,r.map,r.legend,r.place,r.kills,r.assists,r.deaths,r.damage,r.rp,r.tag,r.note,r.origin==='auto'?'自动':'手动',r.review?'是':'否'].map(cell).join(','))].join('\r\n');
 }
+// Join a separated value only when the geometry and the value grammar agree.
+// No replacement of look-alike digits or inference from another player's row.
+function ocrNearby(label,values,pattern){
+ const h=+label.h,center=(label.x+label.right)/2;
+ if(!h||!(h>0)||label.right<label.x)return '';
+ let score=Infinity,choice='',tie=false;
+ for(const q of values){
+  if(q===label||!pattern.test(q.s))continue;
+  const dx=(q.x-label.right)/h,dy=(q.y-label.y)/h;
+  let d=Infinity;
+  if(Math.abs(dy)<=.6&&dx>=-.2&&dx<=5.5)d=dx*.18+Math.abs(dy);
+  else if(dy>=.55&&dy<=3.45&&q.right>=label.x-h&&q.x<=label.right+h){
+   const off=Math.min(Math.abs(q.x-label.x),Math.abs((q.x+q.right)/2-center))/h;
+   if(off<=2.5)d=dy+off*.62;
+  }
+  if(!Number.isFinite(d))continue;
+  if(d<score-.26){choice=q.s;score=d;tie=false}
+  else if(d<score+.26&&q.s!==choice)tie=true;
+ }
+ return tie?'':choice;
+}
+const ocrClean=s=>String(s||'').normalize('NFKC').replace(/[\s,:，：]/g,'').replace(/[–—−]/g,'-').replace(/[|\\]/g,'/').toUpperCase()
+ .replace(/^(?:[一·•_~])(?=死亡|DEATHS|造成伤害|造成傷害|DAMAGE)/,'').replace(/([总總])(?:讠十|言十)/g,'$1计').replace(/[总總][计計]/g,'总计').replace(/^[《〈<>~·•]+(?=总计RP)/,'').replace(/淨/g,'净').replace(/積分/g,'积分').replace(/總共/g,'总计').replace(/ASS[1L/|]STS/g,'ASSISTS').replace(/K[1L/|]LLS/g,'KILLS');
+const resultTriple=/(?:^|击倒|擊倒|KNOCKS|KNOCKDOWNS|ASSISTS|助攻)(\d{1,2})\/(\d{1,2})\/\d{1,2}(?![\/\d])/;
+const statChallenge=/(?:累计|累計|(?:每日|每周|本周|本週|今日|本日|每週)(?:任务|任務|挑战|挑戰)|完成挑战|DAILYCHALLENGES|WEEKLYCHALLENGES|BATTLEPASS|LIFETIME(?:STATS|KILLS)|生涯数据|生涯數據|生涯統計|生涯统计|总击杀|總擊殺|总伤害|總傷害|TOTALKILLS|TOTALDAMAGE|好友列表|好友清單|FRIENDSLIST)/;
+const netLabel=/^(?:净(?:排位分|积分|RP)|总计RP|本局(?:RP|得分|排位分)|TOTALRP|NETRP|RPCHANGE|TOTALRPEARNED|RPNETCHANGE|MATCHRP)$/;
 function parseLines(lines){
- const clean=s=>s.normalize('NFKC').replace(/[\s,:，：]/g,'').replace(/[–—−]/g,'-').replace(/[|\\]/g,'/').toUpperCase();
- const list=lines.map(t=>({...t,s:clean(t.text)})).filter(t=>t.s);
+ const list=lines.map(t=>{
+  const value=String(t.text||'').normalize('NFKC').replace(/\s+/g,'');
+  // A truncated thousands group (for example "1,2?" in a 1,2xx damage
+  // number) must not quietly turn into the much smaller 12.
+  const malformed=/\d,(?!\d{3}(?:\D|$))|\d[.·•。~?…]\d/.test(value);
+  let s=ocrClean(value);
+  if(t.dash)s=s.replace(/^((?:.*(?:RP|排位分|积分))?)[一·•.](?=\d{1,4}(?:RP)?$)/,'$1-');
+  return {...t,s:malformed||t.clipped?s.replace(/\d/g,'?'):s};
+ }).filter(t=>t.s);
+ const numbers=list.filter(t=>/^[#\d+\-]/.test(t.s));
+ const explicit=new Set();
+ let breakdown=false,netMissing=false,directNet=false;
  const data={},ambiguous=new Set(),set=(k,v,min,max)=>{
   if(v==null||!integer(+v,min,max))return;
   if(data[k]!=null&&data[k]!==+v)ambiguous.add(k);
   data[k]=+v;
  };
- const triples=list.filter(l=>/\d{1,2}\/\d{1,2}\/\d{1,2}/.test(l.s));
+ // A standalone date can look like a K/A/KD row. Require a second piece
+ // of scoreboard evidence before treating a bare triple as two stats.
+ const scoreboard=list.some(l=>/(?:击杀|擊殺|KILLS|助攻|ASSISTS|击倒|擊倒|KNOCKS|伤害|傷害|DAMAGE|小队排名|小隊排名|SQUADPLAC|MATCHSUMMARY|比赛总结)/.test(l.s));
+ const triples=scoreboard?list.filter(l=>resultTriple.test(l.s)):[];
  const multi=triples.length>1||list.filter(l=>/(?:伤害|傷害|DAMAGE)/.test(l.s)).length>1;
  for(const l of list){
-  const near=list.filter(a=>a!==l&&a.y>=l.y-l.h*.4&&a.y-l.y<l.h*3.8&&a.x>=l.x-l.h*1.6&&a.x<l.right+l.h*2.6&&/^[#\d+\-]/.test(a.s)).sort((a,b)=>Math.abs(a.y-l.y)-Math.abs(b.y-l.y))[0];
-  const s=l.s.replace(/(击杀|擊殺|助攻|击倒|擊倒|伤害|傷害|死亡)[数數]/g,'$1'),needsValue=/(?:死亡|DEATHS|排名|名次|PLACED|PLACEMENT|#|击杀|擊殺|KILLS|助攻|ASSISTS|击倒|擊倒|KNOCKS|KNOCKDOWNS|伤害|傷害|DAMAGE|DAMAGEDEALT|消灭|淘汰)$/.test(s);
-  const s2=s+(needsValue?near?.s||'':'');
+  if(statChallenge.test(l.s))continue;
+  const s=l.s.replace(/(击杀|擊殺|助攻|击倒|擊倒|伤害|傷害|死亡)[数數]/g,'$1');
+  const label=s.replace(/(?:([+-]\d{1,4}|0)(?:RP)?)$/,'');
+  if(netLabel.test(label)||/^总计(?:[+\-]\d{1,4}|0)RP$/.test(s)){
+   const direct=s.match(/([+\-]\d{1,4}|0)(?:RP)?$/)?.[1];
+   const signedVal=direct||ocrNearby(l,numbers,/^(?:[+\-]\d{1,4}|0)(?:RP)?$/).replace(/RP$/,'');
+   if(direct&&!l.dash)directNet=true;
+   if(signedVal)explicit.add(+signedVal);else netMissing=true;
+  }
+  else if(/^(?:净(?:排位分|积分|RP)|总计RP|本局(?:RP|得分|排位分)|TOTALRP|NETRP|RPCHANGE|MATCHRP)[一·•.\d]/.test(s))netMissing=true;
+  if(/^(?:入场费|入場費|参赛费|參賽費|ENTRYCOST|KILLRP|PLACEMENTRP|击杀积分|擊殺积分|排名积分|排位奖励|奖励RP|击杀奖励|积分加成|淘汰积分|ASSISTRP|BONUSRP)/.test(s))breakdown=true;
+  const hasLabel=/(?:死亡|DEATHS|排名|名次|PLACED|PLACEMENT|#|击杀|擊殺|KILLS|助攻|ASSISTS|击倒|擊倒|KNOCKS|KNOCKDOWNS|伤害|傷害|DAMAGE|DAMAGEDEALT|消灭|淘汰)$/.test(s);
+  const pattern=/击倒|擊倒|KNOCKS|KNOCKDOWNS/.test(s)?/^\d{1,2}\/\d{1,2}\/\d{1,2}$/:/伤害|傷害|DAMAGE/.test(s)?/^\d{1,5}$/:/排名|PLACED|PLACEMENT|名次|#$/.test(s)?/^#?\d{1,2}$/:/^\d{1,2}$/;
+  const s2=hasLabel?s+ocrNearby(l,numbers,pattern):s;
   const died=s2.match(/^(?:死亡(?:次数|次數)?|DEATHS)(\d{1,2})(?!\d)/);
   if(died)set('deaths',died[1],0,99);
-  const triple=s2.match(/(?:^|击倒|擊倒|KNOCKS|KNOCKDOWNS|ASSISTS|助攻)(\d{1,2})\/(\d{1,2})\/\d{1,2}(?!\d)/);
+  const triple=scoreboard&&s2.match(resultTriple);
   if(triple){set('kills',triple[1],0,99);set('assists',triple[2],0,99)}
-  const rank=s2.match(/(?:排名|名次|名次第|PLACED|PLACEMENT|SQUADPLACED|#|第)#?(\d{1,2})(?!\d)/);
+  const rank=s2.match(/(?:排名|名次第?|PLACED|PLACEMENT|^小[队隊]排|^#|^第)#?(\d{1,2})(?!\d|赛季|賽季|章|天|周)/)||s2.match(/^小.{1,3}名#(\d{1,2})$/);
   if(rank)set('place',rank[1],1,30);
-  for(const [key,re] of [['kills',/(?:击杀|擊殺|KILLS|消灭|淘汰)(\d{1,2})(?!\d)/],['assists',/(?:助攻|ASSISTS)(\d{1,2})(?!\d)/],['damage',/(?:伤害|傷害|DAMAGE(?:DEALT)?)(\d{1,5})(?!\d)/]]){
+  for(const [key,re] of [['kills',/(?:击杀|擊殺|KILLS|消灭|淘汰)(\d{1,2})(?![\d.?/%]|[A-Z](?!SSISTS))/],['assists',/(?:助攻|ASSISTS)(\d{1,2})(?![\d.?/%]|[A-Z](?!AMAGE|EATHS|NOCK))/],['damage',/(?:伤害|傷害|DAMAGE(?:DEALT)?)(\d{1,5})(?=$|死亡|击杀|擊殺|助攻|DEATHS|KILLS|ASSISTS|NETRP|TOTALRP)/]]){
    const match=s2.match(re);if(match)set(key,match[1],0,key==='damage'?99999:99);
   }
-  const rp=s.replace(/^一(?=\d{1,4}RP$)/,'-').match(/([+-]\d{1,4})RP|(?:RP|排位分|积分|積分)([+-]\d{1,4})(?!\d)/);
+  const rp=s.match(/([+-]\d{1,4})RP|(?:RP|排位分|积分|積分)([+-]\d{1,4})(?!\d)/);
   if(rp)set('rp',rp[1]||rp[2],-9999,9999);
  }
  if(multi)for(const k of ['kills','assists','damage','deaths'])ambiguous.add(k);
+ if(explicit.size===1&&!netMissing){data.rp=[...explicit][0];ambiguous.delete('rp')}
+ else if(breakdown||netMissing||explicit.size>1)ambiguous.add('rp');
  for(const k of ambiguous)delete data[k];
- return {data,multi};
+ return {data,multi,needsNet:netMissing&&explicit.size===0,explicitRP:directNet&&explicit.size===1&&!netMissing,conflicts:[...ambiguous]};
 }

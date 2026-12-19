@@ -1,0 +1,35 @@
+/* Compact per-profile continue row. No hidden animated content or polling. */
+.memoStrip[hidden]{display:none!important}
+.memoStrip{display:flex;align-items:center;gap:10px;min-width:0;padding:5px 11px 5px 15px;background:#191b21;border:1px solid #32343d;border-radius:12px}
+.memoStrip>svg{color:#ff9b76;flex-shrink:0}
+.memoStrip small{font-size:12px;color:#bfc5d3;white-space:nowrap}
+.memoStrip button{font-size:12px;min-width:0}
+.memoStrip .memoGo{padding:4px 8px;gap:4px;max-width:42%;color:#ffac8b;background:#ff714711;border:1px solid transparent;min-height:30px;height:auto;border-radius:8px}
+.memoStrip .memoGo:hover{border-color:#ff865962;background:#ff76411c}
+.memoStrip .memoGo b,.memoStrip button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:500}
+.memoStrip .memoLess{max-width:19%;color:#acb2c0;padding-inline:5px}
+.memoStrip>i{flex:1}
+.memoStrip button:last-child{flex:none;color:#adb4c3}
+.memoPanel{display:flex;flex-direction:column;gap:14px}
+.memoPanel .acctDetail{background:linear-gradient(112deg,#362627,#242127 54%,#1a1d23);gap:13px}
+.memoPanel .acctDetail>small{color:#bec3ce;font-size:12px;text-align:right;flex:none}
+.memoPanel .acctAvatar{flex:none}
+.memoPanel .acctNote{margin:0}
+.memoPanel .deskSwitch{min-height:52px;margin:0;padding:3px 0 12px;border-bottom:1px solid #ffffff12}
+.memoPanel .deskSwitch b{font-size:14px}
+.memoRecent{display:grid;gap:8px}
+.memoRecent>b,.memoDraft b{font-size:14px;color:#eeeef3}
+.memoRecent button{font-size:12px;background:#24262e}
+.memoDraft{border-radius:10px;padding:10px 13px;background:#3929227a;border:1px solid #eea07744;display:flex;align-items:center;gap:8px}
+.memoDraft>div{flex:1}
+.memoDraft small{display:block;font-size:12px;color:#edb599;margin-top:4px}
+#memoNotice{display:flex;align-items:center;gap:6px;margin:4px 0 0;color:#b9c1d2;font-size:12px;line-height:1.5}
+#memoNotice button{padding-inline:6px;height:28px;min-height:0}
+@media(max-width:1060px){.memoStrip .memoLess{display:none}.memoStrip .memoGo{max-width:55%}}
+@media(max-height:740px){.memoPanel{gap:9px}.memoPanel .acctDetail,.memoDraft{padding-block:8px}.memoPanel .deskSwitch{padding-bottom:6px}.deskPrefs{gap:8px}.deskPrefs .deskCard{padding-block:10px}}
+#scoreChoices{display:grid;gap:7px;margin:10px 0;padding:12px 14px;border:1px solid #66443a;border-radius:12px;background:#2a2221;font-size:13px;color:#ffbc9c}
+#scoreTeam{margin-top:9px;gap:7px}
+#scoreTeam button{min-height:34px;font-size:12px;border:1px solid #5a4237;background:#2c2424;color:#ffccad}
+#scoreTeam button:hover{color:#fff;background:#af3734}
+#scoreChoices button{min-width:58px;font-variant-numeric:tabular-nums}
+#scoreChoices button:hover{background:#c34638;color:#fff}

@@ -27,7 +27,7 @@ function calibration(){
 }
 let original=null,scanId=0,autoMap=true;
 const ocrLabels={place:'小队名次',kills:'击杀',assists:'助攻',deaths:'死亡',damage:'伤害',rp:'净 RP'};
-function record(id,scan=false){
+function record(id,scan=false,resume=false){
  original=db.rows.find(r=>r.id===id);
  const r=original||{},last=db.rows[0],m=r.mode??(tab<=1?modes[mode]:(last?.mode||modes[mode])),mi=modes.indexOf(m);
  const s=slot(db.cfg,mi),picks=[...new Set([...(db.cfg.fav||[]),...names])];
@@ -47,6 +47,13 @@ function record(id,scan=false){
   <label class="full">笔记<textarea id="note" maxlength="300" placeholder="下次想保留或改变什么？">${esc(r.note)}</textarea></label></div>
  <div class="hint top" id="recordHint"></div></div></div>`,original?btn('remove','删除此局','','warn sm',id):''),scan);
  changeMode(false);sourceImage=null;
+ if(!original&&!scan&&memoSafe()){
+  const f=$('#recordForm'),d=memoDraft();
+  if(!d||resume)f.dataset.manual='1';
+  $('#recordHint').insertAdjacentHTML('afterend','<div id="memoNotice">'+(d?'已保留上一份草稿。本局请直接保存。'+btn('memo-fill','继续填写','edit','text sm'):'自动暂存手填数字，笔记需保存对局。')+'</div>');
+  const footer=f.querySelector('.bottom');
+  if(!d||resume)footer.insertAdjacentHTML('afterbegin',btn('memo-toss','放弃草稿','','text sm'));
+ }
  if(!scan)$(original?'#place':(last||db.cfg.fav?.length?'#place':'#legend')).focus();
 }
 function changeMode(update=true){

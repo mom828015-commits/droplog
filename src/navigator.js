@@ -156,7 +156,7 @@ function navRibbon(){
  const seq=navSequence;if(!seq)return '';
  return `<div class="navRibbon">${navLogo()}<b>${seq.repeat?'错题重练':seq.code?'同题约战':'五题热身'}　${seq.index+1} / ${seq.q.length}</b>
  <div class="navSteps">${seq.q.map((_,i)=>'<i class="'+(seq.answers[i]?(seq.answers[i].hit?'hit':'miss'):i===seq.index?'here':'')+'"></i>').join('')}</div>
- <small>切换题型或地图会退出本组</small>${btn('go','结束','close','text sm',14)}</div>`;
+ <small>切换题型或地图会退出本组</small>${btn('nav-end','结束','close','text sm')}</div>`;
 }
 function navNextLabel(){return navSequence.index+1===navSequence.q.length?'查看小结':'下一题'}
 function navAnswered(r){
@@ -167,6 +167,7 @@ function navAnswered(r){
 function navAdvance(){
  const seq=navSequence;if(!seq?.answers[seq.index])return;
  if(seq.index+1<seq.q.length){seq.index++;navLoad();return}
+ seq.done=true;memoSavePage();
  const results=seq.answers,ind=results.filter(r=>!r.hint),hits=ind.filter(r=>r.hit).length;
  const lost=navMistakes().length;
  const code=seq.code||(!seq.repeat&&duetCode(seq.q));
@@ -207,6 +208,9 @@ async function navAction(a,v,el){
   case 'nav-duet-start':return duetStart(false);
   case 'nav-duet-accept':return duetStart(true);
   case 'nav-duet-copy':return duetCopy();
+  case 'nav-end':
+   if(tab!==9||!navSequence)return;
+   navSequence=null;memoSavePage();return go(14);
   case 'nav-warm':return navStart(false);
   case 'nav-again':return navStart(true);
   case 'nav-sources':return navSources();
@@ -250,4 +254,3 @@ function rosterAudit(k){
  if(top?.cut&&tail?.pos===750&&top.cut!==tail.rp)status.push('第 750 名与首页底分相差 '+Math.abs(tail.rp-top.cut)+' RP，以各自更新时间为准');
  return `<small class="rosterAudit">${esc(status.join(' · '))}</small>`
 }
-

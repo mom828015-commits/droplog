@@ -40,6 +40,7 @@ function renderReviewDock(){
  <div class="row">${!real?btn('desk-open','批量识别','photo','text sm'):''}${btn('nav-share','战报分享卡','arrowUp','text sm')}</div></section>`);
 }
 function reviewPending(){
+ memoTask(23);
  const rows=db.rows.filter(r=>r.review);
  dialog('待核对对局',`<section id="reviewQueue"><p class="hint">${rows.length?'有 '+rows.length+' 局尚未计入统计。先核对数字和所属玩家，缺少的项目可以留空。':'没有需要核对的对局。'}</p>
  <div class="deskReviewList">${rows.slice(0,30).map(r=>reviewRow(r,true)).join('')}</div>
@@ -71,6 +72,7 @@ function rpChart(rows){
  <div class="between"><small>最低 ${signed(lo)}　·　最高 ${signed(hi)}</small><small>点击圆点查看对应对局</small></div></section>`;
 }
 function sessionReport(limit=0){
+ memoTask(20,limit);
  const now=Date.now(),rows=limit?db.rows.filter(r=>r.at<=now).slice(0,limit):visitRows(db.rows,now);
  const confirmed=rows.filter(r=>!r.review),n=rows.length-confirmed.length;
  const label=limit?'最近 '+rows.length+' 局':rows.length&&now-rows[0].at>=3600000?'上次小结':'本次小结';
@@ -106,6 +108,7 @@ async function showClipLinks(rows,diary){
 }
 function detailReview(id){
  const row=db.rows.find(r=>r.id===id);if(!row)return;
+ memoTask(21,row);
  const r=row,a=mapArt(r.map),confirmed=!r.review;
  const sameMaps=db.rows.filter(x=>!x.review&&x.at<r.at&&x.map===r.map&&x.mode===r.mode&&x.damage!=null).slice(0,10);
  const d=sameMaps.length>=3&&r.damage!=null?Math.round(r.damage-avg(sameMaps,'damage')):null;

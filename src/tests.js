@@ -322,13 +322,28 @@
   {
    const now=Date.now();
    await test(modes.length===5&&mixMaps.length===9&&modeMaps(3).includes('气压计 · 控制'),'five playlists with nine mixed-mode combinations');
-   const bundle=await api('calendarCache');
+   const fixtureTime=Date.parse('2026-12-14T10:00Z');
    if(await api('calendar',{index:8})){
-    await test(calendar.slots.length===5&&calendar.slots.every((v,i)=>v?.rows.length>1&&v.rows.every(r=>modeMaps(i).includes(r.map)))&&calendar.season.id===31,'real public tables for all five modes');
-    await test(calendar.slots[3].rows.length===96&&calendar.slots[4].via==='sky','full mixtape table and independent bot royale source');
-    calendar.slots=[];calendar.season=null;restoreCalendar(bundle);
-    await test(modes.every((m,i)=>slot({},i).online)&&calendar.season.end===seasonDefaults.end,'reload season and schedule cache');
-   }else await test(!slot({},2).stale&&!slot({},3).stale&&!slot({},4).stale,'built-in wildcard, mixtape and bot maps without network');
+    // The archived HTML covers a fixed week. Replay the CHECK-only snapshot
+    // at a date it actually covers, then verify it expires and restore the clock.
+    const readNow=Date.now,before={...calendar},cache=await api('calendarCache');
+    try{
+     Date.now=()=>fixtureTime;
+     calendar.slots=[];calendar.season=null;calendar.attempt=0;
+     await calendarRefresh(true);
+     const bundle=await api('calendarCache');
+     await test(calendar.slots.length===5&&modes.every((_,i)=>calendar.slots[i]?.rows.length>1&&calendar.slots[i].rows.every(r=>modeMaps(i).includes(r.map)))&&calendar.season.id===31,'real public tables for all five modes');
+     await test(calendar.slots[3].rows.length===96&&calendar.slots[4].via==='sky','full mixtape table and independent bot royale source');
+     calendar.slots=[];calendar.season=null;restoreCalendar(bundle,fixtureTime);
+     await test(modes.every((m,i)=>slot({},i,fixtureTime).online)&&calendar.season.end===seasonDefaults.end,'reload season and schedule cache');
+     const expired=Math.max(...calendar.slots.map(s=>s.rows.at(-1).end))+1000;
+     calendar.slots=[];restoreCalendar(bundle,expired);
+     await test(!calendar.slots.some(Boolean)&&modes.every((_,i)=>!slot({},i,expired).online),'retired cache no longer counts as live');
+    }finally{
+     Date.now=readNow;Object.assign(calendar,before);
+     await api('calendarCache',{value:cache||calendarSnapshot()});
+    }
+   }else await test(!slot({},2,fixtureTime).stale&&!slot({},3,fixtureTime).stale&&!slot({},4,fixtureTime).stale,'built-in wildcard, mixtape and bot maps without network');
    let rejected=false;
    try{parseTable('<html>not a valid table</html>',0,31,now)}catch{rejected=true}
    await test(rejected,'invalid map response rejected');

@@ -122,16 +122,33 @@ async function receiveImages(files,source='manual'){
  if(accepted.length<list.length)toast('已接收 '+accepted.length+' 张。单批最多 20 张、合计 64 MB。');
  await processIntake();
 }
+// A local, per-image choice only. Never infer a player from a look-alike
+// nickname, nor use a previous screenshot's selection in the next match.
+function scoreColumnOptions(frame){
+ const options=chosenOptions(),columns=[];
+ for(const [position,label] of [['left','左栏'],['middle','中栏'],['right','右栏']]){
+  const d=evaluateFrame(frame,{...options,position});
+  if(d?.type!=='game'||scoreChecks(d).length)continue;
+  columns.push({label,stats:{kills:d.kills,assists:d.assists,deaths:d.deaths,damage:d.damage}});
+ }
+ return columns.length>1?columns:undefined;
+}
 function classifyText(frame){
  const guess=inspectPackScreen(frame),d=evaluateFrame(frame,chosenOptions()),z=parseLines(frame.lines);
- if(d?.type==='game'||d?.type==='rp'||d?.type==='uncertain'||z.multi||Object.keys(z.data).length>=2){
+ const text=frame.lines.map(l=>ocrClean(l.text)).join('\n');
+ const challenges=statChallenge.test(text)&&!/(?:小队排名|小隊排名|SQUADPLACED|比赛总结|MATCHSUMMARY|结算详情)/.test(text);
+ if(challenges)return {type:'unknown',title:'非对局统计',note:'可能是任务或生涯数据，请人工确认',blocked:true};
+ const hasScore=Object.keys(z.data).length>=2&&(z.data.place!=null||z.data.damage!=null||z.data.rp!=null||/(?:比赛总结|MATCHSUMMARY|SQUADPLACED|击杀\/助攻|KILLS\/ASSISTS)/.test(text));
+ if(d?.type==='game'||d?.type==='rp'||d?.type==='uncertain'||z.multi||hasScore){
   const m=d?.type==='game'?d:z.data;
   // Keep only parsed fields, never a transcript of the whole screenshot.
   const parsed={...z.data};
   if(d?.type==='game'&&d.identified)for(const k of Object.keys(ocrLabels))if(d[k]!=null)parsed[k]=d[k];
   if(d?.type==='rp'&&d.rp!=null)parsed.rp=d.rp;
+  if(d?.type==='uncertain')for(const k of ['damage','kills','deaths','assists'])delete parsed[k];
   const detail=[m.place?'第 '+m.place+' 名':'',m.kills!=null?m.kills+' 击杀':'',m.damage!=null?m.damage+' 伤害':'',m.rp!=null?signed(m.rp)+' RP':''].filter(Boolean).join(' · ');
-  return {type:'record',title:'对局结算',note:z.multi?'多人结算，请核对自己的一栏':detail||'需要核对数据',fields:d,reading:{data:parsed,multi:z.multi&&!(d?.identified)}};
+  const multi=!!((z.multi&&!d?.identified)||d?.type==='uncertain');
+  return {type:'record',title:'对局结算',note:z.multi?'多人结算，请核对自己的一栏':detail||'需要核对数据',fields:d,reading:{data:parsed,needsNet:z.needsNet,multi,columns:multi?scoreColumnOptions(frame):undefined,conflicts:z.conflicts.filter(k=>parsed[k]==null)}};
  }
  if(!['lobby','other','match','store'].includes(guess.scene)&&!guess.ambiguous&&(guess.stock!=null||['result','shard'].includes(guess.scene))){
   return {type:'packs',title:'礼包截图',note:guess.stock!=null?'当前库存 '+guess.stock+' 包':'点击核对开包结果',pack:guess};
@@ -143,21 +160,25 @@ async function identifyImage(file,active){
  try{
   check(Math.min(img.width,img.height)>=140&&img.width*img.height<=40000000,'尺寸不合适，请截取清晰画面。');
   if(!active())return null;
-  if(!deskAssetFree&&Math.min(img.width,img.height)>=350){
-   const hit=await locateAndRead(img,active);
-   if(!active())return null;
-   if(hit){
-    const {scan,loc}=hit,last=scan.choices.at(-1);
-    return {type:'map',title:maps[scan.map]+(last?' · 第 '+(last.step+1)+' 圈':' · 大地图'),
-      note:last?(scan.multiple?'识别到 '+scan.choices.length+' 个白圈':'已定位白圈'):'未找到白圈，点此手动标记',loc,scan};
-   }
-  }
-  const c=document.createElement('canvas'),s=Math.min(2,2400/img.width,1800/img.height);
-  c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
-  const ctx=c.getContext('2d');ctx.filter='contrast(125%)';ctx.drawImage(img,0,0,c.width,c.height);
-  const lines=await api('ocr',{image:c.toDataURL('image/jpeg',.95).split(',')[1]});
+  const mapCard=({scan,loc})=>{
+   const last=scan.choices.at(-1);
+   return {type:'map',title:maps[scan.map]+(last?' · 第 '+(last.step+1)+' 圈':' · 大地图'),
+     note:last?(scan.multiple?'识别到 '+scan.choices.length+' 个白圈':'已定位白圈'):'未找到白圈，点此手动标记',loc,scan};
+  };
+  const tryMap=!deskAssetFree&&Math.min(img.width,img.height)>=350;
+  const hit=tryMap?await locateAndRead(img,active,1):null;
   if(!active())return null;
-  return classifyText({width:c.width,height:c.height,lines});
+  if(hit?.scan)return mapCard(hit);
+  let result,failure;
+  try{result=await readScorePhoto(img,active)}catch(e){failure=e}
+  if(!active())return null;
+  if(hit?.defer&&(!result||result.classification.type==='unknown')){
+   const alternate=await locateAndRead(img,active,2);
+   if(!active())return null;
+   if(alternate?.scan)return mapCard(alternate);
+  }
+  if(failure)throw failure;
+  return result?.classification||null;
  }finally{img.close()}
 }
 async function processIntake(){

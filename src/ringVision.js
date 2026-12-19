@@ -55,15 +55,31 @@ function visionLocate(img,templates){
  for(const [level,n] of visionSizes.entries()){
   const scale=n/base,im=visionGradient(img,Math.round(img.width*scale),Math.round(img.height*scale));
   if(!level){
+   // At the coarsest level every translation is integral. Compute anchor
+   // offsets once per scale. Zero padding is identical to skipping clipped points.
+   const pad=12,stride=im.w+2*pad,dx=new Float32Array((im.h+2*pad)*stride),dy=new Float32Array(dx.length);
+   for(let row=0;row<im.h;row++){
+    const start=row*im.w,at=(row+pad)*stride+pad;
+    dx.set(im.dx.subarray(start,start+im.w),at);dy.set(im.dy.subarray(start,start+im.w),at);
+   }
    for(const [map,set] of templates.entries()){
-    const a=set[level];
+    const a=set[level],count=a.length>>2,offsets=new Int32Array(count);
+    if(!count)return null;
     let best={map,score:-1};
-    // Search horizontal/vertical offsets as well as a small amount of edge clipping.
     for(let s=34;s<=68;s+=2){
      const X=Math.ceil(Math.min(s*.11,(im.w-s)*.5+3)),Y=Math.ceil(Math.min(s*.11,(im.h-s)*.5+3));
-     for(let y=-Y;y<=im.h-s+Y;y++)for(let x=-X;x<=im.w-s+X;x++){
-      const score=visionScore(a,im,x,y,s);
-      if(score>best.score)best={map,score,x,y,size:s};
+     for(let j=0;j<count;j++)offsets[j]=Math.floor(s*a[j*4])+stride*Math.floor(s*a[j*4+1]);
+     const last=im.w-s+X;
+     for(let y=-Y;y<=im.h-s+Y;y++){
+      let pos=(y+pad)*stride+pad-X;
+      for(let x=-X;x<=last;x++,pos++){
+       let sum=0;
+       for(let j=0,k=2;j<count;j++,k+=4){
+        const p=pos+offsets[j];sum+=dx[p]*a[k]+dy[p]*a[k+1];
+       }
+       const score=sum/count;
+       if(score>best.score)best={map,score,x,y,size:s};
+      }
      }
     }
     found.push(best);
@@ -111,19 +127,30 @@ const visionAngles=Array.from({length:192},(_,i)=>[Math.cos(i*Math.PI/96),Math.s
 function visionFit(mask,m,step){
  const n=visionGrid,r0=ringBaseSize(m,step)*n/ringSize,src=mask.coarse;
  let best=0,x=0,y=0,r=0;
- const off=new Int16Array(64),row=new Int16Array(64);
+ // Invert the vote. Blank pixels add nothing. The second half of the
+ // circumference is counted only for cells that passed the original 640 gate.
+ if(!mask.nonzero){
+  const picks=new Int32Array(src.length);let length=0;
+  for(let at=0;at<src.length;at++)if(src[at])picks[length++]=at;
+  mask.nonzero=picks.subarray(0,length);
+ }
+ const picks=mask.nonzero;
+ if(!picks.length)return null;
+ const scores=new Uint16Array(n*n);
  for(let rr=r0-Math.ceil(r0*.052);rr<=r0+Math.ceil(r0*.052);rr++){
+  scores.fill(0);
   for(let i=0;i<64;i++){
-   const [u,v]=visionAngles[i*3];off[i]=Math.round(rr*u);row[i]=Math.round(rr*v);
-  }
-  for(let cy=1;cy<n-1;cy++)for(let cx=1;cx<n-1;cx++){
-   let sum=0;
-   for(let i=0;i<64;i++){
-    const X=cx+off[i],Y=cy+row[i];
-    if(X>=0&&Y>=0&&X<n&&Y<n)sum+=src[Y*n+X];
-    if(i===31&&sum<640)break;
+   const [u,v]=visionAngles[i*3],ox=Math.round(rr*u),oy=Math.round(rr*v);
+   const shift=oy*n+ox,first=(1+oy)*n,last=(n-1+oy)*n;
+   for(let j=0;j<picks.length;j++){
+    const from=picks[j];if(from<first)continue;if(from>=last)break;
+    const cx=from%n-ox;if(cx<1||cx>=n-1)continue;
+    const at=from-shift;
+    if(i<32||scores[at]>=640)scores[at]+=src[from];
    }
-   if(sum>best){best=sum;x=(cx+.5)*4;y=(cy+.5)*4;r=rr*4}
+  }
+  for(let at=n;at<scores.length-n;at++)if(scores[at]>best){
+   best=scores[at];x=(at%n+.5)*4;y=(Math.floor(at/n)+.5)*4;r=rr*4;
   }
  }
  if(best<1500)return null;

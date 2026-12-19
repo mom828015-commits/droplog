@@ -7,7 +7,7 @@ function applyAccount(bundle){
  ringCleanup();dropLeave();dzReset();dz.resources=null;stopFeed();resetAuto(bundle.service||'');
  users=bundle.users;db=bundle.data;db.cfg=validCfg(db.cfg);
  ladderPlatform=currentUser()?.platform||'PC';
- draft=currentUser()||{platform:'PC',kind:'name',player:''};resetFilter();
+ draft=currentUser()||{platform:'PC',kind:'name',player:''};memoApply(bundle);
 }
 function normalizePlayer(platform,kind,player){
  player=player.trim();
@@ -74,7 +74,7 @@ async function activate(cmd,data){
  if(pendingQuery||busy||real||syncing||feed.pending||watch.lock)throw new Error('请等当前操作完成。');
  if(watch.live)await stopWatch();
  busy=true;
- try{const bundle=await api(cmd,data);applyAccount(bundle);shut();render();toast('已切换至 '+accName(accProfile()));if(rankService)queueMicrotask(()=>syncRank())}finally{busy=false}
+ try{const bundle=await api(cmd,data);applyAccount(bundle);memoReturn(false);shut();render();toast('已切换至 '+accName(accProfile()));if(rankService)queueMicrotask(()=>syncRank())}finally{busy=false}
 }
 function snapshot(tier='',rp=''){
  dialog('记录当前段位',form('snapshotForm','确认保存',`<p class="hint">保存到「${esc(profileLabel())}」，最多保留最近 120 条。请核对总 RP，不要输入单局加减分。</p>

@@ -333,8 +333,8 @@ async function accSubmitReset(form){
  busy=true;
  try{
   const result=await api('accountReset',{slot:users.active,scope,rev:db.rev,confirm:true,previous:+form.dataset.before});
-  applyAccount({users,data:result.data,service:rankService,backup:result.backup});
-  go(0);accReset();
+  applyAccount({users,data:result.data,service:rankService,backup:result.backup,views:result.views,epoch:result.epoch});
+  memo.silent=true;try{go(0);accReset()}finally{memo.silent=false}
   toast(scope==='undo'?(result.kept?'已恢复，保留了重置后修改的设置':'已恢复上一次重置'):'已重置，可在这里恢复');
  }finally{busy=false}
 }

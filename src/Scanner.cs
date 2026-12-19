@@ -23,15 +23,83 @@ static class Scanner {
         if(engine==null) throw new Exception("Windows 未安装文字识别语言包，请使用手动录入。");
         return engine;
     }
-    public static async Task<object> Lines(SoftwareBitmap bmp,OcrEngine engine) {
+    // The zh-Hans recognizer sometimes labels a printed minus as a middle dot
+    // or the Chinese character for one. Only mark a short, flat stroke located
+    // at mid-height immediately before digits. The parser still needs RP context.
+    static bool DashWord(OcrLine line) {
+        if(line.Text.IndexOfAny(new[]{'一','·','•','．','.'})<0)return false;
+        var words=line.Words;
+        bool seen=false;
+        for(int i=0;i<words.Count-1;i++){
+            string mark=words[i].Text;
+            if(mark!="一" && mark!="·" && mark!="•" && mark!="．" && mark!=".")continue;
+            if(seen||words[i+1].Text.Length==0||!Char.IsDigit(words[i+1].Text[0]))return false;
+            var bar=words[i].BoundingRect;
+            var next=words[i+1].BoundingRect;
+            double unit=next.Height;
+            if(unit<9||bar.Height<=0||bar.Width<2.15*bar.Height||bar.Height>unit*.23||
+                bar.Width<unit*.28||bar.Width>unit*.78)return false;
+            double gap=(next.X-bar.X-bar.Width)/unit,mid=(bar.Y+bar.Height/2-next.Y)/unit;
+            if(gap<-.08||gap>.36||mid<.34||mid>.72)return false;
+            seen=true;
+        }
+        return seen;
+    }
+    static readonly System.Text.RegularExpressions.Regex ShortScore=new System.Text.RegularExpressions.Regex(
+        @"(?:伤害|傷害|DAMAGE(?:DEALT)?|RP[+\-一·．.]?)\d{1,2}$|^[+\-一·．.]\d{1,2}$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant|System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static bool NeedsEdgeCheck(OcrLine line){
+        var t=line.Text;
+        if(String.IsNullOrEmpty(t)||!Char.IsDigit(t[t.Length-1]))return false;
+        return ShortScore.IsMatch(t.Replace(" ",""));
+    }
+    static bool Clipped(OcrLine line,FrameProbe probe){
+        if(probe==null||!NeedsEdgeCheck(line))return false;
+        var words=line.Words;
+        var end=words[words.Count-1].BoundingRect;
+        // Separate fragments with a character-sized gap may have lost the
+        // middle of the number. Keep them out of the automatic score.
+        if(words.Count>=2){
+            var left=words[words.Count-2];
+            string t=left.Text;
+            if(t.Length>0&&Char.IsDigit(t[t.Length-1])){
+                var r=left.BoundingRect;
+                if(end.X-r.X-r.Width>Math.Max(r.Height,end.Height)*.5)return true;
+            }
+        }
+        return probe.Continues(end.X+end.Width,end.Y,end.Height);
+    }
+    public static async Task<object> Lines(SoftwareBitmap bmp,OcrEngine engine,FrameProbe probe=null,bool photo=false) {
         if(bmp.PixelWidth>OcrEngine.MaxImageDimension||bmp.PixelHeight>OcrEngine.MaxImageDimension)throw new Exception("窗口分辨率超过系统 OCR 上限，请调低分辨率。");
         var res=await WaitFor<OcrResult>(engine.RecognizeAsync(bmp));
+        // Live reads reuse the current luminance buffer. Still images only
+        // need a scratch buffer for a potentially truncated short score.
+        if(photo&&res.Lines.Any(NeedsEdgeCheck)){
+            try{
+                using(var gray=SoftwareBitmap.Convert(bmp,BitmapPixelFormat.Gray8)){
+                    probe=new FrameProbe();
+                    probe.Inspect(gray);
+                }
+            }catch{probe=null;}
+        }
         return res.Lines.Where(l=>l.Words.Count>0).Select(l=>new {
+            dash=DashWord(l),clipped=Clipped(l,probe),
             text=l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
             right=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),h=l.Words.Max(w=>w.BoundingRect.Height)
         }).ToArray();
     }
-    public static async Task<object> Read(string encoded) {
+    static readonly System.Threading.SemaphoreSlim stillGate=new System.Threading.SemaphoreSlim(1,1);
+    static OcrEngine stillEngine;
+    static long stillAt;
+    public static async Task<object> Read(string encoded){
+        if(String.IsNullOrEmpty(encoded)||encoded.Length>24000000)throw new Exception("图片数据异常，请重新选择。");
+        if(!await stillGate.WaitAsync(10000))throw new Exception("已有截图在处理，请稍后重试。");
+        try{
+            return await ReadImage(encoded);
+        }catch{stillEngine=null;throw;}
+        finally{stillGate.Release();}
+    }
+    static async Task<object> ReadImage(string encoded) {
         if(encoded.Length>24000000)throw new Exception("截图过大，请先裁剪个人结算区域。");
         using(var stream=new InMemoryRandomAccessStream()){
             using(var writer=new DataWriter(stream)){
@@ -44,10 +112,11 @@ static class Scanner {
             if(dec.PixelWidth>OcrEngine.MaxImageDimension || dec.PixelHeight>OcrEngine.MaxImageDimension)
                 throw new Exception("请裁剪后再识别。");
             using(var bmp=await WaitFor<SoftwareBitmap>(dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Ignore))){
-                return await Lines(bmp,CreateEngine());
+                long now=DateTime.UtcNow.Ticks;
+                if(stillEngine==null||now-stillAt>TimeSpan.TicksPerMinute*2)stillEngine=CreateEngine();
+                stillAt=now;
+                return await Lines(bmp,stillEngine,null,true);
             }
         }
     }
 }
-
-

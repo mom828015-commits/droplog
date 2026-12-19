@@ -51,7 +51,8 @@ async function sessionSetup(spec=null){
  if(real)return toast('退出演示后才能开启记录。');
  if(watch.live||sessionState.armed)return stopSession();
  const settings=spec?.opts||chosenOptions(),prefs=spec?.clips||clipOptions(db.cfg.clipPrefs);
- const video=!!spec?.clips||tab===11&&!spec?.packOnly;
+ const recalled=!spec&&memo.enabled?memo.state.record:null;
+ const video=!!spec?.clips||(!spec?.packOnly&&(tab===11||!!recalled?.[0]));
  const packOnly=!!spec?.packOnly;
  const profile=db;
  const found=await api('gamesList');
@@ -67,10 +68,12 @@ async function sessionSetup(spec=null){
  <div class="sessionMedia" id="deskMedia" ${video?'':'hidden'}>${sessionToggle('deskAudio','游戏声','包含游戏内语音',prefs.game)}${sessionToggle('deskMic','麦克风','仅本次录入自己的声音',!!spec?.clips?.mic)}</div>
  ${sessionToggle('deskPacks','顺便记开包','没看清的数量留给你核对',trackLog().follow)}`}
  ${sessionToggle('deskHud','游戏悬浮窗','仅显示战绩和录制状态，能随时关')}
- <p class="sessionRisk">仅本次允许读取选定的 Apex 窗口画面。游戏联动未经 EA 认证，存在账号风险。训练和战术功能在游戏运行时暂停。</p>
+ <p class="sessionRisk">${recalled?'已带入上次选择，麦克风默认关闭。':''}仅本次允许读取选定的 Apex 窗口画面。游戏联动未经 EA 认证，存在账号风险。训练和战术功能在游戏运行时暂停。</p>
  <div class="between wrap">${btn('close','保持关闭','','text')}<button class="primary" id="sessionConfirm">${icon('check')}仅本次开启</button></div>
  <div id="sessionError" role="alert"></div></div>`);
  const box=$('#sessionPanel'),record=$('#deskVideo');
+ if(recalled){$('#deskAudio').checked=!!recalled[1];$('#deskHud').checked=!!recalled[2]}
+ if(!packOnly)memoTask(22);
  if($('#deskAlias')){
   const sync=()=>{accountAliasHint(get('deskAlias'));$('#verifyBlock').hidden=settings.position!=='auto'||compactText(get('deskAlias')).length<2};
   $('#deskAlias').oninput=sync;sync();
@@ -106,6 +109,7 @@ async function armSession(spec){
  const exposure=++s.epoch;
  s.allowed=await api('liveAccess',{enabled:true,hud:!!spec.hud});
  if(s.epoch!==exposure||db!==profile||real){await api('liveAccess',{enabled:false});return}
+ if(memoSafe()&&!spec.packOnly){memo.state.record=[+!!spec.clips,+(spec.clips?.game??memo.state.record?.[1]??true),+!!spec.hud];memoSend()}
  s.ended=0;s.reason='';s.last=0;s.oneShot=true;
  s.armed={...spec,profile,slot:users.active,epoch:exposure};
  shut();paintSession();

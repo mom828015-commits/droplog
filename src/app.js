@@ -93,7 +93,7 @@ async function save(change,msg='保存成功',background=false){
 function resetFilter(){filters={};analysis={};historyPage=0;period=0;metric=0;focusRole='';search='';onlyFav=false}
 function demo(){
  if(watch.live||sessionState.armed||intakeState.enabled||syncing||feed.active)return toast('请先停止联动、截图收件箱和同步，再切换演示。');
- if(real){db=real;real=null}
+ if(real){db=real;real=null;return memoAfterDemo()}
  else{
   real=db;
   const rows=Array.from({length:32},(_,i)=>{
@@ -105,7 +105,16 @@ function demo(){
  }
  ringCleanup();resetFilter();go(0);
 }
-function go(i){if(tab===9&&i!==9)navSequence=null;if(tab===13&&i!==13)dropLeave();if(tab===9&&i!==9)ringLeave();if(tab===8&&i!==8)stopFull();tab=i;shut();render();calendarPulse();$('main').scrollTop=0}
+function go(i){
+ if(i===9&&tab!==9&&memoSafe()&&gamePresent===false&&!navSequence&&memo.state.series&&
+   !ring.photo&&!ring.custom&&!ring.crop&&!ring.readout&&ring.mode===0&&ring.game===memo.state.ring?.[2]&&ring.step===memo.state.ring[3]){
+  memoRestoreRing(memo.state);
+ }
+ if(tab===9&&i!==9){navSequence=null;ringLeave()}
+ if(tab===13&&i!==13)dropLeave();
+ if(tab===8&&i!==8)stopFull();
+ tab=i;shut();render();calendarPulse();$('main').scrollTop=0;memoPage(i);
+}
 function render(){
  publishDaily();armAlarm();syncUiPulse();
  renderNavigation();

@@ -120,6 +120,10 @@ sealed partial class Store : IDisposable
                     Run("INSERT OR REPLACE INTO match_extra(id,deaths,origin,review) VALUES(?,?,?,?)",r["id"],r.ContainsKey("deaths")?r["deaths"]:null,r.ContainsKey("origin")?r["origin"]:"manual",r.ContainsKey("review")&&Convert.ToBoolean(r["review"])?1:0);
                 }
             }
+            if(req.ContainsKey("draftEpoch")&&req.ContainsKey("rows")){
+                EraseViewDraft("view52");
+                EraseViewDraft("oldView52");
+            }
             Run("UPDATE config SET value=? WHERE key='revision'",++v);
             Run("COMMIT");
             return v;

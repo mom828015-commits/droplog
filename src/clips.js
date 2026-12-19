@@ -111,9 +111,9 @@ function clipCover(){
  <span class="clipKicker">最近保存　/　${clipTypes[last.kind]}</span>
  <i class="clipPlay">${icon('play',26,'currentColor')}</i><span class="coverLabel"><strong>${clipReasons[last.why]}</strong>${fmt(last.at)}　·　${last.duration}　·　${last.resolution}</span></button>`;
 }
-function clipListMarkup(){
+function clipListMarkup(loading=false){
  const visible=libraryVisible(),pages=Math.max(1,Math.ceil(visible.length/9));
- clipPageNo=Math.min(clipPageNo,pages-1);
+ if(!loading||clipRows.length)clipPageNo=Math.min(clipPageNo,pages-1);
  return `<div class="between wrap clipFilters"><div class="row"><h2>本地片段 <small>${visible.length}</small></h2>${visible.length&&clipFilter!==4?btn("clip-clean","整理","tune","text sm"):""}</div>${segment('clip-filter',clipTypes,clipFilter)}</div>
  ${visible.length?`<div class="clipGallery">${visible.slice(clipPageNo*9,clipPageNo*9+9).map(x=>`<div class="replayItem"><button class="clipCard" data-act="clip-play" data-v="${x.name}">
  <span class="clipPhoto" style="background-image:url('${x.thumb}')"><span class="clipChip kind${x.kind}">${clipTypes[x.kind]}</span><i>${icon('play',16,'currentColor')}</i><small>${x.duration}</small></span>
@@ -136,7 +136,7 @@ function clipsPage(){
  <p>精彩操作会参考画面中央的个人击倒、淘汰或夺冠提示。结算时夺冠、至少 4 杀或伤害达到 1,500 也会保存。下饭操作参考明确的本人倒地提示，或名次在第 12 名及以后、零击杀且伤害低于 150 的结算。画面提示需要连续识别两次。标签只供复盘，可能漏判或误判。</p>
  <p>输出 1920 × 1080、60 帧/秒。推荐在游戏中使用 1080p 或更高分辨率，画面按比例缩放。低帧率或静止画面会重复帧。采样是去掉编码器补帧后的近似值，并非游戏帧率。自动模式优先尝试检测到的硬件。AMD 优先使用 BGRA 输入，启动失败时会用 NV12 兼容路径重试。CPU 模式需手动选择，对处理器压力较高。低配电脑可选 8 秒回看和 18 Mbps，或仅开启结算识别。</p>
  <p>自动触发后多留约 3 秒。开启游戏悬浮窗后，游戏内按 Ctrl + Shift + F9 可手动保存。只录所选窗口的画面。游戏声仅捕获游戏进程及其子进程，可能包含游戏内语音。麦克风使用系统默认输入，仅本次开启。调整声音请先停止再开始。两项都关时不写音轨。录音失败时会暂停录像，设备静音或游戏没有声音时请留意信号提示。内存缓存有上限，实际时长和帧率会受场景、负载和启动时间影响。录像只保存在当前档案的本机文件夹，达到 5 GB 后暂停保存，旧片段不会自动删除。列表显示最近 500 条。</p></details>
- <section id="clipList" class="panel">${clipListMarkup()}</section>`;
+ <section id="clipList" class="panel">${clipListMarkup(true)}</section>`;
  paintSession();if(!watch.live)windowsList();else clipMeter();
  const setup=$('#clipSetup');
  setup.addEventListener('change',updateReplaySummary);updateReplaySummary();

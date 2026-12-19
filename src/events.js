@@ -1,4 +1,5 @@
 async function action(a,v,el){
+ if(a.startsWith('memo-'))return memoAction(a,v,el);
  if(a.startsWith('acct-'))return accountAction(a,v,el);
  if(a.startsWith('desk-'))return deskAction(a,v,el);
  if(a.startsWith('paper-'))return paperAction(a,v,el);
@@ -79,7 +80,11 @@ async function action(a,v,el){
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b||busy)return;
- try{await action(b.dataset.act,b.dataset.v,b)}catch(err){toast(err.message)}
+ const old=memo.epoch,origin=db;
+ try{
+  await action(b.dataset.act,b.dataset.v,b);
+  if(old===memo.epoch&&origin===db&&!modal.open&&/^(?:mode|rail|metric|page|resetFilters|onlyFav|beta-period|nav-range|clip-filter|clip-page|ladder-platform|roster-page|dz-|ring-)/.test(b.dataset.act))memoChanged();
+ }catch(err){toast(err.message)}
 });
 document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.matches('.trow'))e.target.click();
@@ -105,6 +110,8 @@ document.addEventListener('change',e=>{
   obj[t.id.slice(1)]=t.value;
   if(hist){historyPage=0;historyView()}else insights();
  }
+ if(t.closest('#recordForm'))memoInput(t.closest('#recordForm'));
+ else if(!modal.open)memoChanged();
 });
 document.addEventListener('submit',async e=>{
  e.preventDefault();
@@ -130,7 +137,9 @@ document.addEventListener('submit',async e=>{
      e.target.dataset.again=1;toast('一分钟内已有相同数据，如需重复记录请再次保存。');return;
     }
     const item=intakeState.items.find(x=>x.id===+e.target.dataset.receipt);
-    await save({rows:[r]},'对局已保存');
+    const filing=e.target.dataset.memo==='1'&&memoSafe()&&!!memoDraft();
+    await save(filing?{rows:[r],draftEpoch:memo.epoch}:{rows:[r]},'对局已保存');
+    if(filing)memoDiscardDraft(true);
     if(item&&intakeState.items.includes(item)){item.savedId=r.id;updateIntakeBadge()}
     break;
    }
@@ -162,7 +171,7 @@ const ready=api('start').then(async bundle=>{
  applyAccount(bundle);restoreEvents();
  const [,cached,auto]=await Promise.all([restoreBoards(),api('calendarCache').catch(()=>''),api('ladderAuto').catch(()=>false),refreshGamePresence()]);
  restoreCalendar(cached);ladderAutomatic=auto;
- render();
+ memoRestoreBoard();memoReturn(true);render();
  setInterval(()=>{if(!inGame&&!document.hidden&&ladderAutomatic)ladderPulse()},30000);
  document.addEventListener('visibilitychange',()=>{syncUiPulse();resumeDashboard()});
  calendarPulse();setInterval(()=>{publishDaily();calendarPulse();if(db.cfg.reminder)armAlarm()},60000);

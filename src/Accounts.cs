@@ -130,7 +130,7 @@ sealed partial class Store {
         if(String.IsNullOrEmpty(scope))return null;
         return new{scope=scope,at=long.Parse(Get("beforeAt")),matches=int.Parse(Get("beforeCount")??"0")};
     }
-    public object ChangeScope(string op,int rev,bool confirm,long previous){
+    public object ChangeScope(string op,int rev,bool confirm,long previous,int epoch){
         bool undo=op=="undo";
         if(!confirm||(!undo&&op!="all"&&!scopes.ContainsKey(op)))throw new Exception("请选择重置范围并确认。");
         Run("BEGIN IMMEDIATE");
@@ -142,6 +142,7 @@ sealed partial class Store {
             string scope=undo?Get("beforeScope"):op;
             if(String.IsNullOrEmpty(scope))throw new Exception("当前档案没有可撤销的重置。");
             bool withMatches=scope=="all"||scope=="matches";
+            ChangeViews(scope,undo);
             if(undo){
                 var saved=json.Deserialize<Dictionary<string,object>>(Get("beforeCfg")??"{}");
                 foreach(var p in saved){
@@ -174,7 +175,7 @@ sealed partial class Store {
             Run("INSERT OR REPLACE INTO config VALUES('cfg',?),('revision',?)",json.Serialize(cfg),++v);
             Run("COMMIT");
         }catch{Run("ROLLBACK");throw;}
-        return new{kept=kept,data=Read(),backup=RecoveryInfo()};
+        return new{kept=kept,data=Read(),backup=RecoveryInfo(),views=UiState(),epoch=epoch};
     }
 }
 partial class Dashboard {
@@ -208,6 +209,9 @@ partial class Dashboard {
     object ChangeAccountData(Dictionary<string,object> p){
         AccountGuard(p);
         if(capture!=null||liveAllowed||RefreshPresence())throw new Exception("请先退出游戏、关闭联动，再调整档案。");
-        return store.ChangeScope((string)p["scope"],Convert.ToInt32(p["rev"]),(bool)p["confirm"],Convert.ToInt64(p["previous"]));
+        FlushViews(true);
+        object result=store.ChangeScope((string)p["scope"],Convert.ToInt32(p["rev"]),(bool)p["confirm"],Convert.ToInt64(p["previous"]),memoryEpoch+1);
+        memoryEpoch++;
+        return result;
     }
 }

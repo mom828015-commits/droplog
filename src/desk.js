@@ -42,6 +42,8 @@ function deskHeader(){
 }
 function prefsPanel(){
  const entries=[
+  ['memo-panel','clock','使用记忆',memo.enabled?'记住上次页面、筛选和草稿':'已关闭 · 在这里重新开启'],
+  ['go','focus','识别设置','调整速度、昵称与自动选栏',7],
   ['center','shield','安全与更新','本次授权、版本检查、联系作者'],
   ['performance','trend','性能与网络','查看占用、低负载保护、网络自检'],
   ['hud','tv','悬浮窗','尺寸、位置、不透明度和快捷键'],
@@ -54,7 +56,7 @@ function prefsPanel(){
   ['community','tools','社区插件','导入清单或用 AI 做训练题']
  ];
  dialog('设置',`<div class="deskPrefs">${entries.map(v=>deskCard(...v)).join('')}</div>
- <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.1.0</small></div></div>`,true);
+ <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.2.0</small></div></div>`,true);
 }
 function deskMap(){
  const now=Date.now(),s=slot(db.cfg,mode,now),next=slot(db.cfg,mode,now,1),a=mapArt(s.map);
@@ -85,7 +87,7 @@ function deskStart(rows,latest,match){
  view.innerHTML=`<div class="deskRoot">
  <div class="deskTop"><section class="dawnStrip deskHero"><div id="deskLive"></div>
  <button type="button" class="navFold" data-act="nav-art" title="${db.cfg.hideGuide?'显示角色插画':'隐藏角色插画'}" aria-label="切换角色插画" aria-pressed="${!!db.cfg.hideGuide}">${icon('photo',15)}</button></section>${deskMap()}</div>
- <div class="deskLaunch">${entry}${warm}${clips}</div>
+ <div class="deskLaunch">${entry}${warm}${clips}</div><div class="memoStrip" id="memoStrip" hidden></div>
  ${alert}<section class="today panel deskToday"><div class="between wrap">${segment('beta-period',['今日战绩','本次排位'],+runView)}
  <div class="row"><small class="muted">${note}</small>${btn('desk-session','本次小结','arrow','text sm')}</div></div>
  ${runView?runSection(rows,true):stats(today)}
@@ -95,6 +97,7 @@ function deskStart(rows,latest,match){
  ${latest.length?latest.map(match).join(''):`<div class="deskEmpty"><span>${icon('list',22)}<span>第一局记录会出现在这里</span></span>${btn('demo','看看示例','play','soft sm')}</div>`}</section>
  ${pinPanel()}${db.cfg.plan?planCard():''}
  </div><div class="rankSide">${real?practiceTile():ladderStrip()}${seasonStrip()}</div></div></div>`;
+ memoPaint();
  $('#deskPlaylist').onchange=e=>{mode=+e.target.value;render()};
  paintSession();
 }

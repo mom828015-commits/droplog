@@ -69,6 +69,7 @@ const routes=()=>{
   ['EA app 换号','client',()=>accClient('ea'),'游戏账号 打开客户端 登录 EA'],
   ['重置与恢复','resetBack',accReset,'重置 撤销 恢复默认 清空 档案'],
   ['档案对比','compare',accCompare,'对比 账号比较 战绩比较 小号'],
+  ['使用记忆','clock',memoPanel,'上次操作 继续 草稿 恢复上次 记住页面 记忆 清空最近'],
   ['设置','tune',prefsPanel,'偏好 选项 切换 版本'],
   ['冲分目标','trend',editPlan,'rp 计划 上分']
  ];
