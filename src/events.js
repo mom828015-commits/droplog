@@ -162,7 +162,7 @@ modal.addEventListener('close',()=>{
 });
 let uiClock=0;
 function syncUiPulse(){
- const need=!document.hidden&&!inGame&&[0,1,8,10,11].includes(tab);
+ const need=!document.hidden&&!inGame&&([0,1,8,10,11].includes(tab)||tab===7&&watch.live);
  if(!need&&uiClock){clearInterval(uiClock);uiClock=0}
  if(need&&!uiClock)uiClock=setInterval(tick,1000);
 }

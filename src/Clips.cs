@@ -20,13 +20,13 @@ sealed class ClipBuffer:IDisposable {
     }
     sealed class Pending {
         internal int reason;
-        internal long at,until;
+        internal long at,until,limit;
         internal List<Chunk> data;
         // Only event code and playback offset are saved. OCR text stays in RAM.
         internal readonly List<int[]> marks=new List<int[]>();
-        internal void AddMark(int code,long delay){
-            int offset=data.Sum(item=>item.count)*1000/60+(int)Math.Min(500,Math.Max(0,delay));
-            if(marks.Count>=16||marks.Any(m=>m[0]==code&&offset-m[1]<1200))return;
+        internal void AddMark(int code,long delay,int age){
+            int offset=Math.Max(0,data.Sum(item=>item.count)*1000/60+(int)Math.Min(500,Math.Max(0,delay))-age);
+            if(marks.Count>=16||marks.Any(m=>m[0]==code&&offset-m[1]<((code==7||code==8)?250:1200)))return;
             marks.Add(new[]{code,offset});
         }
         internal Chunk cover;
@@ -74,6 +74,7 @@ sealed class ClipBuffer:IDisposable {
         }catch{}
     }
     public bool Active{get{return !off;}}
+    public bool AutoCues{get{return !off&&(good||bad);}}
     public int Updates{get{return Volatile.Read(ref updates);}}
     public static int Jobs{get{return Volatile.Read(ref jobs);}}
     public static string EncoderPath(){
@@ -110,7 +111,8 @@ sealed class ClipBuffer:IDisposable {
         try{
             sequence=VideoEngines.Order(requested);
             if(game||mic){
-                audio=new ReplayAudio(hwnd,seconds,game,mic,Pause);
+                // Include the bounded combat tail and mux scheduling margin.
+                audio=new ReplayAudio(hwnd,seconds+5,game,mic,Pause);
                 audio.Start();
             }
             Launch(sequence[0]);
@@ -241,7 +243,7 @@ sealed class ClipBuffer:IDisposable {
             if(pending!=null){
                 pending.data.Add(c);
                 if(pending.cover==null)pending.cover=c;
-                if(last>=pending.until||pending.data.Count>seconds*2+9)Flush();
+                if(last>=pending.until||pending.data.Count>(seconds+11)*2||pending.data.Sum(part=>part.count)>(seconds+10)*60)Flush();
             }
         }
     }
@@ -260,21 +262,42 @@ sealed class ClipBuffer:IDisposable {
         Pause("未收到编码画面，请检查游戏是否最小化，或关闭占用硬件编码器的其他录制程序。");
     }
     public object Stats(){
-        lock(gate)return new{on=!off,frames=frames,bytes=bytes+(audio==null?0:audio.Bytes),sound=audio==null?null:audio.Stats(),span=frames*1000/60,w=1920,h=1080,fps=60,engine=Engine,limit=reduced?8:seconds,source=Updates,mbps=rate,writing=pending!=null||Jobs>0};
+        lock(gate)return new{on=!off,frames=frames,bytes=Math.Max(bytes,pending==null?0:pending.data.Sum(c=>c.Size))+(audio==null?0:audio.Bytes),sound=audio==null?null:audio.Stats(),span=frames*1000/60,w=1920,h=1080,fps=60,engine=Engine,limit=reduced?8:seconds,source=Updates,mbps=rate,writing=pending!=null||Jobs>0};
     }
-    public bool Mark(int reason){
-        if(reason<0||reason>6||reason>0&&reason<5&&!good||reason>=5&&!bad)return false;
+    // Prefer the action over a later scoreboard. The first mark anchors the
+    // lead-in. Related marks move the end; very long fights split into
+    // overlapping clips instead of pinning the encoder ring indefinitely.
+    static int Priority(int code){
+        switch(code){
+            case 1:return 8;
+            case 9:return 7;
+            case 7:return 6;
+            case 8:return 5;
+            case 4:return 4;
+            case 6:return 3;
+            case 5:case 3:case 2:return 2;
+            default:return 1;
+        }
+    }
+    public bool Mark(int reason,int age=0){
+        bool failure=reason==5||reason==6;
+        if(reason<0||reason>9||reason>0&&!(failure?bad:good)||age<0||age>1800)return false;
         lock(gate){
             long now=clock.ElapsedMilliseconds;
             if(off||reason==0&&ring.Count==0||now-last>4000)return false;
-            if(pending!=null){
-                pending.AddMark(reason,now-last);
-                if(reason==1||pending.reason==4&&reason==2||pending.reason==6&&reason==5)pending.reason=reason;
-                return true;
+            bool fight=reason==4||reason>=6;
+            int tail=reason==0?0:fight?4250:3000;
+            if(pending!=null&&reason!=0&&(now>pending.until+550||now+tail>pending.limit))Flush();
+            if(pending==null){
+                if(Jobs>=2){report("error","正在处理前两个片段，请稍后再试。");return false;}
+                pending=new Pending{reason=reason,at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),until=now+tail,limit=now+9650,data=ring.ToList()};
             }
-            if(Jobs>=2){report("error","正在处理前两个片段，请稍后再试。");return false;}
-            pending=new Pending{reason=reason,at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),until=now+(reason==0?0:3000),data=ring.ToList()};
-            pending.AddMark(reason,now-last);
+            pending.AddMark(reason,now-last,age);
+            if(Priority(reason)>=Priority(pending.reason)){
+                pending.reason=reason;
+                if(fight&&pending.data.Count>0)pending.cover=pending.data.Last();
+            }
+            pending.until=Math.Max(pending.until,now+tail);
             return true;
         }
     }
@@ -370,7 +393,7 @@ sealed class ClipBuffer:IDisposable {
         }finally{try{if(File.Exists(tmp))File.Delete(tmp);}catch(IOException){}}
     }
     public static bool Valid(string name){
-        return name!=null&&Regex.IsMatch(name,@"^\d{13}_[0-6]_\d{1,7}_\d{1,4}_\d{1,4}_[0-9a-f]{10}\.(mp4|avi)\z");
+        return name!=null&&Regex.IsMatch(name,@"^\d{13}_[0-9]_\d{1,7}_\d{1,4}_\d{1,4}_[0-9a-f]{10}\.(mp4|avi)\z");
     }
     public static int[][] Markers(string dir,string name){
         if(!Valid(name))throw new ArgumentException("片段名称无效。");
@@ -378,7 +401,7 @@ sealed class ClipBuffer:IDisposable {
         var f=new FileInfo(Path.ChangeExtension(Path.Combine(dir,name),".marks"));
         if(!f.Exists||f.Length>512||(f.Attributes&FileAttributes.ReparsePoint)!=0)return list.ToArray();
         foreach(string line in File.ReadLines(f.FullName).Take(16)){
-            if(!Regex.IsMatch(line,@"^[0-6],[0-9]{1,7}\z"))continue;
+            if(!Regex.IsMatch(line,@"^[0-9],[0-9]{1,7}\z"))continue;
             var v=line.Split(',');list.Add(new[]{Int32.Parse(v[0]),Int32.Parse(v[1])});
         }
         return list.ToArray();

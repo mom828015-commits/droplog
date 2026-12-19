@@ -13,6 +13,11 @@
 !/tests/accounts.js
 !/tests/memory.js
 !/tests/guards.js
+!/tests/roundtrip.js
+!/tests/combat.js
+!/tests/rankgrid.js
+!/tests/rankplus.js
+!/tests/blindrp.js
 !/.github/
 !/.github/workflows/
 !/.github/workflows/release.yml

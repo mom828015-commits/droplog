@@ -1,5 +1,5 @@
 # PowerShell 7, Windows x64, interactive desktop. No Steam or EA sign-in required.
-param([ValidateSet('accounts','guards','memory')][string]$Suite='accounts')
+param([ValidateSet('accounts','guards','memory','combat','roundtrip','blindrp','rankgrid','rankplus')][string]$Suite='accounts')
 $ErrorActionPreference='Stop'
 $run=Join-Path $PSScriptRoot ('check/profiles-'+$Suite+'-'+[Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory("$run/src")
@@ -12,14 +12,14 @@ if(Test-Path -LiteralPath "$PSScriptRoot/wv"){Copy-Item -LiteralPath "$PSScriptR
 Copy-Item -LiteralPath "$PSScriptRoot/tests/$Suite.js" -Destination "$run/src/tests.js" -Force
 [IO.File]::WriteAllText("$run/check/testprofile/hud-v1.ini","1,2,45,0")
 & "$run/src/build.ps1" -Check
-if($LASTEXITCODE){throw 'Account test build failed.'}
+if($LASTEXITCODE){throw 'Profile test build failed.'}
 Write-Output "Isolated profile test in $run/check"
 $all=@()
 $starts=if($Suite -eq 'memory'){2}else{1}
 foreach($stage in 1..$starts){
 [IO.File]::WriteAllText("$run/check/trace.txt",'')
 $p=Start-Process -FilePath "$run/check/testapp.exe" -WindowStyle Hidden -WorkingDirectory "$run/check" -PassThru
-if(!$p.WaitForExit(180000)){throw 'Account test timed out.'}
+if(!$p.WaitForExit(180000)){throw 'Profile test timed out.'}
 if(Test-Path "$run/check/error.txt"){throw (Get-Content -LiteralPath "$run/check/error.txt" -Raw)}
 $trace=Get-Content -LiteralPath "$run/check/trace.txt"
 $trace|Select-Object -Last 8

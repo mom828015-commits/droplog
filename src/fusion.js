@@ -43,9 +43,9 @@ function queueIn(cfg,row,kind,reason,final=null){
  check(list.length<100,'待核对列表已满，请先处理记录。');
  cfg.inbox=[{kind,row,reason,final},...list];return true;
 }
-function consumeFlash(cfg,row){
+function consumeFlash(cfg,row,fence=0){
  if(!cfg.inbox)return;
- const items=cfg.inbox.filter(x=>x.kind==='flash'&&nearMatch(x.row,row,20000)&&compatible(x.row,row)&&rpFields.every(k=>x.row[k]==null||row[k]===x.row[k]));
+ const items=cfg.inbox.filter(x=>x.row.at>=fence&&x.kind==='flash'&&nearMatch(x.row,row,20000)&&compatible(x.row,row)&&rpFields.every(k=>x.row[k]==null||row[k]===x.row[k]));
  if(items.length===1)cfg.inbox=cfg.inbox.filter(x=>x!==items[0]);
 }
 function uidRow(g,now){
@@ -143,23 +143,44 @@ function captureRow(d,opt,t){
  const row=buildMatch({place:null,kills:null,damage:null,assists:null,deaths:null,rp:d.rp},opt,t);
  row.map=row.legend='待确认';return row;
 }
-async function missedFrame(w,ev){
- if(!ev||busy||editingRecords()||!w.opts||ev.d.type==='uncertain')return;
+function nearbyReadings(row,ev){
+ return db.rows.filter(r=>r.at>=(ev.fence||0)&&nearMatch(row,r,90000)&&(nearMatch(row,r,60000)||proof(r)));
+}
+function complement(a,b){
+ return compatible(a,b)&&((hasStats(a)!==hasStats(b)&&(a.rp!=null||b.rp!=null))||
+   hasStats(a)&&hasStats(b)&&a.rp==null&&b.rp!=null);
+}
+async function missedFrame(w,ev,ready=false){
+ if(!ev||busy||!ready&&editingRecords()||!w.opts||ev.d.type==='uncertain')return;
  const row=captureRow(ev.d,w.opts,ev.t);
- if(db.rows.some(r=>nearMatch(r,row,20000)&&compatible(r,row)&&rpFields.every(k=>row[k]==null||r[k]===row[k])))return;
+ const recent=nearbyReadings(row,ev);
+ if(recent.some(r=>compatible(r,row)&&rpFields.every(k=>row[k]==null||r[k]===row[k])))return;
  const cfg={...db.cfg};
+ const only=recent.length===1?recent[0]:null;
+ // If one page was visible for a single frame, keep it together with
+ // its unique, complementary pending result. Never change a confirmed row.
+ if(only?.review&&only.origin==='auto'&&nearMatch(only,row,20000)&&complement(only,row)&&
+    !cfg.inbox?.some(x=>nearMatch(x.row,row,20000))){
+  const found=enrich(only,row);
+  await save({rows:[found]},'',true);
+  w.latest=found.id;w.status='已合并短暂出现的结算 · 待核对';
+  captureFeedback(w,ev.t,found.rp,true,true);
+  return;
+ }
  if(queueIn(cfg,row,'flash','只读到一帧，尚未确认')){
   const found=confirmFlash(cfg);
   await save({cfg,rows:found?[found]:[]},'',true);
-  if(found){w.saved++;w.lastSave=ev.t;w.status='单帧净分已用总分变化核对'}
+  if(found){w.saved++;w.lastSave=ev.t;w.latest=found.id;w.status='单帧净分已用总分变化核对'}
+  else w.status='结算只出现一帧 · 已保留到待核对';
+  captureFeedback(w,ev.t,row.rp,true,!found,found?.id||row.id);
  }
 }
 async function storeEvent(w,ev,t){
- const row=captureRow(ev.d,w.opts,t),cfg={...db.cfg};
- const recent=db.rows.filter(r=>nearMatch(row,r,90000)&&(nearMatch(row,r,60000)||proof(r)));
+ let row=captureRow(ev.d,w.opts,t);
+ const cfg={...db.cfg};
+ const recent=nearbyReadings(row,ev);
  const exact=recent.filter(r=>compatible(row,r)&&rpFields.every(k=>row[k]==null||r[k]===row[k]));
- const pair=recent.filter(r=>r.review&&r.origin==='auto'&&compatible(row,r)&&
-   (hasStats(row)&&!hasStats(r)||!hasStats(row)&&r.rp==null||hasStats(row)&&hasStats(r)&&r.rp==null&&row.rp!=null));
+ const pair=recent.filter(r=>r.review&&r.origin==='auto'&&complement(r,row));
  const last=recent[0];
  let target,added=false;
  if(exact.length){
@@ -170,17 +191,22 @@ async function storeEvent(w,ev,t){
  }else if(pair.length||last&&(!hasStats(row)||!hasStats(last)||t-last.at<18000)){
   if(queueIn(cfg,row,'conflict','附近有其他对局，请确认是否同一局'))await save({cfg},'',true);
   w.status='接近上一局，已放入待核对';
+  captureFeedback(w,t,row.rp,true,false,row.id);
  }else{
+  const near=(cfg.inbox||[]).filter(x=>x.row.at>=(ev.fence||0)&&nearMatch(x.row,row,20000));
+  const partial=!recent.length&&near.length===1&&near[0].kind==='flash'&&complement(row,near[0].row);
+  if(partial)row=enrich(row,near[0].row);
   target=row;added=true;
-  if(ev.verified&&w.opts?.verify&&!recent.length)target.review=false;
-  w.status=hasStats(row)?'已保存一局 · '+row.kills+' 击杀 / '+row.damage+' 伤害':'已保存净分 '+signed(row.rp)+' RP · 等待补全';
+  if(ev.verified&&w.opts?.verify&&!recent.length&&!partial)target.review=false;
+  w.status=partial?'已合并两页结算 · 待核对':hasStats(row)?'已保存一局 · '+row.kills+' 击杀 / '+row.damage+' 伤害':'已保存净分 '+signed(row.rp)+' RP · 等待补全';
  }
  if(target){
-  consumeFlash(cfg,target);
+  consumeFlash(cfg,target,ev.fence);
   if(!exact.length||cfg.inbox!==db.cfg.inbox)await save({rows:exact.length?[]:[target],cfg},'',true);
   w.latest=target.id;if(added){w.saved++;w.lastSave=t}
+  if(!exact.length)captureFeedback(w,t,target.rp,!!target.review);
  }
- w.lastSignature=ev.sig;w.pending=null;
+ if(!ev.buffered){w.lastSignature=ev.sig;w.pending=null}
 }
 // A total alone never creates a game. Require an independent, explicit signed result.
 function confirmFlash(cfg,rows=db.rows){

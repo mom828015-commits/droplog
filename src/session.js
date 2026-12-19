@@ -16,10 +16,10 @@ async function initSession(){
 function sessionStatus(){
  const w=watch,s=sessionState;
  if(real)return ['演示档案','试试战绩复盘','看看哪几局拉高了均伤，哪几局值得再练。','看本次战报','desk-session','trend'];
- if(w.live)return [w.clips?'正在录制':'正在识别',w.packOnly?'正在记录开包':w.clips?'正在记录对局和高光':'正在自动记战绩',w.packOnly?'礼包数量变化后会自动核对。':`已记录 ${w.saved} 局 · ${w.clips?.mic?'麦克风已开':w.clips?'麦克风已关':'未开启录音录像'}`,'停止联动','desk-off','close'];
+ if(w.live)return [w.clips?'正在录制':'正在识别',w.packOnly?'正在记录开包':w.clips?'正在记录对局和高光':'正在自动记战绩',w.packOnly?'礼包数量变化后会自动核对。':liveSummary(w),'停止联动','desk-off','close'];
  if(s.armed)return ['已准备好','等待 Apex 启动',s.reason||'发现游戏窗口后自动开始，不用再回来点。','取消等待','desk-off','close'];
  if(s.reason)return ['需要处理','记录暂未开始',s.reason,'检查设置','desk-link','tune'];
- if(s.ended&&s.last)return ['已结束','本次对局小结','可以核对遗漏的分数，回看留下的片段。','查看小结','desk-session','trend'];
+ if(s.ended&&s.last)return ['已结束','本次对局小结',w.lastRP?liveSummary(w):'可以核对遗漏的分数，回看留下的片段。','查看小结','desk-session','trend'];
  return [gamePresent?'已找到游戏':s.allowed?'已允许本次联动':'仅限复盘',gamePresent?'开始记这一局':'自动记录对局',
  gamePresent?'开启后自动读取结算，分数和战绩保存在本机。':'先开记录，再进游戏。赛后看战绩。','开启自动记录','desk-link','circlePlay'];
 }
@@ -64,7 +64,7 @@ async function sessionSetup(spec=null){
  ${packOnly?'':`<div class="sessionIdentity"><label>游戏昵称 <small>选填，帮助找出自己那一栏</small><input id="deskAlias" maxlength="48" placeholder="可稍后填写" value="${esc(settings.nickname)}"></label>
  <label>常玩模式${select('deskMode',modes,settings.mode)}</label></div>
  <div class="acctWarning" id="acctAliasWarning" hidden></div><div id="verifyBlock" hidden>${sessionToggle('deskVerify','本人结算自动计入统计','昵称、地图、传奇和战绩连续两次一致才计入，其他留待核对',!!settings.verify)}</div>
- ${sessionToggle('deskVideo','自动留高光','硬件可用时优先硬编 · 1080p60 目标',video)}
+ ${sessionToggle('deskVideo','自动留高光','击倒和淘汰时回存，连续交火会自动延长',video)}
  <div class="sessionMedia" id="deskMedia" ${video?'':'hidden'}>${sessionToggle('deskAudio','游戏声','包含游戏内语音',prefs.game)}${sessionToggle('deskMic','麦克风','仅本次录入自己的声音',!!spec?.clips?.mic)}</div>
  ${sessionToggle('deskPacks','顺便记开包','没看清的数量留给你核对',trackLog().follow)}`}
  ${sessionToggle('deskHud','游戏悬浮窗','仅显示战绩和录制状态，能随时关')}
@@ -98,8 +98,7 @@ async function sessionSetup(spec=null){
 async function armSession(spec){
  const s=sessionState,profile=db;
  check(!real&&!watch.live&&!s.armed&&!busy,'请等待上一次操作完成。');
- if(spec.clips&&!await api('videoAvailable'))throw Error('未找到录像组件，请把 FFmpeg 放回程序目录或关闭自动留高光。');
- check(db===profile&&!real,'档案已切换。');
+ // Recorder startup errors are reported separately from score capture.
  if(!spec.packOnly){
   const cfg={...db.cfg,capture:spec.options};
   if(spec.follow!==trackLog().follow)cfg.packLog={...trackLog(),follow:spec.follow};
@@ -126,7 +125,7 @@ async function probeSession(){
   const windows=await api('gamesList');
   if(!eligible())return;
   if(!windows.length){
-   if(gamePresent===true)retry=2400;
+   retry=gamePresent===true?2400:5000;
    s.reason='游戏打开后自动开始。可缩到托盘等待。';return;
   }
   const win=item.picked?windows.find(w=>w.key===item.picked):windows.length===1?windows[0]:null;

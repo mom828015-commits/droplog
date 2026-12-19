@@ -1,0 +1,339 @@
+using System;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
+
+// Only entered when the score screen has been recognised. Work in the already
+// captured luminance buffer. Never read a process, log raw text or save a crop.
+sealed partial class FrameProbe {
+    static readonly Regex Summary=new Regex(@"MATCHSUMMARY|比赛总结|比賽總結|比赛摘要|比賽摘要|战局结算|赛后总结|战绩总结|比賽結算");
+    static readonly Regex EarnedTitle=new Regex(@"RANKEDP[O0][I1L]NTSEA(?:RN|M)ED|MATCHRPEARNED|(?:获得|獲得|得到|赢得|贏得).{0,3}(?:排位|排名)(?:积分|積分|点数|點數|分數|分数|RP)");
+    static readonly Regex NotNet=new Regex(@"^(?:XP(?:EARNED|TOTAL)|BONUSXP|LPEARNED|经验值|經驗值|ENTRYCOST|COSTOFENTRY|COMBATRPTOTAL|PLACEMENTRPTOTAL|KILLRP|BONUSRP|POINTSEARNED|排名积分|入场费|入場費|战斗积分|戰鬥積分|本场经验|通行证奖励)");
+    static readonly Regex RankGroup=new Regex(@"RANKED|NEXTRANK|MATCHPLACEMENT|COSTOFENTRY|COMBATRP|BONUSRP|排位|排位賽|排名赛|排名賽|战斗积分|戰鬥積分|入场费|入場費|下个段位|下一段位|对局排名|比赛排名|比賽排名");
+    internal static bool IsScoreCard(OcrResult result){
+        string t=String.Join("|",result.Lines.Select(l=>l.Text.ToUpperInvariant().Replace(" ","")));
+        return (Regex.IsMatch(t,@"分[报報]告")&&Regex.IsMatch(t,@"[+\-][^|]{1,5}RP")&&Regex.IsMatch(t,@"\d{4,7}RP"))||(Summary.IsMatch(t)&&(RankGroup.IsMatch(t)||t.Contains("COMBAT")&&t.Contains("PLACE")||HasSummaryTabs(t)))||((t.Contains("得分报告")||t.Contains("得分報告"))&&(t.Contains("得分调整")||t.Contains("得分調整")))||EarnedTitle.IsMatch(t)
+              ||(Regex.IsMatch(t,"RANKED|排位|排名赛|排名賽")&&Regex.IsMatch(t,"COSTOFENTRY|MATCHPLACEMENT|COMBATRP|排名积分|入场费|入場費|战斗RP|戰鬥RP|战斗积分|戰鬥積分|对局排名|對局排名"));
+    }
+    static bool HasSummaryTabs(string text){
+        return text.Contains("PASSES")&&text.Contains("ACCOUNT")&&Regex.IsMatch(text,"E.{1,2}PERIENCE");
+    }
+    sealed class DigitRun {
+        public int Left,Right,Top,Bottom;
+        public int Width {get{return Right-Left+1;}}
+        public int Height {get{return Bottom-Top+1;}}
+    }
+    List<DigitRun> Runs(int left,int right,int top,int bottom,int level){
+        var parts=new List<DigitRun>();DigitRun r=null;
+        for(int x=left;x<=right;x++){
+            int hi=top-1,lo=bottom+1;
+            for(int y=top;y<=bottom;y++)if(pixels[width*y+x]>=level){lo=Math.Min(lo,y);hi=y;}
+            if(lo>hi){r=null;continue;}
+            if(r==null){
+                r=new DigitRun{Left=x,Top=lo,Bottom=hi};parts.Add(r);
+            }
+            r.Right=x;r.Top=Math.Min(lo,r.Top);r.Bottom=Math.Max(hi,r.Bottom);
+        }
+        return parts;
+    }
+    // A small minus sometimes touches the crossbar of a 4 after resampling.
+    // Only split off a flat, solid, rectangular prefix from a wide run.
+    void SeparateMinus(List<DigitRun> parts,int top,int bottom,int level){
+        if(parts.Count==0||parts.Count>4)return;
+        var first=parts[0];int h=bottom-top+1;
+        if(first.Width<h*1.02||first.Height!=h)return;
+        int a=bottom+1,b=top-1,x=first.Left;
+        for(int y=top;y<=bottom;y++)if(pixels[width*y+x]>=level){a=Math.Min(a,y);b=y;}
+        if(b<a||b-a+1>h*.24||a<top+.28*h||b>top+.75*h)return;
+        for(;x<first.Right;x++){
+            bool flat=true;
+            for(int y=top;y<=bottom;y++){
+                if((pixels[width*y+x]>=level)!=(y>=a&&y<=b)){flat=false;break;}
+            }
+            if(!flat)break;
+        }
+        if(x-first.Left<h*.30||first.Right-x<h*.36)return;
+        var sign=new DigitRun{Left=first.Left,Right=x-1,Top=a,Bottom=b};
+        if(Sign(sign,top,h,level)!=-1)return;
+        first.Left=x;parts.Insert(0,sign);
+    }
+    bool HollowZero(DigitRun glyph,int level){
+        // On some Windows language packs "0 RP" is reported as "O RP".
+        // Require a single oval with side strokes and closed top and bottom.
+        int w=glyph.Width,h=glyph.Height;
+        if(w<h*.38||w>h*.95||h<11)return false;
+        int mid=glyph.Left+w/2;
+        bool top=false,bottom=false;
+        for(int y=0;y<h;y++){
+            int pos=(glyph.Top+y)*width;
+            bool filled=pixels[pos+mid]>=level;
+            if(y<h*.24&&filled)top=true;
+            if(y>h*.73&&filled)bottom=true;
+            if(y<h*.30||y>h*.68)continue;
+            if(filled)return false;
+            int a=0,b=0;
+            for(int x=glyph.Left;x<mid;x++)if(pixels[pos+x]>=level)a++;
+            for(int x=mid+1;x<=glyph.Right;x++)if(pixels[pos+x]>=level)b++;
+            if(a==0||b==0||Math.Abs(a-b)>Math.Max(2,w*.22))return false;
+        }
+        return top&&bottom;
+    }
+    int Sign(DigitRun r,int top,int h,int level,double aspect=1){
+        double mid=((r.Top+r.Bottom)*.5-top)/h;
+        if(mid<.30||mid>.72||r.Width<.20*h||r.Width>.86*h*aspect||r.Height>.86*h)return 0;
+        int horizontal=0,vertical=0;
+        for(int y=r.Top;y<=r.Bottom;y++){
+            int n=0;for(int x=r.Left;x<=r.Right;x++)if(pixels[width*y+x]>=level)n++;
+            if(n>=.77*r.Width)horizontal++;
+        }
+        for(int x=r.Left;x<=r.Right;x++){
+            int n=0;for(int y=r.Top;y<=r.Bottom;y++)if(pixels[width*y+x]>=level)n++;
+            if(n>=.77*r.Height)vertical++;
+        }
+        if(horizontal<1)return 0;
+        if(r.Height<=h*.24&&r.Width>=r.Height*1.70*aspect&&vertical>=r.Width*.6&&horizontal>=r.Height*.60)return -1;
+        if(r.Height>=.31*h&&r.Height>r.Width*.58/aspect&&vertical>=1&&horizontal<=.62*r.Height&&vertical<=.74*r.Width)return 1;
+        return 0;
+    }
+    internal int TruncatedTotal = -1;
+    bool primaryRead;
+    // A context label can survive while small digits do not. Require a physical
+    // sign, a run of full-height glyphs, and matching independent OCR scales.
+    internal async Task<int?> RankZoom(OcrEngine engine,OcrResult read){
+        TruncatedTotal=-1;primaryRead=false;
+        if(pixels==null||width<400||height<250||unavailable)return null;
+        int left=(int)(width*.437),right=(int)(width*.548),start=(int)(height*.172),end=(int)(height*.304);
+        var caption=read.Lines.FirstOrDefault(l=>l.Words.Count>0&&Regex.IsMatch(l.Text.Replace(" ",""),"^得分(调整|調整)$"));
+        bool fromLine=false;
+        var compact=String.Join("|",read.Lines.Select(l=>l.Text.ToUpperInvariant().Replace(" ","")));
+        if(caption==null&&Regex.IsMatch(compact,"分[报報]告")&&Regex.IsMatch(compact,@"\d{4,7}RP")){
+            var options=read.Lines.Where(l=>l.Words.Count>0&&Regex.IsMatch(l.Text.ToUpperInvariant().Replace(" ",""),@"^[+\-].{1,5}RP$")&&l.Words.Max(w=>w.BoundingRect.Height)>=height*.018).ToArray();
+            if(options.Length==1){caption=options[0];fromLine=true;}
+        }
+        bool old=caption!=null;
+        double aspect=old?Math.Max(1.0,width/(double)height/1.70):1.0;
+        bool zeroCandidate=!old&&Summary.IsMatch(compact)&&Regex.IsMatch(compact,@"RANKED|排位赛|排位賽")&&
+            Regex.Matches(compact,@"\dRP").Count>=2&&Regex.IsMatch(compact,@"击杀|擊殺|KILLS|COMBAT|战斗|戰鬥|PLACEMENT|对局排|對局排")&&
+            read.Lines.Any(l=>l.Text.Trim()=="0"&&l.Words.Count==1&&l.Words[0].BoundingRect.Y<height*.26&&
+                l.Words[0].BoundingRect.X>width*.437&&l.Words[0].BoundingRect.X<width*.47);
+        // Match Summary also includes XP and reward cards. Reject a signed
+        // number over any non-net caption, including a disconnected entry cost.
+        if(!old&&read.Lines.Any(l=>l.Words.Count>0&&l.Words[0].BoundingRect.Y>height*.165&&
+            l.Words[0].BoundingRect.Y<height*.34&&l.Words[0].BoundingRect.X>width*.32&&
+            l.Words[0].BoundingRect.X<width*.60&&NotNet.IsMatch(l.Text.Replace(" ","").ToUpperInvariant())))return null;
+        bool named=EarnedTitle.IsMatch(compact);
+        bool placement=Regex.IsMatch(compact,"(?:M|N)ATCHPLACE|对局排|對局排|比赛排|比賽排");
+        bool combat=Regex.IsMatch(compact,"COMBAT|BONUSRP|战斗积分|戰鬥積分|击杀|擊殺|KIL[L1I]S");
+        bool components=placement&&(combat||Summary.IsMatch(compact)&&compact.Contains("PASSES")&&RankBreakdownLayout());
+        bool tabs=HasSummaryTabs(compact);
+        bool ambiguous=!old&&!named&&!components&&!zeroCandidate;
+        if(!old&&!named&&Regex.IsMatch(compact,"XPEARNED|BONUSXP|LPEARNED|挑战|挑戰|通行证等级|MATCHMAKING|DAILYCHA|RANKPROGRESS"))return null;
+        if(old){
+            var label=caption.Words;
+            int x=(int)label.Max(v=>v.BoundingRect.X+v.BoundingRect.Width);
+            int y=(int)label.Max(v=>v.BoundingRect.Y+v.BoundingRect.Height);
+            int unit=(int)label.Max(v=>v.BoundingRect.Height);
+            if(unit<8||unit>.05*height||y>height*.85)return null;
+            if(fromLine){
+                y=(int)label.Min(v=>v.BoundingRect.Y)-Math.Max(2,unit/4);
+                unit=Math.Max(8,unit/2);
+            }
+            left=Math.Max(1,x-(int)(19*unit*aspect));right=Math.Min(width-2,x+unit);
+            start=Math.Max(1,y-2);end=Math.Min(height-3,y+5*unit);
+        }
+        foreach(int level in new[]{176,210,147,239}){
+            int top=-1;
+            for(int y=start;y<=end;y++){
+                int bright=0;
+                for(int x=left;x<=right;x++)if(pixels[width*y+x]>=level)bright++;
+                if(bright>0){if(top<0)top=y;continue;}
+                if(top<0)continue;
+                int lo=top,hi=y-1,h=y-top;top=-1;
+                if(h<Math.Max(8,height*.012)||h>height*(old ? .065 : .049)||lo<=start)continue;
+                var parts=Runs(left,right,lo,hi,level);
+                // An unsigned zero is only accepted when the OCR zero and
+                // the sole closed oval occupy the total, not the bar below.
+                if(zeroCandidate&&parts.Count==1&&parts[0].Left>left&&parts[0].Left<width*.47&&
+                   lo>height*.19&&hi<height*.268&&h>=height*.016&&HollowZero(parts[0],level)&&
+                   read.Lines.Any(l=>l.Text.Trim()=="0"&&l.Words.Count==1&&
+                        Math.Abs(l.Words[0].BoundingRect.X-parts[0].Left)<h*.21&&Math.Abs(l.Words[0].BoundingRect.Y-lo)<h*.21))return 0;
+                SeparateMinus(parts,lo,hi,level);
+                if(old){
+                    if(parts.Count<4||parts.Count>7||parts.Last().Right<right-2*h||parts.Last().Right==right)continue;
+                    parts.RemoveRange(parts.Count-2,2);
+                }
+                if(parts.Count<2||parts.Count>5)continue;
+                var first=parts[0];int sign=Sign(first,lo,h,level,aspect);
+                if(sign==0||first.Left<=left||!old&&first.Left>width*.49)continue;
+                var glyphs=parts.Skip(1).ToArray();
+                if(glyphs.Any(p=>p.Height<h*.77||p.Width>h*1.05*aspect||p.Width<h*.12)||parts.Last().Right==right)continue;
+                if(glyphs.Where((p,i)=>p.Left-parts[i].Right>1+h*.46).Any())continue;
+                var value=await ReadNumber(engine,glyphs,lo,h,level);
+                if(value.HasValue&&(!ambiguous||await ConfirmTier(engine,tabs||placement))){
+                    // A short OCR line may span more full-height glyphs than
+                    // it contains. Disqualify that exact box only if its signed
+                    // text is a strict prefix AND a separately guided pass
+                    // confirms the entire value. All other conflicts stand.
+                    string whole=(sign<0?"-":"+")+value.Value.ToString();
+                    int index=0;
+                    foreach(var line in read.Lines.Where(l=>l.Words.Count>0)){
+                        var raw=line.Text.Replace(" ","").ToUpperInvariant();
+                        var label=Regex.Match(raw,@"^([+\-]\d{1,3})(?:RP)?$");
+                        if(primaryRead&&label.Success&&whole.Length==label.Groups[1].Value.Length+1&&whole.StartsWith(label.Groups[1].Value,StringComparison.Ordinal)){
+                            double x1=line.Words.Min(v=>v.BoundingRect.X),x2=line.Words.Max(v=>v.BoundingRect.X+v.BoundingRect.Width);
+                            double y1=line.Words.Min(v=>v.BoundingRect.Y),y2=line.Words.Max(v=>v.BoundingRect.Y+v.BoundingRect.Height);
+                            if(Math.Abs(x1-first.Left)<h*.4&&x2>=glyphs.Last().Right-h*.18&&Math.Abs(y1-lo)<h*.33&&Math.Abs(y2-hi)<h*.33&&
+                               value==await ReadNumber(engine,glyphs,lo,h,level,true,true)){
+                                TruncatedTotal=index;
+                            }
+                        }
+                        index++;
+                    }
+                    return sign*value.Value;
+                }
+                return null;
+            }
+        }
+        return null;
+    }
+    // On small or compressed captures the title of the RP card may disappear
+    // while its three breakdown bars, two badges and progress scale survive.
+    // This supplements a *named* match placement column, never a bare score.
+    bool RankBreakdownLayout(){
+        for(int column=0;column<3;column++){
+            int hits=0;
+            for(int j=0;j<16;j++){
+                int x=(int)(width*(.150+column/3.0+.006*j));
+                int band=pixels[width*(int)(height*.549)+x];
+                if(band>pixels[width*(int)(height*.516)+x]+20&&
+                   band>pixels[width*(int)(height*.582)+x]+20)hits++;
+            }
+            if(hits<12)return false;
+        }
+        // Light detail on both sides of the central progress scale.
+        for(int side=0;side<2;side++){
+            int detail=0;
+            for(int y=0;y<12;y++)for(int x=0;x<12;x++){
+                int pos=(int)((.251+y*.005)*height)*width+(int)((.383+side*.205+x*.003)*width);
+                if(pixels[pos]>115)detail++;
+            }
+            if(detail<9||detail>125)return false;
+        }
+        for(int row=0;row<5;row++){
+            int bar=0,mid=(int)((.282+row*.006)*height);
+            for(int j=0;j<20;j++){
+                int x=(int)(width*(.457+.005*j));
+                if(pixels[width*mid+x]>pixels[width*(int)(.321*height)+x]+10)bar++;
+            }
+            if(bar>=14)return true;
+        }
+        return false;
+    }
+    // The non-ranked tabs share the same masthead. If no ranked heading
+    // survives at full size, require an independent local read of a rank label.
+    async Task<bool> ConfirmTier(OcrEngine engine,bool allowHeader){
+        return await ReadTier(engine,allowHeader,800,520)||await ReadTier(engine,allowHeader,880,616);
+    }
+    async Task<bool> ReadTier(OcrEngine engine,bool allowHeader,int sw,int sh){
+        var sheet=new byte[sw*sh];
+        for(int y=0;y<sh;y++){
+            double a=height*(.121+.30*y/sh);int py=(int)a;a-=py;
+            for(int x=0;x<sw;x++){
+                double b=width*(.335+.33*x/sw);int px=(int)b;b-=px;
+                int i=py*width+px;
+                double v=(pixels[i]*(1-b)+pixels[i+1]*b)*(1-a)+(pixels[i+width]*(1-b)+pixels[i+width+1]*b)*a;
+                sheet[y*sw+x]=(byte)v;
+            }
+        }
+        using(var page=new SoftwareBitmap(BitmapPixelFormat.Gray8,sw,sh)){
+            var bind=typeof(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions).GetMethod("AsBuffer",new[]{typeof(byte[])});
+            page.CopyFromBuffer((Windows.Storage.Streams.IBuffer)bind.Invoke(null,new object[]{sheet}));
+            var output=await Scanner.WaitFor<OcrResult>(engine.RecognizeAsync(page));
+            string text=String.Join("|",output.Lines.Select(l=>l.Text.ToUpperInvariant().Replace(" ","")));
+            return EarnedTitle.IsMatch(text)||Regex.IsMatch(text,@"(?:^|\|)(?:获得位积分|獲得位積分)(?:$|\|)")||
+                   (allowHeader&&!output.Lines.Any(l=>NotNet.IsMatch(l.Text.Replace(" ","").ToUpperInvariant()))&&Regex.IsMatch(text,@"(?:^|\|)RANKE[D0O](?:$|\|)|NEXTRANK|排位|段位"));
+        }
+    }
+    static class OcrGuides {
+        internal const int Width=144;
+        internal static readonly int[] Height={44,56,49,57};
+        internal static readonly byte[][] Label=Height.Select(h=>Draw(h,"RP")).ToArray();
+        internal static readonly byte[][] Tail=Height.Select(h=>Draw(h,"67")).ToArray();
+        static byte[] Draw(int h,string suffix){
+            var values=new byte[Width*100];
+            using(var b=new System.Drawing.Bitmap(Width,100))
+            using(var g=System.Drawing.Graphics.FromImage(b))
+            using(var font=new System.Drawing.Font("Arial",h*1.38f,System.Drawing.FontStyle.Bold,System.Drawing.GraphicsUnit.Pixel))
+            using(var format=new System.Drawing.StringFormat(System.Drawing.StringFormat.GenericTypographic)){
+                g.Clear(System.Drawing.Color.FromArgb(34,34,34));
+                g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                format.LineAlignment=System.Drawing.StringAlignment.Center;
+                g.DrawString(suffix,font,System.Drawing.Brushes.White,new System.Drawing.PointF(0,49),format);
+                for(int y=0;y<100;y++)for(int x=0;x<Width;x++)values[y*Width+x]=b.GetPixel(x,y).R;
+            }
+            return values;
+        }
+    }
+    async Task<int?> ReadNumber(OcrEngine engine,DigitRun[] digits,int top,int h,int level,bool retry=false,bool corroborate=false){
+        const int step=100,sw=452,sh=step*4;
+        var sheet=new byte[sw*sh];
+        int left=digits.First().Left,span=digits.Last().Right-left+1;
+        // Keep the kerning and fringe. The guide nudges the OCR language
+        // model toward short numbers. On an unreadable pass, try a numeric
+        // suffix instead of an alphabetic one. The exact guide must be
+        // returned and stripped; the digit count must match the source.
+        for(int row=0;row<4;row++){
+            var guide=retry?OcrGuides.Tail[row]:OcrGuides.Label[row];
+            int dh=OcrGuides.Height[row],x0=22,y0=row*step+(step-dh)/2;
+            double stretch=retry&&width<height*1.53?1.30:1;
+            if(span>digits.Length*h*1.18)stretch=digits.Length*h*.91/span;
+            double sy=(double)h/dh,sx=sy/(stretch*(row>=2?1.18:1.0));
+            int dw=(int)Math.Round(span/sx),margin=(int)Math.Round(dh*.10),after=x0+dw+margin;
+            if(after+OcrGuides.Width>=sw)return null;
+            for(int z=row*step*sw;z<(row+1)*step*sw;z++)sheet[z]=34;
+            for(int y=0;y<step;y++){
+                int pos=(row*step+y)*sw;
+                Array.Copy(guide,y*OcrGuides.Width,sheet,pos+after,OcrGuides.Width);
+                double fy=top+(row*step+y-y0+.5)*sy-.5;
+                if(fy<top-1.5||fy>top+h+.5)continue;
+                int a=(int)fy;fy-=a;
+                for(int x=-margin+1;x<dw+margin;x++){
+                    double fx=left+(x+.5)*sx-.5;
+                    if(fx<left-1.25||fx>=left+span+.35)continue;
+                    int b=(int)fx;fx-=b;
+                    int i=a*width+b;
+                    double v=(pixels[i]*(1-fx)+pixels[i+1]*fx)*(1-fy)+(pixels[i+width]*(1-fx)+pixels[i+width+1]*fx)*fy;
+                    if(retry&&row%2==1)v=Math.Max(0,Math.Min(255,(v-140)*2+130));
+                    sheet[pos+x0+x]=(byte)v;
+                }
+            }
+        }
+        using(var page=new SoftwareBitmap(BitmapPixelFormat.Gray8,sw,sh)){
+            var bind=typeof(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions).GetMethod("AsBuffer",new[]{typeof(byte[])});
+            page.CopyFromBuffer((Windows.Storage.Streams.IBuffer)bind.Invoke(null,new object[]{sheet}));
+            var output=await Scanner.WaitFor<OcrResult>(engine.RecognizeAsync(page));
+            var readings=new List<int>();
+            foreach(var group in output.Lines.SelectMany(l=>l.Words).GroupBy(w=>(int)((w.BoundingRect.Y+w.BoundingRect.Height/2)/step))){
+                string number=String.Concat(group.OrderBy(w=>w.BoundingRect.X).Select(w=>w.Text.Trim()));
+                int value;
+                if(!number.EndsWith(retry?"67":"RP",StringComparison.OrdinalIgnoreCase))continue;
+                number=number.Substring(0,number.Length-2);
+                if(digits.Length==1&&(number=="O"||number=="o")&&HollowZero(digits[0],level))number="0";
+                if(number.Length==digits.Length&&Regex.IsMatch(number,"^[0-9]+$")&&Int32.TryParse(number,out value)&&value<=2500&&(value.ToString()==number))readings.Add(value);
+            }
+            if(readings.Distinct().Count()>1)return null;
+            if(readings.Count>=2||corroborate&&readings.Count==1){
+                if(!retry)primaryRead=true;
+                return readings[0];
+            }
+            if(!retry){
+                int? nested=await ReadNumber(engine,digits,top,h,level,true);
+                if(readings.Count==0||nested==readings[0])return nested;
+            }
+        }
+        return null;
+    }
+}

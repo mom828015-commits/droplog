@@ -345,9 +345,15 @@ function accountAliasHint(value){
  const dest=$('#acctAliasWarning');if(!dest)return;
  const name=compactText(value),mine=accProfile();
  dest.hidden=true;dest.replaceChildren();
- if(name.length<2||mine.kind==='name'&&compactText(mine.player)===name||compactText(db.cfg.capture?.nickname)===name)return;
+ if(name.length<2||mine.kind==='name'&&compactText(mine.player)===name)return;
  const hits=accOrder().filter(a=>a.platform==='PC'&&a.kind==='name'&&compactText(a.player)===name);
- if(!hits.length)return;
+ if(!hits.length){
+  if(mine.kind==='name'){
+   dest.hidden=false;
+   dest.innerHTML=`<div class="between wrap"><span>显示名和档案 ID 不同，记分仍可用。多人结算请以游戏内名字为准。</span>${btn('acct-use-id','用档案 ID','profile','soft sm')}</div>`;
+  }
+  return;
+ }
  const hit=hits[0];dest.hidden=false;
  dest.innerHTML=`<div class="between wrap"><b>这个昵称和「${esc(hit.title)}」的 ID 相同</b>${btn('acct-alias','切到这个档案','swap','soft sm',hit.slot)}</div><label class="acctCheck"><input type="checkbox" id="acctKeep">仍把这一局记在「${esc(mine.title)}」</label>`;
 }
@@ -360,6 +366,10 @@ async function accountAction(a,v,el){
   case 'acct-new':return accountEdit(-1,Object.hasOwn(clientNames,v)?v:'');
   case 'acct-edit':return accountEdit(+v);
   case 'acct-use':return chooseProfile('switch',{slot:+v});
+  case 'acct-use-id':{
+   const input=$('#deskAlias'),a=accProfile();
+   if(input&&a.kind==='name'){input.value=a.player;input.dispatchEvent(new Event('input'))}return;
+  }
   case 'acct-alias':return chooseProfile('switch',{slot:+v},{after:'setup'});
   case 'acct-confirm':{
     const p=accountIntent;accountIntent=null;

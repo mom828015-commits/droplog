@@ -195,7 +195,7 @@ function retryReason(pass){
  if(!pass)return 0;
  const {lines,reading,classification}=pass;
  const t=lines.map(l=>ocrClean(l.text)).join('\n');
- if(classification.blocked||classification.type==='packs')return 0;
+ if(classification.blocked||classification.type==='packs'||reading.data.rp!=null&&lines.some(l=>Number.isInteger(l.card)))return 0;
  if(reading.multi){
   const opts=chosenOptions();
   return opts.position==='auto'&&compactText(opts.nickname).length>=2?1:0;

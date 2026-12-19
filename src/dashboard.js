@@ -30,7 +30,7 @@ function autoBar(){
 }
 function barInner(){
  const s=db.cfg.ranks?.[0];
- return `<div class="row">${icon('photo',18)}<b>${watch.live?watch.packOnly?'礼包追踪中':watch.clips?'片段录制中':'自动记录中':'自动记录'}</b><small class="muted">${watch.live?watch.packOnly?'单独运行':'本次已记 '+watch.saved+' 局':feed.active?(feed.totals?'ID 核对中 · ':'UID 补录中 · ')+db.rows.length+' 局':'未开启'}</small></div>
+ return `<div class="row">${icon('photo',18)}<b>${watch.live?watch.packOnly?'礼包追踪中':watch.clips?'片段录制中':'自动记录中':'自动记录'}</b><small class="muted">${watch.live?watch.packOnly?'单独运行':scoreNotice(watch)||'本次已记 '+watch.saved+' 局':feed.active?(feed.totals?'ID 核对中 · ':'UID 补录中 · ')+db.rows.length+' 局':'未开启'}</small></div>
  <div class="row wrap">${s?`<b class="positive">${esc(s.tier)} ${nfmt(s.rp)} RP</b><small class="muted">${fmt(s.at)}</small>`:''}
  ${watch.live?btn('auto-stop','停止','','warn sm'):''}${btn('go',watch.live?'查看记录':'去设置','next','text',7)}</div>`;
 }
@@ -53,11 +53,39 @@ function showKey(){
 function reviewList(){
  const pending=db.rows.filter(r=>r.origin==='auto'&&r.review);
  return `<div class="between"><h2>待核对　<span class="muted small">${pending.length} 局</span></h2>${btn('go','全部对局','arrow','text',2)}</div>
- ${pending.length?pending.slice(0,6).map(r=>`<div class="listrow trow" data-act="edit" data-v="${r.id}"><div class="rankNo">${r.place?'#'+r.place:'—'}</div><div class="grow"><b>${r.legend} · ${r.map}</b><small class="muted">${fmt(r.at)}　${r.mode} · ${sourceLabel(r)}</small></div><div class="right"><b>${nfmt(r.kills)} 击杀 / ${nfmt(r.damage)} 伤害</b><small>${amount(r.rp)} RP</small></div>${icon('edit',16)}</div>`).join(''):'<p class="hint top">识别不清的对局会留在这里，核对后再计入统计。</p>'}`;
+ ${db.cfg.inbox?.length?`<div class="between wrap top"><span>有 ${db.cfg.inbox.length} 条短暂结算或冲突记录</span>${btn('desk-pending','去核对','note','soft sm')}</div>`:''}
+ ${pending.length?pending.slice(0,6).map(r=>`<div class="listrow trow" data-act="${rpOnly(r)?'desk-digest':'edit'}" data-v="${r.id}"><div class="rankNo">${r.place?'#'+r.place:'—'}</div><div class="grow"><b>${replayTitle(r)}</b><small class="muted">${fmt(r.at)}　${r.mode} · ${sourceLabel(r)}</small></div><div class="right"><b>${rpOnly(r)?amount(r.rp)+' RP':nfmt(r.kills)+' 击杀 / '+nfmt(r.damage)+' 伤害'}</b><small>${rpOnly(r)?'仅净分，可单独确认':amount(r.rp)+' RP'}</small></div>${icon(rpOnly(r)?'next':'edit',16)}</div>`).join(''):'<p class="hint top">识别不清的对局会留在这里，核对后再计入统计。</p>'}`;
+}
+function scoreNotice(w){
+ const latest=w.lastRP;
+ if(!latest||!latest.id)return '';
+ if(w.shown?.latest===latest&&w.shown.rows===db.rows&&w.shown.inbox===db.cfg.inbox)return w.shown.text;
+ const stored=db.rows.find(r=>r.id===latest.id),candidate=db.cfg.inbox?.find(c=>c.row.id===latest.id);
+ const rp=stored?.rp??candidate?.row.rp;
+ const text=rp==null?'':'最近读到 '+signed(rp)+' RP'+(candidate?(latest.flash?'（单帧待核）':'（待核对）'):stored.review?'（待核对）':'');
+ w.shown={latest,rows:db.rows,inbox:db.cfg.inbox,text};
+ return text;
+}
+function liveSummary(w){
+ const score=scoreNotice(w),mic=w.clips?.mic?'麦克风已开':w.clips?'麦克风已关':'只记战绩';
+ if(w.error)return w.error;
+ if(w.live&&w.replayError)return '战绩继续记录 · 录像暂停，去精彩时刻查看原因';
+ return ['已记录 '+w.saved+' 局',score||(!w.live?'可查看本次战报':mic)].join(' · ');
+}
+function watchDetails(w){
+ if(!w.live&&!w.started)return '可以先开启，再启动 Apex。检测到唯一游戏窗口后自动连接。';
+ const t=Date.now(),score=scoreNotice(w);
+ let status=score&&w.status.startsWith('已保存净分')?'净分已保存':w.status;
+ if(w.live&&!w.packOnly){
+  if(t-(w.lastSeen||w.started)>6500)status='暂时收不到游戏画面，请还原游戏窗口或使用无边框模式。';
+  else if(w.frames>=3&&t-(w.lastWords||w.started)>6700)status='已连接，但没读到文字。请检查画面和系统 OCR 语言包。';
+  else if(w.lastMiss&&t-w.lastMiss<10000&&!w.pending&&w.lastMiss>(w.lastSave||0))status='未找到本人战绩栏，可核对昵称或手动指定列。';
+ }
+ return [w.error||status,score,w.live?'已识别 '+w.frames+' 帧':'',w.live&&w.replayError?'录像已暂停':'',w.packOnly?'':'已保存 '+w.saved+' 局'].filter(Boolean).join(' · ');
 }
 function watchStatus(){
  return `<div class="between wrap"><h2 class="row">${icon('photo',20)}自动识别结算</h2><span class="pill ${watch.live?'positive':''}">${watch.live?'运行中':'未运行'}</span></div>
- <p class="hint top" id="watchText">${esc(watch.live||watch.started?watch.status:'可以先开启，再启动 Apex。检测到唯一游戏窗口后自动连接。')}</p>`;
+ <p class="hint top" id="watchText">${esc(watchDetails(watch))}</p>`;
 }
 let paneMark=[];
 function paintFusion(){
@@ -72,13 +100,13 @@ function updateAuto(){
  if(tab===12)refreshTracker();
  if($('#autoBar'))refreshPanel($('#autoBar'),barInner());
  if(tab!==7||!$('#watchText'))return;
- const text=watch.status+(watch.live?' · 已识别 '+watch.frames+' 帧 · 已保存 '+watch.saved+' 局':'');
+ const text=watchDetails(watch);
  if(watch.live||watch.started)$('#watchText').textContent=text;
  $('#watchState .pill').className='pill '+(watch.live?'positive':'');
  $('#watchState .pill').textContent=watch.live?'运行中':'未运行';
  paintFusion();
  refreshPanel($('#rankSync'),syncCard());
- const review=$('#reviewList');if(review&&review._rows!==db.rows){refreshPanel(review,reviewList());review._rows=db.rows}
+ const review=$('#reviewList');if(review&&(review._rows!==db.rows||review._inbox!==db.cfg.inbox)){refreshPanel(review,reviewList());review._rows=db.rows;review._inbox=db.cfg.inbox}
  if($('#endWatch')&&!watch.live)autoPage();
 }
 async function windowsList(){
@@ -113,7 +141,7 @@ function autoPage(){
  <div class="split"><div id="rankSync" class="panel">${syncCard()}</div>
  <div class="panel"><h2>${icon('lock')}隐私与范围</h2><p class="hint top">只捕获所选游戏窗口，不读游戏内存或网络流量。录像保存在本机。可在「设置与更新」随时停止联动。</p>
  <details class="howItWorks"><summary>哪些对局会自动入库？</summary><p class="hint">净分或战绩连续两次一致即入库。开启本人结算自动计入时，还要认出昵称、真实地图、传奇和成绩，排位还需明确净 RP。单帧净分与前后总分相符时可补录，其余在上方核对。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div></div>`;
- if(!live)windowsList();paintSession();
+ if(!live)windowsList();paintSession();syncUiPulse();
 }
 async function selfCheck(){
  const c=document.createElement('canvas');c.width=880;c.height=530;

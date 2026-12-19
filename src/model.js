@@ -205,7 +205,44 @@ function ocrNearby(label,values,pattern){
 const ocrClean=s=>String(s||'').normalize('NFKC').replace(/[\s,:，：]/g,'').replace(/[–—−]/g,'-').replace(/[|\\]/g,'/').toUpperCase()
  .replace(/^[一·•_~《》〈〉\u201c\u201d"]{1,2}(?=死亡|DEATHS|造成伤害|造成傷害|DAMAGE)/,'').replace(/([总總])(?:讠十|言十)/g,'$1计').replace(/[总總][计計]/g,'总计').replace(/^[《〈<>~·•]+(?=总计RP)/,'').replace(/淨/g,'净').replace(/積分/g,'积分').replace(/總共/g,'总计').replace(/ASS[1L/|]STS/g,'ASSISTS').replace(/K[1L/|]LLS/g,'KILLS');
 const resultTriple=/(?:^|击倒|擊倒|KNOCKS|KNOCKDOWNS|ASSISTS|助攻)(\d{1,2})\/(\d{1,2})\/\d{1,2}(?![\/\d])/;
-const statChallenge=/(?:累计|累計|(?:每日|每周|本周|本週|今日|本日|每週)(?:任务|任務|挑战|挑戰)|完成挑战|DAILYCHALLENGES|WEEKLYCHALLENGES|BATTLEPASS|LIFETIME(?:STATS|KILLS)|生涯数据|生涯數據|生涯統計|生涯统计|总击杀|總擊殺|总伤害|總傷害|TOTALKILLS|TOTALDAMAGE|好友列表|好友清單|FRIENDSLIST)/;
+const statChallenge=/(?:上赛季|上賽季|每过挑战|每過挑戰|累计|累計|(?:每日|每周|本周|本週|今日|本日|每週)(?:任务|任務|挑战|挑戰)|完成挑战|DAILYCHALLENGES|WEEKLYCHALLENGES|BATTLEPASS|LIFETIME(?:STATS|KILLS)|生涯数据|生涯數據|生涯統計|生涯统计|总击杀|總擊殺|总伤害|總傷害|TOTALKILLS|TOTALDAMAGE|好友列表|好友清單|FRIENDSLIST)/;
+// A ranked breakdown contains individual awards, costs and progress bars.
+// Read only the signed total attached to the score caption. Never reconstruct
+// the result from components, which vary with mode and season.
+const cardCaption=/^(?:RANKEDP[O0][I1L]NTSEA(?:RN|M)ED|RPEARNED|RANKEDPOINTSCHANGE|MATCHRPEARNED|(?:已?获得|已?獲得|得到|赢得|贏得|本局获得|本场获得|本場獲得)(?:的)?(?:排位|排名)(?:积分|点数|點數|分數|分数|RP)|(?:排位|排名)(?:积分|点数|點數|分數|分数)(?:变化|變化|变动|變動|调整|調整)|得分调整|得分調整|SCOREADJUSTMENT)$/;
+const rpComponent=/^(?:入场费|入場費|参赛费|參賽費|入场消耗|入場消耗|ENTRYCOST|COSTOFENTRY|KILLRP|PLACEMENTRP|COMBATRP|MATCHPLACEMENTRP|击杀积分|擊殺积分|战斗积分|戰鬥积分|排名积分(?!变化|變化|变动|變動|调整|調整)|排位奖励|奖励RP|击杀奖励|积分加成|淘汰积分|ASSISTRP|BONUSRP|战斗RP|戰鬥RP|排名RP|加成RP)/;
+function readRankCard(lines){
+ const scores=new Set(),t=lines.map(l=>l.s).join('\n');
+ const context=/(?:得分[报報]告|SCOREREPORT|(?:比赛|比賽)(?:总结|總結|摘要|结算|結算)|MATCHSUMMARY|RANKED|排位|RP(?:$|\n))/.test(t);
+ const blocked=/(?:^|\n)(?:XPEARNED|BONUSXP|LPEARNED|RANKPROGRESS|经验值|經驗值|通行证等级|MATCHMAKING|READY|大厅|大廳|正在匹配|准备就绪|商店|STORE|FIRINGRANGE|靶场)(?:$|\n)/.test(t);
+ let active=false;
+ for(const l of lines){
+  if(!blocked&&context&&Number.isInteger(l.card)&&Math.abs(l.card)<=2500){
+   active=true;scores.add(l.card);
+  }
+  const match=l.s.match(/^([+\-]\d{1,4}|0)(?:RP)?(.+)$/)||l.s.match(/([+\-]\d{1,4}|0)(?:RP)?$/);
+  const caption=match?.[2]||l.s.slice(0,match?-match[0].length:undefined);
+  if(!cardCaption.test(caption))continue;
+  const old=/^(?:得分|SCORE)/.test(caption);
+  if(old&&!context)continue;
+  active=true;
+  if(blocked)continue;
+  if(match){if(Math.abs(+match[1])<=2500)scores.add(+match[1]);continue}
+  if(!(l.h>0))continue;
+  for(const n of lines){
+   if(!/^(?:[+\-]\d{1,4}|0)(?:RP)?$/.test(n.s)||!(n.h>0))continue;
+   const val=Number(n.s.replace(/RP$/,''));
+   if(Math.abs(val)>2500||n.h<l.h*.72||n.h>l.h*4.8)continue;
+   const gap=(n.x-l.right)/l.h;
+   const aligned=Math.min(Math.abs(l.x-n.x),Math.abs(l.right-n.right),Math.abs(l.x+l.right-n.x-n.right)/2)<=l.h*2.5;
+   const above=l.y-n.y-n.h,below=n.y-l.y-l.h;
+   const close=old?below>=-.32*l.h&&below<2.55*l.h:above>=-.35*l.h&&above<2.85*l.h;
+   const side=Math.abs(n.y+n.h/2-l.y-l.h/2)<=.53*l.h&&gap>=-.18&&gap<=4.8;
+   if((close&&aligned||side)&&(!old||n.s.endsWith('RP')||/得分[报報]告|SCOREREPORT/.test(t)))scores.add(val);
+  }
+ }
+ return {active,scores,blocked};
+}
 const netLabel=/^(?:净(?:排位分|积分|RP)|总计RP|本局(?:RP|得分|排位分)|TOTALRP|NETRP|RPCHANGE|TOTALRPEARNED|RPNETCHANGE|MATCHRP)$/;
 function parseLines(lines){
  const list=lines.map(t=>{
@@ -218,8 +255,8 @@ function parseLines(lines){
   return {...t,s:malformed||t.clipped?s.replace(/\d/g,'?'):s};
  }).filter(t=>t.s);
  const numbers=list.filter(t=>/^[#\d+\-]/.test(t.s));
- const explicit=new Set();
- let breakdown=false,netMissing=false,directNet=false;
+ const card=readRankCard(list),explicit=new Set(card.scores);
+ let breakdown=card.active||card.blocked,netMissing=false,directNet=false;
  const data={},ambiguous=new Set(),set=(k,v,min,max)=>{
   if(v==null||!integer(+v,min,max))return;
   if(data[k]!=null&&data[k]!==+v)ambiguous.add(k);
@@ -241,7 +278,8 @@ function parseLines(lines){
    if(signedVal)explicit.add(+signedVal);else netMissing=true;
   }
   else if(/^(?:净(?:排位分|积分|RP)|总计RP|本局(?:RP|得分|排位分)|TOTALRP|NETRP|RPCHANGE|MATCHRP)[一·•.\d]/.test(s))netMissing=true;
-  if(/^(?:入场费|入場費|参赛费|參賽費|ENTRYCOST|KILLRP|PLACEMENTRP|击杀积分|擊殺积分|排名积分|排位奖励|奖励RP|击杀奖励|积分加成|淘汰积分|ASSISTRP|BONUSRP)/.test(s))breakdown=true;
+  if(rpComponent.test(s))breakdown=true;
+  if(card.active)continue;
   const hasLabel=/(?:死亡|DEATHS|排名|名次|PLACED|PLACEMENT|#|击杀|擊殺|KILLS|助攻|ASSISTS|击倒|擊倒|KNOCKS|KNOCKDOWNS|伤害|傷害|DAMAGE|DAMAGEDEALT|消灭|淘汰)$/.test(s);
   const pattern=/击倒|擊倒|KNOCKS|KNOCKDOWNS/.test(s)?/^\d{1,2}\/\d{1,2}\/\d{1,2}$/:/伤害|傷害|DAMAGE/.test(s)?/^\d{1,5}$/:/排名|PLACED|PLACEMENT|名次|#$/.test(s)?/^#?\d{1,2}$/:/^\d{1,2}$/;
   const s2=hasLabel?s+ocrNearby(l,numbers,pattern):s;
@@ -257,9 +295,10 @@ function parseLines(lines){
   const rp=s.match(/([+-]\d{1,4})RP|(?:RP|排位分|积分|積分)([+-]\d{1,4})(?!\d)/);
   if(rp)set('rp',rp[1]||rp[2],-9999,9999);
  }
+ if(card.active&&!explicit.size)netMissing=true;
  if(multi)for(const k of ['kills','assists','damage','deaths'])ambiguous.add(k);
- if(explicit.size===1&&!netMissing){data.rp=[...explicit][0];ambiguous.delete('rp')}
+ if(explicit.size===1&&!netMissing&&!card.blocked){data.rp=[...explicit][0];ambiguous.delete('rp')}
  else if(breakdown||netMissing||explicit.size>1)ambiguous.add('rp');
  for(const k of ambiguous)delete data[k];
- return {data,multi,needsNet:netMissing&&explicit.size===0,explicitRP:directNet&&explicit.size===1&&!netMissing,conflicts:[...ambiguous]};
+ return {data,multi:!card.active&&multi,rankCard:card.active,needsNet:netMissing&&explicit.size===0,explicitRP:directNet&&!card.active&&!card.blocked&&explicit.size===1&&!netMissing,conflicts:[...ambiguous]};
 }

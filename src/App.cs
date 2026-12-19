@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 5.2")]
-[assembly: AssemblyVersion("5.2.1.0")]
-[assembly: AssemblyFileVersion("5.2.1.0")]
-[assembly: AssemblyInformationalVersion("5.2.1")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.3")]
+[assembly: AssemblyVersion("5.3.0.0")]
+[assembly: AssemblyFileVersion("5.3.0.0")]
+[assembly: AssemblyInformationalVersion("5.3.0")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -78,13 +78,13 @@ partial class Dashboard:Form {
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     5.2 内测版";
+        Text="跃点   /   DROPLOG     ·     5.3 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
         try{BeginInvoke(act);}catch(InvalidOperationException){}
     }
-    void StartWatching(string key,int slot,int run,bool economy,Dictionary<string,object> opts,bool packOnly){
+    string StartWatching(string key,int slot,int run,bool economy,Dictionary<string,object> opts,bool packOnly){
         RequireLive();
         if(closing)throw new Exception("正在结束录制");
         if(slot!=active)throw new Exception("请重新选择档案。");
@@ -96,17 +96,24 @@ partial class Dashboard:Form {
             if(capture==c){StopWatching();Send(new {evt="ended",run=run,reason=reason});}
         }));
         capture=c;
+        string replayIssue=null;
         try{
-            if(opts!=null){
+            if(opts!=null)try{
                 c.Clips=new ClipBuffer(ClipDir,Convert.ToInt32(opts["seconds"]),Convert.ToInt32(opts["quality"]),
                     (bool)opts["good"],(bool)opts["bad"],(type,value)=>OnUI(()=>{
                         if(type=="paused"&&capture==c){Text="● 正在识别 Apex 结算    /    跃点";}
                         if(active==slot&&capture==c)overlay.Notify(type=="saved"?"已保存一段录像":type=="paused"?"录像已停止 · 识别继续":"片段保存失败");
                         if(active==slot)Send(new {evt="clip",slot=slot,run=run,type=type,value=value});
                     }),opts.ContainsKey("engine")?Convert.ToInt32(opts["engine"]):0,!opts.ContainsKey("game")||(bool)opts["game"],opts.ContainsKey("mic")&&(bool)opts["mic"]);
+            }catch(Exception err){
+                replayIssue=err.Message;c.Clips=null;
             }
-            c.PackOnly=packOnly;c.Start(key,run,economy);budget.Wake();Text=packOnly?"● 正在追踪礼包    /    跃点":opts==null?"● 正在识别 Apex 结算    /    跃点":"● 正在录制 Apex 片段    /    跃点";
+            c.PackOnly=packOnly;c.Start(key,run,economy);
+            if(c.ReplayIssue!=null)replayIssue=c.ReplayIssue;
+            if(c.Clips==null)opts=null;
+            budget.Wake();Text=packOnly?"● 正在追踪礼包    /    跃点":opts==null?"● 正在识别 Apex 结算    /    跃点":"● 正在录制 Apex 片段    /    跃点";
             if(opts!=null&&opts.ContainsKey("mic")&&(bool)opts["mic"])Text="● 正在录制 Apex 片段 · 麦克风开    /    跃点";
+            return replayIssue;
         }
         catch{StopWatching();throw;}
     }
@@ -114,6 +121,34 @@ partial class Dashboard:Form {
     class DemoScreen:Form {
         protected override bool ShowWithoutActivation {get{return true;}}
         public string PackText;
+        public string Stage;
+        public int Band;
+        void ShowStage(Graphics g){
+            // Synthetic, local CHECK fixture. The color band lets the replay
+            // test verify what actually reached the encoded file at each mark.
+            Color[] colors={Color.FromArgb(28,34,50),Color.DarkRed,Color.Teal,Color.DarkGoldenrod,Color.FromArgb(54,16,73)};
+            g.Clear(colors[Band]);
+            g.FillRectangle(Brushes.White,Math.Abs(Environment.TickCount%200),2,5,5);
+            if(Stage.StartsWith("@")){
+                using(var f=new Font("Arial",23,FontStyle.Bold,GraphicsUnit.Pixel))
+                using(var n=new Font("Arial",36,FontStyle.Bold,GraphicsUnit.Pixel)){
+                    g.DrawString("MATCH SUMMARY",f,Brushes.White,50,27);
+                    g.DrawString("RANKED",f,Brushes.White,900,108);
+                    g.DrawString(Stage.Substring(1),n,Brushes.White,850,226);
+                    g.DrawString("Ranked Points Earned",f,Brushes.White,848,275);
+                    g.DrawString("0 RP                   520 RP                 1000 RP",f,Brushes.White,728,365);
+                    g.DrawString("Combat RP Total    120 RP",f,Brushes.White,220,625);
+                    g.DrawString("MATCH PLACEMENT",f,Brushes.White,1380,565);
+                    g.DrawString("Cost of Entry   -65 RP",f,Brushes.White,1380,715);
+                }
+                return;
+            }
+            using(var f=new Font("Microsoft YaHei UI",28,FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var format=new StringFormat()){
+                format.Alignment=StringAlignment.Center;
+                g.DrawString(Stage,f,Brushes.White,new PointF(960,682),format);
+            }
+        }
         public bool Results=false;
         public bool Bad=false;
         public Image Scene;
@@ -136,6 +171,7 @@ partial class Dashboard:Form {
             Size=new Size(1920,1080);
             BackColor=Color.FromArgb(21,29,43);
             Paint+=(s,e)=>{
+                if(Stage!=null){ShowStage(e.Graphics);return;}
                 if(Scene!=null){
                     e.Graphics.DrawImageUnscaled(Scene,0,0);
                     using(var b=new SolidBrush(Color.FromArgb(200,10,11,15)))e.Graphics.FillRectangle(b,0,0,600,470);
@@ -249,7 +285,7 @@ partial class Dashboard:Form {
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     5.2 内测版";
+        Text="跃点   /   DROPLOG     ·     5.3 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -432,6 +468,13 @@ partial class Dashboard:Form {
                     result=overlay.Options();break;
                 }
                 case "hudPreview":result=GameOverlay.Previews();break;
+                case "hudResult":{
+                    if(capture!=null&&active==Convert.ToInt32(req["slot"])&&capture.Run==Convert.ToInt32(req["run"])){
+                        int delta=Convert.ToInt32(req["rp"]);
+                        if(delta>=-2500&&delta<=2500)overlay.Notify((delta>0?"+":"")+delta+" RP · "+((bool)req["flash"]?"单帧待核":(bool)req["review"]?"待核对":"已记录"));
+                    }
+                    break;
+                }
                 case "hudStats":
                     if(active==Convert.ToInt32(req["slot"]))overlay.Stats(Convert.ToInt32(req["games"]),Convert.ToInt32(req["kills"]),req["rp"]==null?(int?)null:Convert.ToInt32(req["rp"]));
                     break;
@@ -555,9 +598,9 @@ partial class Dashboard:Form {
                     var sources=new []{"https://apexlegendsstatus.com","https://apexlegendsapi.com/","https://www.apexbantracker.com/docs/api"};
                     Process.Start(new ProcessStartInfo(sources[Convert.ToInt32(req["index"])]){UseShellExecute=true});break;
                 case "gamesList":result=global::Capture.WindowsList();break;
-                case "watch":StartWatching((string)req["key"],Convert.ToInt32(req["slot"]),Convert.ToInt32(req["run"]),(bool)req["economy"],req.ContainsKey("clips")?req["clips"] as Dictionary<string,object>:null,req.ContainsKey("packOnly")&&(bool)req["packOnly"]);break;
+                case "watch":result=StartWatching((string)req["key"],Convert.ToInt32(req["slot"]),Convert.ToInt32(req["run"]),(bool)req["economy"],req.ContainsKey("clips")?req["clips"] as Dictionary<string,object>:null,req.ContainsKey("packOnly")&&(bool)req["packOnly"]);break;
                 case "clipMark":
-                    result=capture!=null&&Convert.ToInt32(req["slot"])==active&&capture.Run==Convert.ToInt32(req["run"])&&capture.SaveClip(Convert.ToInt32(req["reason"]));break;
+                    result=capture!=null&&Convert.ToInt32(req["slot"])==active&&capture.Run==Convert.ToInt32(req["run"])&&capture.SaveClip(Convert.ToInt32(req["reason"]),req.ContainsKey("age")?Convert.ToInt32(req["age"]):0);break;
                 case "clipBuffer":result=capture!=null&&capture.Clips!=null?capture.Clips.Stats():null;break;
                 case "clipList":{
                     string dir=ClipDir;
@@ -653,6 +696,7 @@ partial class Dashboard:Form {
                     if(fixture!=null)fixture.Close();
                     fixture=new DemoScreen();fixture.Show();
                     result=fixture.Handle.ToInt64().ToString();break;
+                case "matchScene":fixture.Stage=(string)req["text"];fixture.Band=Convert.ToInt32(req["band"]);fixture.Refresh();break;
                 case "clipScene":fixture.SetScene((bool)req["bad"]);break;
                 case "packScene":fixture.PackText=(string)req["text"];fixture.Refresh();break;
                 case "showResult":fixture.Results=true;fixture.Refresh();break;

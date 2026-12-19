@@ -2,6 +2,8 @@ function tick(){
  updateSeason();
  if(tab===10)esportsTick();
  if(tab===11)clipMeter();
+ if(watch.live&&tab===7&&$('#watchText'))$('#watchText').textContent=watchDetails(watch);
+ if(watch.live&&tab===0)paintSession();
  if(tab>1)return;
  const t=Date.now(),s=slot(db.cfg,mode,t);
  const key=[s.start,day(),mode,s.stale,tab===1?modes.map((_,m)=>slot(db.cfg,m,t).map).join(','):''].join('/');

@@ -26,7 +26,7 @@ function publishDaily(){
  let games=0,kills=0,rp=null;
  if(!real)for(const r of db.rows){
   if(r.at<start)break;
-  if(r.at>=end)continue;
+  if(r.at>=end||r.review)continue;
   games++;kills+=r.kills||0;
   if(r.mode===modes[0]&&r.rp!=null)rp=(rp||0)+r.rp;
  }
@@ -40,7 +40,7 @@ async function hudDialog(){
  dialog('游戏悬浮窗',`${o.restricted?`<div class="between centerAlert"><span>仅限复盘 · 可预览和保存，游戏内不显示</span>${btn("center","安全与更新","shield","text sm")}</div>`:""}<div class="hudExample" style="--scene:url('${sceneMap(maps[1])}')"><span>录制示例</span><img alt="游戏内悬浮窗示例"></div>
  <div class="hudSizes" role="group" aria-label="悬浮窗大小">${styles.map((name,i)=>`<button type="button" data-hud-size="${i}">${name}</button>`).join('')}</div>
  <div class="hudNote" aria-live="polite"><span id="hudSummary"></span><span id="hudPixels"></span></div>
- <div class="between wrap hudSwitch"><label class="row"><input id="hudOn" type="checkbox" class="replayToggle" role="switch" ${o.restricted?'disabled':o.enabled?'checked':''}>游戏时自动显示</label><small class="muted">鼠标穿透 · 不抢焦点</small></div>
+ <div class="between wrap hudSwitch"><label class="row"><input id="hudOn" type="checkbox" class="replayToggle" role="switch" ${o.restricted?'disabled':o.enabled?'checked':''}>游戏时自动显示</label><small class="muted">含待核对提示 · 仅累计已核对对局</small></div>
  <div class="hudForm"><label>显示位置<select id="hudPin">${labels.map((x,i)=>`<option value="${i}" ${o.anchor===i?'selected':''}>${x}</option>`).join('')}</select></label>
  <label><span class="between">不透明度 <b id="hudValue"></b></span><input type="range" min="45" max="100" value="${o.opacity}" id="hudAlpha"></label></div>
  <label class="row top"><input id="hudSecond" type="checkbox" class="replayToggle" role="switch" ${o.secondary?'checked':''}>优先显示在副屏 <small class="muted">${o.displays>1?'已检测到 '+o.displays+' 块屏幕':'单屏时跟随游戏'}</small></label>

@@ -69,12 +69,14 @@ static class Scanner {
         }
         return probe.Continues(end.X+end.Width,end.Y,end.Height);
     }
-    public static async Task<object> Lines(SoftwareBitmap bmp,OcrEngine engine,FrameProbe probe=null,bool photo=false) {
+    public static async Task<object> Lines(SoftwareBitmap bmp,OcrEngine engine,FrameProbe probe=null,bool photo=false,bool lookForCombat=false) {
         if(bmp.PixelWidth>OcrEngine.MaxImageDimension||bmp.PixelHeight>OcrEngine.MaxImageDimension)throw new Exception("窗口分辨率超过系统 OCR 上限，请调低分辨率。");
         var res=await WaitFor<OcrResult>(engine.RecognizeAsync(bmp));
         // Live reads reuse the current luminance buffer. Still images only
         // need a scratch buffer for a potentially truncated short score.
-        if(photo&&res.Lines.Any(NeedsEdgeCheck)){
+        bool rank=FrameProbe.IsScoreCard(res);
+        if(probe!=null)probe.SkipFocus=rank||!lookForCombat||FrameProbe.HasBanner(res);
+        if((photo&&res.Lines.Any(NeedsEdgeCheck))||(rank&&probe==null)){
             try{
                 using(var gray=SoftwareBitmap.Convert(bmp,BitmapPixelFormat.Gray8)){
                     probe=new FrameProbe();
@@ -82,8 +84,13 @@ static class Scanner {
                 }
             }catch{probe=null;}
         }
-        return res.Lines.Where(l=>l.Words.Count>0).Select(l=>new {
-            dash=DashWord(l),clipped=Clipped(l,probe),
+        int? card=null;
+        if(rank&&probe!=null){
+            try{card=await probe.RankZoom(engine,res);}catch{}
+        }
+        return res.Lines.Where(l=>l.Words.Count>0).Select((l,i)=>new {
+            card=i==0?card:null,
+            dash=DashWord(l),clipped=(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||Clipped(l,probe),
             text=l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
             right=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),h=l.Words.Max(w=>w.BoundingRect.Height)
         }).ToArray();

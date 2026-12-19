@@ -73,6 +73,7 @@ function playerPage(){
 async function activate(cmd,data){
  if(pendingQuery||busy||real||syncing||feed.pending||watch.lock)throw new Error('请等当前操作完成。');
  if(watch.live)await stopWatch();
+ if(watch.readings?.length){await endReadings(watch);check(!watch.readings.length,"请等待当前档案的结算写入完成。")}
  busy=true;
  try{const bundle=await api(cmd,data);applyAccount(bundle);memoReturn(false);shut();render();toast('已切换至 '+accName(accProfile()));if(rankService)queueMicrotask(()=>syncRank())}finally{busy=false}
 }

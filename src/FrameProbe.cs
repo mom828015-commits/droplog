@@ -5,7 +5,7 @@ using Windows.Storage.Streams;
 
 // A coarse luminance fingerprint of this window only. An unchanged frame may
 // defer an idle OCR pass, but can never confirm a score or a recording trigger.
-sealed class FrameProbe {
+sealed partial class FrameProbe {
     byte[] pixels,previous;
     IBuffer bytes;
     int width, height;

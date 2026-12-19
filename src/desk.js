@@ -56,7 +56,7 @@ function prefsPanel(){
   ['community','tools','社区插件','导入清单或用 AI 做训练题']
  ];
  dialog('设置',`<div class="deskPrefs">${entries.map(v=>deskCard(...v)).join('')}</div>
- <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.2.1</small></div></div>`,true);
+ <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.3.0</small></div></div>`,true);
 }
 function deskMap(){
  const now=Date.now(),s=slot(db.cfg,mode,now),next=slot(db.cfg,mode,now,1),a=mapArt(s.map);
@@ -72,8 +72,8 @@ function deskMap(){
 function deskStart(rows,latest,match){
  const pending=db.rows.filter(r=>r.review);
  const today=rows.filter(r=>!r.review&&r.at<=Date.now());
- const count=pending.length,needsAttention=!real&&count>0;
- const alert=needsAttention?`<button type="button" class="deskNotice" data-act="desk-pending">${icon('note')}<b>${count} 局待核对</b><span>确认后计入统计</span>${icon('next',16)}</button>`:'';
+ const count=pending.length+(db.cfg.inbox?.length||0),needsAttention=!real&&count>0;
+ const alert=needsAttention?`<button type="button" class="deskNotice" data-act="desk-pending">${icon('note')}<b>${count} 条待核对</b><span>确认后计入统计</span>${icon('next',16)}</button>`:'';
  const t=summary(today),streak=rankedRun(db.rows);
  const sub='试试现有记录，不会影响你的档案';
  const title=real?'看看你的排位表现':'识别截图';

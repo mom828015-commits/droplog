@@ -111,7 +111,8 @@ sealed class Capture : IDisposable {
         try{session.MinUpdateInterval=TimeSpan.FromMilliseconds(Cadence);}catch{}
     }
     public ClipBuffer Clips;
-    public bool SaveClip(int reason){return Clips!=null&&Clips.Mark(reason);}
+    public string ReplayIssue {get;private set;}
+    public bool SaveClip(int reason,int age=0){return Clips!=null&&Clips.Mark(reason,age);}
     public IntPtr Target{get{return window;}}
     public static bool Matches(IntPtr h){return h!=IntPtr.Zero&&IsWindowVisible(h)&&!IsIconic(h)&&Eligible(Title(h));}
     int reading;
@@ -144,7 +145,12 @@ sealed class Capture : IDisposable {
         try{session.MinUpdateInterval=TimeSpan.FromMilliseconds(Cadence);}catch{}
         pool.FrameArrived+=Frame;
         session.StartCapture();
-        if(Clips!=null)Clips.Start(window);
+        if(Clips!=null)try{
+            Clips.Start(window);
+        }catch(Exception err){
+            ReplayIssue=err.Message;
+            Clips.Dispose();Clips=null;
+        }
         // Closed can arrive late after the compositor has stopped sending frames.
         windowCheck=new Timer(_=>{
             if(!stopped&&(!IsWindow(window)||!Eligible(Title(window))))finished("游戏窗口已关闭或发生变化，自动记录已停止。");
@@ -197,14 +203,23 @@ sealed class Capture : IDisposable {
         if(!stopped&&Interlocked.Increment(ref failures)>=3)finished("窗口识别中断。"+e.Message);
     }
     int passes;
-    long nextRetry;
+    long nextRetry,nextFocus;
     async void Read(SoftwareBitmap image,long now){
         Interlocked.Exchange(ref reading,1);
         try{
             using(image){
                 if(stopped)return;
                 if(engine==null)engine=Scanner.CreateEngine();
-                var lines=await Scanner.Lines(image,engine,!PackOnly&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8?probe:null);
+                bool gray=!PackOnly&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8;
+                bool look=gray&&!economy&&Clips!=null&&Clips.AutoCues&&now>=nextFocus;
+                var lines=await Scanner.Lines(image,engine,gray?probe:null,false,look);
+                object focus=null;
+                if(look&&!probe.SkipFocus&&!stopped){
+                    try{
+                        focus=await probe.ReadBanner(engine);
+                        if(focus!=null)nextFocus=now+620;
+                    }catch{nextFocus=now+7000;}
+                }
                 // A busy backdrop can suppress every OCR line. Isolate bright HUD text on empty reads.
                 if(!PackOnly&&!stopped&&now>=nextRetry&&((Array)lines).Length==0&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8){
                     nextRetry=now+(economy?3000:1000);
@@ -223,7 +238,7 @@ sealed class Capture : IDisposable {
                 }
                 Volatile.Write(ref due,now+Math.Max(interval,cost+75));
                 failures=0;
-                if(!stopped)callback(new {width=image.PixelWidth,height=image.PixelHeight,lines=lines});
+                if(!stopped)callback(new {width=image.PixelWidth,height=image.PixelHeight,lines=lines,lag=cost,focus=focus});
             }
         }catch(Exception e){
             engine=null;useOriginal=true;probe.Reset();Failure(e);

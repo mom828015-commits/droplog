@@ -874,7 +874,7 @@
     const windowId=await api('sampleWindow');await windowsList();$('#windows').value=windowId;
     const full=await api('hudFull');await print('fullscreen '+JSON.stringify(full));
     await test(full.ok&&full.multi&&full.fallback,'monitor bounds, secondary display and one-display fallback');
-    $('#clipSeconds').value='8';$('#clipQuality').value=bad?'0':'1';
+    $('#clipSeconds').value='8';$('#clipQuality').value=bad?'0':'1';$('#clipResults').checked=true;
     await clipsAction('clip-start');
     await test(watch.live&&!!watch.clips,'clips armed '+bad);
     const hud=await api('hudCheck');await print('overlay '+JSON.stringify(hud));

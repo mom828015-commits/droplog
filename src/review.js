@@ -21,13 +21,20 @@ function reviewTrend(today){
  if(best)return `<button data-act="desk-digest" data-v="${best.id}" class="plain">今日最高伤害 ${nfmt(best.damage)}　·　${esc(best.legend)} ${icon('next',14)}</button>`;
  return `<span>${s.win?'今天已拿下 '+s.win+' 场胜利。':s.ranked?'今天有 '+s.ranked+' 局排位记录了净 RP。':'已记录 '+s.n+' 局，可以打开小结看看。'}</span>`;
 }
+function rpOnly(r){
+ return r.origin==='auto'&&r.mode===modes[0]&&r.rp!=null&&['place','kills','assists','damage','deaths'].every(k=>r[k]==null);
+}
+function replayTitle(r){
+ if(rpOnly(r))return '排位净分';
+ return [r.legend,r.map].filter(n=>n&&n!=='待确认').map(esc).join(' · ')||'个人战绩';
+}
 function reviewRow(r,confirm=false){
  const missing=r.legend==='待确认'||r.map==='待确认';
- const action=confirm&&!missing?btn('desk-next-review','确认','check','soft sm',r.id):'';
+ const action=confirm&&(!missing||rpOnly(r))?btn('desk-next-review',rpOnly(r)?'确认净分':'确认','check','soft sm',r.id):'';
  return `<div class="deskReviewLine"><button data-act="desk-digest" data-v="${r.id}">
  <b class="${r.place===1?'deskChampion':''}">${r.place?'#'+r.place:'—'}</b>
- <span><b>${esc(r.legend)}　·　${esc(r.map)}</b><small>${fmt(r.at)}　${esc(r.mode)}${r.review?' · 待核对':''}</small></span>
- <span>${nfmt(r.kills)} 击杀 · ${nfmt(r.damage)} 伤害<small>${nfmt(r.assists)} 助攻 · ${nfmt(r.deaths)} 死亡</small></span>
+ <span><b>${replayTitle(r)}</b><small>${fmt(r.at)}　${esc(r.mode)}${r.review?' · 待核对':''}</small></span>
+ <span>${rpOnly(r)?'仅记录场次和 RP':`${nfmt(r.kills)} 击杀 · ${nfmt(r.damage)} 伤害<small>${nfmt(r.assists)} 助攻 · ${nfmt(r.deaths)} 死亡</small>`}</span>
  <strong>${r.mode===modes[0]?amount(r.rp)+' RP':'—'}</strong>${icon('next',15)}</button>
  ${confirm?`<div class="row">${btn('edit',missing?'补全':'修改','edit','text sm',r.id)}${action}</div>`:''}</div>`;
 }
@@ -41,20 +48,21 @@ function renderReviewDock(){
 }
 function reviewPending(){
  memoTask(23);
- const rows=db.rows.filter(r=>r.review);
- dialog('待核对对局',`<section id="reviewQueue"><p class="hint">${rows.length?'有 '+rows.length+' 局尚未计入统计。先核对数字和所属玩家，缺少的项目可以留空。':'没有需要核对的对局。'}</p>
+ const rows=db.rows.filter(r=>r.review),inbox=db.cfg.inbox||[];
+ dialog('待核对对局',`<section id="reviewQueue"><p class="hint">${rows.length?'有 '+rows.length+' 局尚未计入统计。先核对数字和所属玩家，缺少的项目可以留空。':inbox.length?'结算只短暂出现或与附近记录重叠。请核对后合并或单独保存。':'没有需要核对的对局。'}</p>
+ ${inbox.slice(0,8).map(x=>`<div class="between wrap top"><span>${esc(matchBrief(x.row))}<small class="muted">　${esc(x.reason)}</small></span>${btn('fusion-cue','核对','note','soft sm',x.row.id)}</div>`).join('')}
  <div class="deskReviewList">${rows.slice(0,30).map(r=>reviewRow(r,true)).join('')}</div>
  <div class="between wrap top"><small class="muted">${rows.length>30?'先显示最近 30 局，确认后自动补入。':'只有你确认后才会计入统计。'}</small>${btn('close','完成','','soft sm')}</div></section>`,true);
 }
 async function acceptPending(id,el){
  const r=db.rows.find(x=>x.id===id);
  if(!r?.review||busy||!el?.isConnected||!modal.open)return;
- if(r.legend==='待确认'||r.map==='待确认')return record(id);
+ if((r.legend==='待确认'||r.map==='待确认')&&!rpOnly(r))return record(id);
  const more=$('#reviewQueue')||db.rows.filter(v=>v.review).length>1;
  el.disabled=true;
  try{
   await save({rows:[{...r,review:false}]},'已核对，计入统计');
-  if(more&&db.rows.some(v=>v.review))reviewPending();
+  if(more&&(db.rows.some(v=>v.review)||db.cfg.inbox?.length))reviewPending();
  }finally{el.disabled=false}
 }
 function rpChart(rows){
@@ -117,14 +125,14 @@ function detailReview(id){
  dialog(confirmed?'对局详情':'请核对这一局',`<section id="deskMatch">
  <div class="deskMatchBanner" ${a.art?`style="--match-art:url('${a.art}')"`:''}>
  <div><small>${fmt(r.at)}　·　${esc(r.mode)}　·　${r.origin==='auto'?'自动识别':'自行记录'}</small>
- <h2>${esc(r.legend)}　·　${esc(r.map)}</h2></div>
+ <h2>${replayTitle(r)}</h2></div>
  <strong>${r.place?'#'+r.place:'—'}</strong>${r.mode===modes[0]?`<b>${amount(r.rp)} RP</b>`:''}</div>
  <div class="deskNumbers">${fields.map(([k,v])=>`<div><span>${k}</span><b>${nfmt(v)}</b></div>`).join('')}</div>
  ${confirmed&&d!=null?`<p class="hint">与此前同地图同模式 ${sameMaps.length} 局的平均伤害相比，${d===0?'本局持平':d>0?'本局高 '+d:'本局低 '+(-d)}。</p>`:''}
  ${r.tag||r.note?`<p class="deskNote">${r.tag?`<b>${esc(r.tag)}　</b>`:''}${esc(r.note)}</p>`:''}
- ${confirmed?'':`<p class="hint">${missing?'先补全地图与传奇，再确认这局。':'确认玩家和数值无误后再计入统计。'}</p>`}
+ ${confirmed?'':`<p class="hint">${rpOnly(r)?'确认后只计入场次和净 RP，击杀、伤害等保持空白。':missing?'先补全地图与传奇，再确认这局。':'确认玩家和数值无误后再计入统计。'}</p>`}
  <div class="between wrap top"><div class="row">${real?'':btn('desk-clips','查找录像','film','soft sm',id)}${canReassignResult(r)?btn('acct-move','改归属','swap','text sm',id,'把这局移到另一个本机档案'):''}${confirmed?btn('desk-share','生成战报','photo','soft sm',id):''}</div>
- <div class="row">${btn('edit',missing?'补全并保存':'修改','edit',missing?'primary sm':'text sm',id)}${!confirmed&&!missing?btn('desk-next-review','确认无误','check','primary sm',id):''}</div></div></section>`,true);
+ <div class="row">${btn('edit',missing?'补全':'修改','edit',missing&&!rpOnly(r)?'primary sm':'text sm',id)}${!confirmed&&(!missing||rpOnly(r))?btn('desk-next-review',rpOnly(r)?'确认净分':'确认无误','check','primary sm',id):''}</div></div></section>`,true);
 }
 function nearbyVideos(r,rows,clips){
  const prior=rows.find(o=>o.at<r.at),next=rows.findLast(o=>o.at>r.at);

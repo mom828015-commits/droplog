@@ -50,10 +50,11 @@ function evaluateFrame(raw,options){
  const full=parseLines(lines);
  const rp=full.data.rp,explicitRP=full.explicitRP;
  if(statChallenge.test(text)&&!/(?:小队排名|小隊排名|SQUADPLACED|比赛总结|MATCHSUMMARY|结算详情)/.test(text))return null;
- const rankScreen=/(?:排名得分|排位积分|排位分|排位赛战报|积分明细|RANKED(?:LEAGUES|SCORE|POINTS|BREAKDOWN)|RPBREAKDOWN|总计RP|TOTALRP)/.test(text);
+ const rankScreen=full.rankCard||/(?:排名得分|排位积分|排位分|排位赛战报|积分明细|RANKED(?:LEAGUES|SCORE|POINTS|BREAKDOWN)|RPBREAKDOWN|总计RP|TOTALRP)/.test(text);
  const result=/(?:小队排名|小隊排名|队伍排名|小队名次|小隊名次|SQUADPLACED|SQUADPLACEMENT|比赛总结|比赛摘要|比赛结算|战绩总结|比賽摘要|MATCHSUMMARY|SQUADSUMMARY|比赛结果|小队战绩|结算详情|(?:击杀|擊殺|KILLS)\/(?:助攻|ASSISTS)\/)/.test(text);
- const rankOnly=(rankScreen||explicitRP)&&rp!=null&&Math.abs(rp)<=2500?{type:'rp',rp}:null;
- if(!result)return rankOnly;
+ const separateRP=result&&options.mode===modes[0]&&lines.some(l=>/^(?:[+\-]\d{1,4}|0)RP$/.test(ocrClean(l.text)));
+ const rankOnly=(rankScreen||explicitRP||separateRP)&&rp!=null&&Math.abs(rp)<=2500?{type:'rp',rp}:null;
+ if(!result||full.rankCard)return rankOnly;
  const sel=estimateColumn(lines,full,options,raw.width);
  if(!sel)return rankOnly||{type:'uncertain'};
  const own=parseLines(sel.lines);
@@ -93,14 +94,14 @@ async function rememberScreenPoints(w,lines,now){
  const entry={at:now,rp:score,tier:'',source:'screen'};
  const cfg={...db.cfg,ranks:[entry,...db.cfg.ranks||[]].slice(0,120)},found=confirmFlash(cfg);
  await save({cfg,rows:found?[found]:[]},'',true);
- if(found){w.saved++;w.lastSave=now;w.status='单帧净分已用总分变化核对'}
+ if(found){w.saved++;w.lastSave=now;w.latest=found.id;captureFeedback(w,now,found.rp,true);w.status='单帧净分已用总分变化核对'}
  rankMessage='本地识别于 '+hour(now);updateAuto();
 }
 function stableEvent(w,d,t){
  if(!d||d.type==='uncertain'){
   w.pending=null;
   if(t-w.seenAt>20000)w.lastSignature='';
-  if(d)w.status='检测到多人结算，未能确认个人栏。请核对昵称或指定列。';
+  if(d){w.lastMiss=t;w.status='没认出本人战绩栏，请核对游戏内显示名或指定个人列。'}
   else if(!w.saved||t-w.lastSave>12000)w.status='等待战绩结算画面';
   return null;
  }
@@ -108,7 +109,7 @@ function stableEvent(w,d,t){
  w.seenAt=t;
  if(w.lastSignature===sig){w.pending=null;return null}
  if(w.pending?.sig!==sig||t-w.pending.t>11000){
-  w.pending={sig,t,d};w.status='检测到结算，等待下一帧确认';return null;
+  w.pending={sig,t,d};w.status=d.rp==null?'检测到结算，等待下一帧确认':'读到 '+signed(d.rp)+' RP · 正在复核';return null;
  }
  const prior=w.pending.d;
  const verified=verifiedMatch(prior,d,w.opts);
@@ -148,43 +149,130 @@ function buildMatch(d,opt,t){
   tag:'',note:'',origin:'auto',review:true});
 }
 function editingRecords(){return modal.open&&!!modal.querySelector('form,#deskInbox,#sessionPanel,#communityRoot')}
+// Keep capture independent of the WebView, a settings dialog or a slow save.
+// Only parsed fields are queued, never frame pixels or an OCR transcript.
+function activeRecorder(w){
+ return w===watch&&!real&&(!w.profile||w.profile===db)&&(w.slot==null||w.slot===users.active);
+}
+function nextMatchVisible(lines){
+ return lines.some(l=>/^(?:YOUARETHEJUMPMASTER|YOU'REJUMPMASTER|YOUAREJUMPMASTER|你是跳伞指挥官|你是跳傘指揮官|你是跳伞队长|你是跳傘隊長|正在选择传奇|正在選擇傳奇|选择你的传奇|選擇你的傳奇|SELECTYOURLEGEND|[1-9]\d?SQUADSLEFT|SQUADSLEFT[1-9]\d?|剩余[1-9]\d?(?:支)?小队|剩餘[1-9]\d?(?:支)?小隊|剩余小队[1-9]\d?|剩餘小隊[1-9]\d?)$/.test(ocrClean(l.text)));
+}
+function enqueueReading(w,e,t,flash=false){
+ if(!e||!w.opts||e.d.type==='uncertain')return;
+ const q=w.readings??=[];
+ if(q.some(x=>x.event.sig===e.sig&&x.flash===flash&&x.event.fence===(w.fence||0)))return;
+ if(q.length>=24){
+  w.error='待写入队列已满，请关闭编辑窗口，检查对局记录。';return;
+ }
+ q.push({event:{...e,d:{...e.d},fence:w.fence||0,buffered:true},t,flash});
+ if(!flash){w.pending=null;w.lastSignature=e.sig}
+}
+async function writeReadings(w,finish=false){
+ if(!activeRecorder(w))return;
+ if(finish)w.finishing=true;
+ if(w.writer)return w.writer;
+ if(!w.readings?.length)return;
+ clearTimeout(w.retryWrite);
+ if(busy||(!w.finishing&&editingRecords())){
+  w.status='已读到结算 · 等待保存';
+  w.retryWrite=setTimeout(()=>{if(activeRecorder(w))writeReadings(w)},420);
+  return;
+ }
+ const flush=async()=>{
+  while(activeRecorder(w)&&w.readings.length&&!busy&&(w.finishing||!editingRecords())){
+   const {event,t,flash}=w.readings[0];
+   try{
+    if(flash)await missedFrame(w,event,true);
+    else await storeEvent(w,event,t);
+    if(!activeRecorder(w))return;
+    w.error='';w.readings.shift();
+   }catch(e){
+    w.error='未保存 · '+e.message;
+    w.status=w.error;
+    if((w.readings[0].attempt=(w.readings[0].attempt||0)+1)<3)break;
+    if(w.lastSignature===event.sig)w.lastSignature='';
+    w.readings.shift();
+   }
+  }
+ };
+ w.writer=flush();
+ try{await w.writer}finally{
+  w.writer=null;
+  if(activeRecorder(w)){
+   if(w.readings.length)w.retryWrite=setTimeout(()=>writeReadings(w),520);
+   updateAuto();
+  }
+ }
+}
+async function endReadings(w){
+ if(!activeRecorder(w))return;
+ if(w.pending){enqueueReading(w,w.pending,w.pending.t,true);w.pending=null}
+ const until=Date.now()+3500;
+ do{
+  await writeReadings(w,true);
+  if(!w.readings?.length||!activeRecorder(w))return;
+  await new Promise(ok=>setTimeout(ok,70));
+ }while(Date.now()<until);
+ if(w.readings?.length)w.error='有结算还在等待写入，请暂时保留当前档案。';
+}
+function captureFeedback(w,t,score,review,flash=false,id=w.latest){
+ if(score==null)return;
+ w.lastRP={id,at:t,value:score,review,flash};
+ if(w===watch&&w.live)api('hudResult',{slot:users.active,run:w.run,rp:score,review,flash}).catch(()=>{});
+}
+function readEvidence(w,raw,d,t){
+ const prev=w.pending;
+ const ev=stableEvent(w,d,t);
+ const changing=!d||d.type==='uncertain'||prev&&d.type!==prev.d.type;
+ if(prev&&!ev&&changing)enqueueReading(w,prev,prev.t,true);
+ if(!d&&(w.saved||w.lastRP||prev)&&nextMatchVisible(raw.lines)){
+  w.lastSignature='';w.fence=t;w.recentCues=[];w.weakCues=[];
+ }
+ if(ev)enqueueReading(w,ev,t);
+ if(!ev&&w.pending&&w.pending.t===t)api('confirmNext',{run:w.run,slot:users.active}).catch(()=>{});
+ return ev;
+}
 async function onAutoMessage({data:e}){
  const w=watch;
  if(!e.evt||e.run!==w.run||!w.live)return;
  if(e.evt==='ended'){
-  w.live=false;w.status=e.reason;
-  if(!w.lock)try{await missedFrame(w,w.pending)}catch(err){w.status=err.message}
-  updateAuto();if(tab===11)clipsPage();return
+  w.live=false;
+  await endReadings(w);
+  if(!activeRecorder(w))return;
+  w.status=w.error||e.reason;updateAuto();if(tab===11)clipsPage();return
  }
- if(e.evt!=='frame'||e.slot!==users.active||real||w.lock)return;
- w.lock=true;w.frames++;w.lastSeen=Date.now();
+ if(e.evt!=='frame'||e.slot!==users.active||!activeRecorder(w))return;
+ const t=Date.now();
+ w.frames++;w.lastSeen=t;
  try{
-  if(w.tracker){
-   try{await observePacks(w,e.data,w.lastSeen)}
-   catch(e){if(w.tracker){w.tracker.status='未记录 · '+e.message;w.tracker.last=''}}
-   if(w.packOnly){w.status=w.tracker?.status||'正在停止';return}
-   if(w!==watch||!w.live||e.slot!==users.active)return;
+  if(!w.packOnly){
+   const d=evaluateFrame(e.data,w.opts);
+   const ev=readEvidence(w,e.data,d,t);
+   if(e.data.lines.length){w.lastWords=t;w.withText=(w.withText||0)+1}
+   if(d){w.lastResult=t;if(d.type==='uncertain')w.unmatched=(w.unmatched||0)+1}
+   if(d?.rp!=null)w.scored=(w.scored||0)+1;
+   if(w.clips)clipScan(w,e.data,ev,t);
+   if(w.readings?.length)await writeReadings(w);
+   if(!activeRecorder(w)||!w.live)return;
   }
-  const newPoints=await rememberScreenPoints(w,e.data.lines,w.lastSeen);
-  if(w!==watch||!w.live||e.slot!==users.active)return;
-  const d=evaluateFrame(e.data,w.opts);
-  const prev=w.pending;
-  const ev=stableEvent(w,d,w.lastSeen);
-  clipScan(w,e.data,ev,w.lastSeen);
-  if(prev&&!ev&&(!d||d.type==='uncertain'||d.type!==prev.d.type)){
-   const reading=w.pending;
-   if(reading)await api('confirmNext',{run:w.run,slot:e.slot});
-   await missedFrame(w,prev);
-  }
-  if(newPoints||(!ev&&w.pending&&w.pending.t===w.lastSeen))
-   await api('confirmNext',{run:w.run,slot:e.slot});
-  if(w!==watch||!w.live||e.slot!==users.active)return;
-  if(ev&&!busy&&!editingRecords())await storeEvent(w,ev,w.lastSeen)
+  if(w.lock)return;
+  w.lock=true;
+  try{
+   if(w.tracker){
+    try{await observePacks(w,e.data,t)}
+    catch(e){if(w.tracker){w.tracker.status='未记录 · '+e.message;w.tracker.last=''}}
+    if(w.packOnly){w.status=w.tracker?.status||'正在停止';return}
+    if(!activeRecorder(w)||!w.live)return;
+   }
+   const newPoints=await rememberScreenPoints(w,e.data.lines,t);
+   if(newPoints&&activeRecorder(w)&&w.live)await api('confirmNext',{run:w.run,slot:e.slot});
+  }finally{w.lock=false}
  }catch(err){w.status='未保存 · '+err.message}
- finally{w.lock=false;updateAuto()}
+ finally{if(activeRecorder(w))updateAuto()}
 }
 window.chrome.webview.addEventListener('message',onAutoMessage);
 async function startWatch(key,options,clips=null,packOnly=false){
+ if(!watch.live&&watch.readings?.length){await endReadings(watch);check(!watch.readings.length,'上一局仍在等待写入，请稍后再试。')}
  if(!key||!sessionState.allowed&&!(await api('liveAccess')))return sessionSetup({opts:options,clips,packOnly,key});
  if(sessionState.armed&&!sessionState.probing)return toast('已在等待游戏，取消等待后可修改记录方式。');
  check(key,'未检测到 Apex 游戏窗口。请启动游戏并刷新。');
@@ -192,16 +280,22 @@ async function startWatch(key,options,clips=null,packOnly=false){
  const cfg=validCfg({...db.cfg,...(packOnly?{}:{capture:options}),...(clips?{clipPrefs:clips}:{})});
  await save({cfg},'',true);
  const s=rankService,m=rankMessage;resetAuto(s);rankMessage=m;
- const w=watch;w.packOnly=packOnly;w.tracker=packOnly||cfg.packLog?.follow?newPackTracker():null;w.opts=packOnly?options:cfg.capture;w.live=true;w.key=key;w.clips=clips;w.status='正在连接游戏窗口';w.started=Date.now();
- try{await api('watch',{slot:users.active,key,run:w.run,economy:!!w.opts.economy,clips,packOnly});w.status=packOnly?w.tracker.status:'等待战绩结算画面';toast(packOnly?'礼包追踪已开启 · 未启动战绩和录像':clips?'片段录像和结算识别已开启':'自动记录已启动，保持跃点运行即可')}
+ const w=watch;w.profile=db;w.slot=users.active;w.packOnly=packOnly;w.tracker=packOnly||cfg.packLog?.follow?newPackTracker():null;w.opts=packOnly?options:cfg.capture;w.live=true;w.key=key;w.clips=clips;w.status='正在连接游戏窗口';w.started=Date.now();
+ try{
+  const problem=await api('watch',{slot:users.active,key,run:w.run,economy:!!w.opts.economy,clips,packOnly});
+  if(w!==watch||!w.live)return;
+  if(problem){w.clips=null;w.replayError='录像未启动，战绩继续记录。'+problem}
+  w.status=packOnly?w.tracker.status:'等待战绩结算画面';
+  toast(w.replayError||(packOnly?'礼包追踪已开启 · 未启动战绩和录像':w.clips?'片段录像和结算识别已开启':'自动记录已启动，保持跃点运行即可'));
+ }
  catch(err){w.live=false;w.status='启动失败 · '+err.message;throw err}
- finally{if(tab===7)autoPage();if(tab===11)clipsPage();updateAuto()}
+ finally{if(tab===7)autoPage();if(tab===11)clipsPage();syncUiPulse();updateAuto()}
 }
 async function stopWatch(){
  const w=watch;
- if(w.live){await api('unwatch');w.live=false;if(!w.lock)await missedFrame(w,w.pending);w.status='本次自动记录已停止'}
+ if(w.live){await api('unwatch');w.live=false;await endReadings(w);w.status=w.error||'本次自动记录已停止'}
  if(sessionState.oneShot){sessionState.ended=Date.now();await api('liveAccess',{enabled:false})}
- if(tab===7)autoPage();if(tab===11)clipsPage();updateAuto();
+ if(tab===7)autoPage();if(tab===11)clipsPage();syncUiPulse();updateAuto();
 }
 async function syncRank(provider,token,fixture){
  if(real||!currentUser()||syncing)return;
