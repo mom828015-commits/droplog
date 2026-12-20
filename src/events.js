@@ -1,4 +1,8 @@
 async function action(a,v,el){
+ if(a.startsWith('fx-'))return motionAction(a,v);
+ if(a.startsWith('rp-'))return ledgerAction(a,v);
+ if(a.startsWith('flight-'))return flightAction(a,v,el);
+ if(a.startsWith('studio-'))return studioAction(a,v);
  if(a.startsWith('memo-'))return memoAction(a,v,el);
  if(a.startsWith('acct-'))return accountAction(a,v,el);
  if(a.startsWith('desk-'))return deskAction(a,v,el);
@@ -15,7 +19,7 @@ async function action(a,v,el){
  if(a.startsWith('dz-'))return dropAction(a,v);
  if(a.startsWith('pt-'))return trackAction(a,v);
  if(a.startsWith('pack-'))return packAction(a,v);
- if(a.startsWith('clip-'))return clipsAction(a,v);
+ if(a.startsWith('clip-'))return clipsAction(a,v,el);
  if(a.startsWith('es-'))return esportsAction(a,v);
  if(a.startsWith('ring-'))return ringAction(a,v);
  if(a.startsWith('fusion-'))return fusionAction(a,v);
@@ -38,10 +42,10 @@ async function action(a,v,el){
   case 'rescan':if(sourceImage){const c=$('#preview canvas');c.getContext('2d').drawImage(sourceImage,0,0,c.width,c.height);await recognize()}break;
   case 'edit':shut();record(v);break;
   case 'remove':
-   if(el.dataset.confirm)return save({del:v},'已删除对局');
+   if(el.dataset.confirm)return removeLoggedGame(v);
    el.dataset.confirm='1';el.textContent='再次点击确认删除';break;
   case 'page':historyPage=Math.max(0,historyPage+Number(v));historyView();$('main').scrollTop=0;break;
-  case 'metric':metric=+v;insights();break;
+  case 'metric':metric=+v;insights();fxGraph();break;
   case 'resetFilters':if(v==='history'){filters={};historyPage=0;historyView()}else{analysis={};insights()}break;
   case 'drill':{
     const [k,s]=v.split('|');filters={...analysis,[k]:s};historyPage=0;go(2);break;
@@ -80,9 +84,10 @@ async function action(a,v,el){
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-act]');if(!b||busy)return;
- const old=memo.epoch,origin=db;
+ const old=memo.epoch,origin=db,slide=fxSegmentBefore(b);
  try{
   await action(b.dataset.act,b.dataset.v,b);
+  fxSegmentAfter(slide);
   if(old===memo.epoch&&origin===db&&!modal.open&&/^(?:mode|rail|metric|page|resetFilters|onlyFav|beta-period|nav-range|clip-filter|clip-page|ladder-platform|roster-page|dz-|ring-)/.test(b.dataset.act))memoChanged();
  }catch(err){toast(err.message)}
 });
@@ -158,10 +163,11 @@ document.addEventListener('submit',async e=>{
  }catch(err){toast(err.message)}
 });
 modal.addEventListener('close',()=>{
- if(!modal.open){scanId++;if(sourceImage){sourceImage.close();sourceImage=null}document.body.append(toastBox);modal.innerHTML=''}
+ if(!modal.open){studioDispose();scanId++;if(sourceImage){sourceImage.close();sourceImage=null}document.body.append(toastBox);modal.innerHTML=''}
 });
 let uiClock=0;
 function syncUiPulse(){
+ fxState();
  const need=!document.hidden&&!inGame&&([0,1,8,10,11].includes(tab)||tab===7&&watch.live);
  if(!need&&uiClock){clearInterval(uiClock);uiClock=0}
  if(need&&!uiClock)uiClock=setInterval(tick,1000);

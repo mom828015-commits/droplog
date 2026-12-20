@@ -46,7 +46,7 @@ async function performancePanel(){
  <div class="pcFeature"><span>${icon('film')}<b id="pcEncoder"></b></span><span>${icon('photo')}<b id="pcStatus"></b></span></div>
  <p class="hint">持续高负载时降低识别频率，缩短回看缓存。CPU 或内存持续告急时停止录像，结算识别继续。恢复后可重新开启录像。</p>
  <p class="hint" id="pcScope"></p>
- <div class="row wrap top">${btn('hud','游戏悬浮窗','tv','soft sm')}${btn('open-video','录像设置','film','soft sm')+btn('beta-amd','AMD 自检','chip','soft sm')}</div>
+ <div class="row wrap top">${btn('flight-panel','开局检查','shield','soft sm')}${btn('hud','游戏悬浮窗','tv','soft sm')}${btn('open-video','录像设置','film','soft sm')+btn('beta-amd','AMD 自检','chip','soft sm')}</div>
  </section><section><div class="between"><h2>直连状态</h2>${btn('direct-check','检查连接','refresh','primary sm')}</div>
  <div id="directList"></div>
  <div class="hint">检查公开页面的请求耗时及数据格式，不使用代理，不提交 ID 或密钥。流媒体和授权接口的实际可用性以平台为准。</div>

@@ -406,6 +406,62 @@ sealed class ClipBuffer:IDisposable {
         }
         return list.ToArray();
     }
+    // Keep human bookmarks separate from detector metadata, using a distinct
+    // signature and the complete source filename for old libraries.
+    const string PinHeader="DL-PINS-1";
+    static int[] ReadPins(string path,int duration){
+        var f=new FileInfo(path);
+        if(!f.Exists)return new int[0];
+        if((f.Attributes&FileAttributes.ReparsePoint)!=0||f.Length>200)throw new IOException("标记文件不可用。");
+        string[] list=File.ReadAllLines(path);
+        if(list.Length<1||list.Length>9||list[0]!=PinHeader)throw new IOException("标记格式不受支持，已保留原文件。");
+        var values=new List<int>();
+        foreach(string line in list.Skip(1)){
+            int ms;
+            if(!Regex.IsMatch(line,@"^[0-9]{1,7}\z")||!Int32.TryParse(line,out ms)||ms>=duration||
+                (values.Count>0&&ms-values.Last()<250))throw new IOException("时间标记异常，已保留原文件。");
+            values.Add(ms);
+        }
+        return values.ToArray();
+    }
+    public static int[] UserPins(string dir,string name,int? at=null,bool add=false,string expected=null){
+        if(!Valid(name)||!name.EndsWith(".mp4",StringComparison.Ordinal))throw new ArgumentException("不支持这个片段。");
+        var folder=new DirectoryInfo(dir);
+        var movie=new FileInfo(Path.Combine(folder.FullName,name));
+        if(!folder.Exists||!movie.Exists||(movie.Attributes&FileAttributes.ReparsePoint)!=0||
+           (folder.Attributes&FileAttributes.ReparsePoint)!=0||(folder.Parent.Attributes&FileAttributes.ReparsePoint)!=0)
+            throw new IOException("请先刷新当前档案的录像。");
+        int duration=Int32.Parse(name.Split('_')[2]);
+        if(duration<1||duration>120000)throw new IOException("当前片段时长不支持标记。");
+        string path=movie.FullName+".pins";
+        bool existed=File.Exists(path);
+        var list=new List<int>(ReadPins(path,duration));
+        if(!at.HasValue)return list.ToArray();
+        if(at.Value<0||at.Value>=duration)throw new ArgumentException("标记时间超出原片。");
+        if(String.Join(",",list)!=expected)throw new IOException("标记已经变化，请重新打开片段。");
+        if(add){
+            if(list.Count>=8)throw new ArgumentException("每个片段最多添加 8 个标记。");
+            if(list.Any(n=>Math.Abs(n-at.Value)<250))throw new ArgumentException("这里已有手动标记。");
+            list.Add(at.Value);
+            list.Sort();
+        }else if(!list.Remove(at.Value))throw new ArgumentException("没有找到对应的手动标记。");
+        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        using(var locked=new FileStream(movie.FullName,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            try{
+                using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                using(var writer=new StreamWriter(file)){
+                    writer.WriteLine(PinHeader);
+                    foreach(int ms in list)writer.WriteLine(ms);
+                    writer.Flush();file.Flush(true);
+                }
+                if(existed)File.Replace(temp,path,null);else File.Move(temp,path);
+            }finally{
+                try{if(File.Exists(temp))File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}
+            }
+        }
+        return list.ToArray();
+    }
+
     public static bool Trash(string dir,string name){
         if(!Valid(name))throw new ArgumentException("片段名称无效。");
         var folder=new DirectoryInfo(dir);
@@ -417,7 +473,13 @@ sealed class ClipBuffer:IDisposable {
         if((folder.Attributes&FileAttributes.ReparsePoint)!=0||(folder.Parent.Attributes&FileAttributes.ReparsePoint)!=0||
             (file.Attributes&FileAttributes.ReparsePoint)!=0||(marks.Exists&&(marks.Attributes&FileAttributes.ReparsePoint)!=0)||(thumb.Exists&&(thumb.Attributes&FileAttributes.ReparsePoint)!=0))
             throw new IOException("为避免误删，无法处理链接到其他位置的文件。");
+        string pins=file.FullName+".pins";
+        bool ownPins=false;
+        if(File.Exists(pins))try{
+            ReadPins(pins,Int32.Parse(name.Split('_')[2]));ownPins=true;
+        }catch(IOException){}catch(UnauthorizedAccessException){}
         Recycle(file.FullName);
+        if(ownPins)try{Recycle(pins);}catch(Exception ex){Debug.WriteLine(ex.Message);}
         if(marks.Exists)try{Recycle(marks.FullName);}catch(Exception ex){Debug.WriteLine(ex.Message);}
         if(thumb.Exists)try{Recycle(thumb.FullName);}catch(Exception){throw new IOException("视频已移至回收站，封面被占用，请在片段文件夹中清理。");}
         return true;

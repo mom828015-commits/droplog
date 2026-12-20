@@ -1,0 +1,157 @@
+/* Hand-folded launch illustration. The neutral styles are the complete still frame. */
+:root{--ember:#ff7959;--warm:#ffbd87;--mov:cubic-bezier(.18,.79,.24,1);--fx-glass:#24262f}
+body #launch,.miniSky{background:radial-gradient(ellipse at 66% 44%,#4d2b27 0%,#271c1f 30%,#141419 63%,#101114 100%);isolation:isolate}
+body #launch{inset:0;position:fixed;display:grid;place-items:center;contain:strict;overflow:hidden;z-index:5000}
+body #launch:before,body #launch:after{content:none!important}
+body:not([data-fx="2"]) #launch{display:none}
+.flightScene{position:relative;isolation:isolate;color:#fff4da;aspect-ratio:920/510;width:min(94vw,162vh,1150px);container-type:inline-size;pointer-events:none;user-select:none;line-height:1}
+.flightScene:before{position:absolute;inset:0;z-index:-1;content:"";background-image:linear-gradient(#ffbf9210 1px,transparent 1px),linear-gradient(90deg,#ffbf9210 1px,transparent 1px);background-position:center;background-size:4.6cqw 4.6cqw;mask-image:radial-gradient(ellipse,#000 0%,transparent 75%)}
+.flightChart{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible}
+.flightChart .dialTurn,.paperBird g{transform-origin:0 0;transform-box:view-box}
+.flightRoute{stroke-dasharray:1;stroke-dashoffset:0}
+.paperWing{position:absolute;width:32%;left:54.2%;top:27%;aspect-ratio:320/280}
+.paperBird{position:absolute;width:100%;height:100%;overflow:visible}
+.paperBird g{transform-origin:50% 52%}
+.paperBird .foldTail{transform-origin:55% 54%}
+.paperBird .foldFront{transform-origin:48% 51%}
+.paperBird .foldNeck{transform-origin:32% 51%}
+.flightType{position:absolute;top:31.7%;left:16.5%;display:grid;gap:1.45cqw;justify-items:start}
+.launchBrand{display:flex;gap:1.4cqw;align-items:center}
+.launchBrand svg{width:7.7cqw;height:auto;color:#ff8151}
+.launchBrand span{font:800 7.8cqw/1.13 "STKaiti","KaiTi","Microsoft YaHei UI",serif;letter-spacing:.62cqw}
+.flightName{font:600 2.1cqw/1.15 var(--display);letter-spacing:1.85cqw;color:#ffd4a4;margin-left:.5cqw}
+.flightSlogan{display:flex;align-items:center;gap:1.4cqw;font-size:1.3cqw;letter-spacing:.48cqw;color:#dfb69b;margin:.7cqw 0 0 .4cqw}
+.flightSlogan i{display:inline-block;transform:rotate(45deg);width:.55cqw;height:.55cqw;background:#fa7449}
+body[data-fx="2"] #launch.takeoff{animation:flyOut 1110ms ease both}
+body[data-fx="2"] .takeoff .flightRoute{animation:routeTrace .65s .06s ease-out backwards}
+body[data-fx="2"] .takeoff .dialTurn{animation:dialTurn .69s var(--mov) backwards}
+body[data-fx="2"] .takeoff .flightType{animation:wordSet .49s .12s var(--mov) backwards}
+body[data-fx="2"] .takeoff .flightName,body[data-fx="2"] .takeoff .flightSlogan{animation:wordSet .42s .21s var(--mov) backwards}
+body[data-fx="2"] .takeoff .birdAssembly{animation:birdSet .72s cubic-bezier(.2,.72,.2,1) backwards}
+body[data-fx="2"] .takeoff .foldBack{animation:openBack .6s .05s var(--mov) backwards}
+body[data-fx="2"] .takeoff .foldNeck{animation:openNeck .49s .04s var(--mov) backwards}
+body[data-fx="2"] .takeoff .foldWing{animation:openWing .61s .11s var(--mov) backwards}
+body[data-fx="2"] .takeoff .foldFront{animation:openFront .59s .14s var(--mov) backwards}
+body[data-fx="2"] .takeoff .foldTail{animation:openTail .48s .07s var(--mov) backwards}
+@keyframes flyOut{0%,78%{opacity:1}100%{opacity:0}}
+@keyframes dialTurn{0%{opacity:0;transform:rotate(-42deg)}100%{opacity:1;transform:rotate(0)}}
+@keyframes routeTrace{0%{stroke-dashoffset:1}100%{stroke-dashoffset:0}}
+@keyframes wordSet{0%{opacity:0;transform:translateX(-1.6cqw)}100%{opacity:1;transform:translateX(0)}}
+@keyframes birdSet{0%{opacity:0;transform:translate(96px,36px) rotate(12deg)}60%{opacity:1;transform:translate(-4px,-9px) rotate(-2deg)}100%{transform:none}}
+@keyframes openNeck{from{transform:rotate(48deg) scaleY(.42)}to{transform:none}}
+@keyframes openTail{from{transform:rotate(-27deg) scaleX(.35)}to{transform:none}}
+@keyframes openBack{from{transform:skewX(-26deg) scaleY(.08)}to{transform:none}}
+@keyframes openWing{0%{transform:matrix(1,0,.41,-.13,0,0)}65%{transform:matrix(1,0,-.06,1.08,0,0)}100%{transform:none}}
+@keyframes openFront{0%{transform:matrix(1,0,.44,-.55,0,0)}67%{transform:matrix(1,0,-.07,1.13,0,0)}100%{transform:none}}
+.flightOptions{display:grid;gap:13px}
+.miniSky{height:clamp(135px,26vh,226px);border:1px solid #76423177;border-radius:13px;position:relative;overflow:hidden}
+#flightDemo{display:grid;place-items:center;position:absolute;inset:0}
+#flightDemo .flightScene{width:min(100%,50vh,430px)}
+.miniSky button{position:absolute;bottom:9px;right:10px;min-height:28px;font-size:12px;background:#3b2925;color:#ffdaa9;border-color:#795044;z-index:1}
+.flightOptions .between span{font-size:12px}
+.flightChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.flightChoices button{display:grid;grid-template-columns:21px 1fr;gap:7px 9px;text-align:left;background:var(--fx-glass);padding:13px 12px;border:1px solid #40424c;border-radius:12px}
+.flightChoices small{color:#c1c3cc;font-size:12px;font-weight:400;grid-column:span 2;white-space:normal}
+.flightChoices [aria-pressed=true]{color:#ffbb96;border-color:#ec7557;background:#392423}
+.flightChoices button:hover{border-color:var(--ember)}
+.flightOptions p{margin:0}
+@media(max-height:652px){.flightOptions{gap:9px}.flightChoices button{padding:8px 10px;gap:4px 7px}.flightOptions .deskSwitch{padding-block:7px}}
+body[data-fx="0"] *,body[data-fx="0"] *:before,body[data-fx="0"] *:after,
+body[data-fx="1"] *,body[data-fx="1"] *:before,body[data-fx="1"] *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){body #launch{display:none!important}}
+body[data-fx="2"] #modal[open]::backdrop{animation:veilIn .16s ease-out backwards}
+@keyframes veilIn{from{background-color:transparent}}
+body[data-fx="2"] button:is(.primary,.soft,.icon,.deskCard,.btTile,.quickItem,.text),body[data-fx="2"] #nav button,body[data-fx="2"] #utility button{transition:background-color .16s,color .16s,border-color .16s,translate .2s var(--mov),box-shadow .2s,scale .13s var(--mov)}
+body[data-fx="2"] button:not(:disabled):is(.primary,.soft,.icon,.deskCard,.btTile,.text):active{scale:.977}
+body[data-fx="2"] .deskCard i,body[data-fx="2"] button>svg,body[data-fx="2"] .deskCard i svg{transition:transform .25s var(--mov),color .15s}
+body[data-fx="2"] .deskLaunch .deskCard:not(:disabled):hover{translate:0 -2px;box-shadow:0 6px 16px #0708104a}
+body[data-fx="2"] button.deskCard:hover>svg,body[data-fx="2"] button[data-act="go"].text:hover svg{transform:translateX(3px)}
+body[data-fx="2"] button.deskCard:hover i svg{transform:scale(1.1) rotate(-5deg)}
+body[data-fx="2"] #actions button[data-act="desk-prefs"]:hover svg{transform:scale(1.08)}
+body[data-fx="2"] :is(#nav,#utility) button:hover svg{transform:translateX(2px)}
+body[data-fx="2"] input.replayToggle:before{transition:transform 220ms cubic-bezier(.26,1.5,.45,1)}
+body[data-fx="2"] .deskSwitch:has(input:checked),body[data-fx="2"] .replayField:has(input:checked){transition:border-color .15s,background-color .15s}
+#nav button.on:before{display:none}
+#nav button.on{position:relative;overflow:visible}
+.navInk{pointer-events:none;position:absolute;left:-1px;top:calc(50% - 10px);width:3px;height:20px;background:var(--ember);border-radius:4px;box-shadow:0 0 13px #ff6b494f;z-index:5}
+#view .seg button.on.fxMoving,dialog .seg button.on.fxMoving{position:relative;isolation:isolate;background:transparent!important;overflow:visible}
+.fxSlider{z-index:-1;position:absolute;inset:0;background:#383a44;pointer-events:none;border-radius:inherit;transform-origin:left center}
+#toast{display:flex;align-items:center;gap:10px;padding:12px 17px;color:#fff3e6;background:#2d2829;border:1px solid #825647;box-shadow:0 10px 40px #04040870;border-radius:12px;font-size:13px;max-width:min(84vw,610px);transition:opacity .16s,transform .18s var(--mov);overflow-wrap:anywhere}
+#toast:before{content:"";flex:none;display:block;width:7px;height:7px;background:#ff976d;box-shadow:0 0 0 4px #ff9d7719;border-radius:50%}
+#toast[data-note=done]{background:#202f2d;border-color:#38605a}
+#toast[data-note=done]:before{background:#71e9bc;box-shadow:0 0 0 4px #57c49323}
+#toast[data-note=warn]{background:#382424;border-color:#91504a}
+#toast[data-note=warn]:before{background:#ff806b}
+body[data-fx="2"] #toast.on{animation:toastSet .25s var(--mov) backwards}
+@keyframes toastSet{from{opacity:0;transform:translate(-50%,9px) scale(.99)}}
+
+/* The copper outlines echo the folds and dial in the opening. */
+:root{--bg:#101115;--side:#14151a;--box:#1b1c22;--tile:#24252c;--line:#303139;--mut:#aaadbb;--mint:#69dec1;--strong:#df4c37;--tone:#ff795d;--card:15px}
+body{font-feature-settings:"tnum"}
+body aside{background:linear-gradient(168deg,#211b1c 0,#16161b 15rem,#15161b 75%)}
+body main{background:radial-gradient(ellipse 65vw 30vh at 4% 0%,#c8674211,transparent),var(--bg)}
+body .brand svg{color:#ff8054}
+body .brand small{color:#dea989}
+body .brand div{font-size:23px}
+#nav button.on,#nav button.on:hover{background:linear-gradient(100deg,#ff805822,#ff675108);border-color:#ff977618;color:#ffad8b}
+#nav button.on svg{color:#ff9268}
+#view .deskHero{border-color:#7f524076;background-color:#261d1f}
+#view .deskHero:before{filter:none}
+#view .deskHero:after{background:linear-gradient(95deg,#20191bea 0%,#241c1eee 20%,#1f171aa1 44%,#2a171b04 70%),linear-gradient(0deg,#27171844,transparent 66%)}
+#view .flightContour{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#deskLive{position:relative;z-index:1}
+#deskLive h2{font-size:clamp(25px,2.48vw,40px);letter-spacing:.6px;line-height:1.27;color:#fff4e6;margin:9px 0 8px}
+#deskLive p{color:#eadbd2;font-size:14px;margin-bottom:20px}
+.deskHero .deskPhase{color:#ffd5b2;font-weight:500}
+.deskHero .deskPhase.ready{color:var(--mint)}
+#deskLive .deskPhase i{box-shadow:0 0 0 4px #ffb37015,0 0 8px #ffa9642a}
+#deskLive .deskPhase.ready i{box-shadow:0 0 0 4px #75efbd21,0 0 8px #75efbd33}
+body[data-fx="2"] .deskPhase.ready i{animation:readyBlink 500ms ease-out backwards}
+@keyframes readyBlink{from{scale:1.65;opacity:.35}}
+#view .deskHero .navFold{z-index:2}
+button.primary:not(:disabled){background:linear-gradient(105deg,#dc4933,#df553c);border-color:#f07258;box-shadow:inset 0 1px #ffffff18}
+button.primary:not(:disabled):hover{background:linear-gradient(105deg,#ee573d,#ed6244);border-color:#ff9471}
+#deskLive .primary{padding-inline:19px;box-shadow:0 7px 18px #ba33241c,inset 0 1px #ffffff18}
+#deskLive .soft{background:#251f22d9;color:#fff1df;border-color:#e2c4a73f}
+#deskLive .soft:hover{background:#463131}
+.deskMap{border-color:#525259;box-shadow:inset 0 0 0 1px #d0dfef09}
+.deskMapFoot{color:#e1e4f0}
+.deskTrack i{background:linear-gradient(90deg,#e8553d,#ff9b62)}
+/* The map clock ticks each second. Do not animate the idle progress line. */
+body .deskLaunch .deskCard{position:relative;background:linear-gradient(111deg,#ff805905,#ff805900 65%),var(--box);padding-block:15px}
+body .deskLaunch .deskCard:nth-child(2){background:linear-gradient(111deg,#f5af4307,#d1846700 65%),var(--box)}
+body .deskLaunch .deskCard:last-child{background:linear-gradient(111deg,#baa7ff09,#baa7ff00 65%),var(--box)}
+body .deskLaunch .deskCard:hover{background:#292730;border-color:#5b4b48}
+.deskLaunch .deskCard i{border:1px solid #ffffff07;border-radius:12px}
+.deskLaunch .deskCard i svg{stroke-width:1.75}
+#view .deskToday{background:linear-gradient(115deg,#ffffff02,#ffffff00 60%),#1b1c22}
+#view .deskToday .stat .num{letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+#view .deskToday .statIco{width:33px;height:33px;color:#ffaf87;border:1px solid #eca47711;background:#e08b5a0c}
+#view .deskToday .stat:last-child .statIco{color:#eeb36b}
+#view .deskBottom .matchLine:hover{background:#ffbc8a08}
+@media(max-width:1110px){
+ #deskLive p{font-size:13px;margin-bottom:16px}
+ #deskLive h2{font-size:clamp(22px,2.5vw,28px)}
+ #deskLive .primary{padding-inline:13px}
+ body .deskLaunch .deskCard{padding-block:12px}
+}
+@media(max-width:935px){
+ #deskLive h2{font-size:22px}
+ #deskLive p{font-size:12px;margin-bottom:13px}
+ .flightContour .heroTrail{display:none}
+ body .brand div{font-size:20px}
+}
+@media(max-height:648px){
+ #deskLive h2{margin-block:6px}
+ #deskLive p{margin-bottom:12px}
+ #view .deskHero{padding-block:14px}
+ #view .deskTop{min-height:166px}
+}
+
+.fxMap{position:absolute;overflow:hidden;pointer-events:none;z-index:1;fill:none;stroke:currentColor;contain:strict}
+body[data-fx="2"] .deskReviewLine>button:hover>svg{translate:2px 0}
+body[data-fx="2"] .deskReviewLine>button>svg{transition:translate .16s var(--mov)}
+#toast .undoRecent{background:#ffffff0f;border:1px solid #ffffff28;color:inherit;border-radius:7px;padding:4px 9px;min-height:27px;font-size:13px;pointer-events:auto}
+#toast .undoRecent:hover{background:#ffffff20}
+#toast:has(.undoRecent){padding-block:8px;padding-right:10px;gap:13px}
+#toast:not(.on) .undoRecent{pointer-events:none}

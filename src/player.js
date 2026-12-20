@@ -3,6 +3,7 @@ const platforms={PC:'PC · EA / Steam',PS4:'PlayStation',X1:'Xbox',SWITCH:'Switc
 const currentUser=()=>users.list.find(u=>u.slot===users.active);
 const profileLabel=()=>currentUser()?currentUser().player+' · '+currentUser().platform+' · '+(currentUser().kind==='uid'?'UID':'ID'):'默认档案';
 function applyAccount(bundle){
+ forgetChange();
  resetDeskSession();lastRecovery=bundle.backup||null;accountSerial++;accountIntent=null;previewImport=null;
  ringCleanup();dropLeave();dzReset();dz.resources=null;stopFeed();resetAuto(bundle.service||'');
  users=bundle.users;db=bundle.data;db.cfg=validCfg(db.cfg);

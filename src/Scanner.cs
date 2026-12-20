@@ -26,18 +26,18 @@ static class Scanner {
     // The zh-Hans recognizer sometimes labels a printed minus as a middle dot
     // or the Chinese character for one. Only mark a short, flat stroke located
     // at mid-height immediately before digits. The parser still needs RP context.
-    static readonly char[] UncertainMinus={'一','·','•','．','.'};
+    static readonly char[] UncertainMinus={'一','·','•','．','.','、'};
     static bool SuspectSign(OcrLine line) {
         string t=line.Text;
         return t.IndexOfAny(UncertainMinus)>=0&&t.Any(Char.IsDigit);
     }
-    static bool DashWord(OcrLine line,FrameProbe probe) {
+    static bool DashWord(OcrLine line,FrameProbe probe,double angle) {
         if(!SuspectSign(line))return false;
         var words=line.Words;
         bool seen=false;
         for(int i=0;i<words.Count-1;i++){
             string mark=words[i].Text;
-            if(mark!="一" && mark!="·" && mark!="•" && mark!="．" && mark!=".")continue;
+            if(mark!="一" && mark!="·" && mark!="•" && mark!="．" && mark!="." && mark!="、")continue;
             if(seen||words[i+1].Text.Length==0||!Char.IsDigit(words[i+1].Text[0]))return false;
             var bar=words[i].BoundingRect;
             var next=words[i+1].BoundingRect;
@@ -46,8 +46,8 @@ static class Scanner {
                 bar.Width<unit*.28||bar.Width>unit*.78)return false;
             double gap=(next.X-bar.X-bar.Width)/unit,mid=(bar.Y+bar.Height/2-next.Y)/unit;
             if(gap<-.08||gap>.36||mid<.34||mid>.72)return false;
-            if(bar.Width<2.15*bar.Height||bar.Height>unit*.23){
-                if(probe==null||!probe.MinusInk(bar.X,bar.Y,bar.Width,bar.Height,unit))return false;
+            if(mark=="、"||bar.Width<2.15*bar.Height||bar.Height>unit*.23){
+                if(probe==null||!probe.MinusInk(bar.X,bar.Y,bar.Width,bar.Height,unit,angle))return false;
             }
             seen=true;
         }
@@ -83,9 +83,11 @@ static class Scanner {
         // Live reads reuse the current luminance buffer. Still images only
         // need a scratch buffer for a potentially truncated short score.
         bool rank=FrameProbe.IsScoreCard(res);
-        var total=res.Lines.Any(l=>l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0||l.Text.IndexOf("R P",StringComparison.OrdinalIgnoreCase)>=0)?FrameProbe.FindTotalCaption(res):null;
+        bool hasRP=res.Lines.Any(l=>l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0||l.Text.IndexOf("R P",StringComparison.OrdinalIgnoreCase)>=0);
+        var total=hasRP?FrameProbe.FindTotalCaption(res):null;
+        var partial=!rank&&hasRP&&res.Lines.Any(l=>l.Words.Count==2&&String.Equals(l.Words[1].Text,"RP",StringComparison.OrdinalIgnoreCase)&&l.Words[0].Text.Length>0&&Char.IsDigit(l.Words[0].Text[0]))?FrameProbe.FindPartial(res):null;
         if(probe!=null)probe.SkipFocus=rank||!lookForCombat||FrameProbe.HasBanner(res);
-        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||((rank||total!=null)&&probe==null)){
+        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||((rank||total!=null||partial!=null)&&probe==null)){
             try{
                 using(var gray=SoftwareBitmap.Convert(bmp,BitmapPixelFormat.Gray8)){
                     probe=new FrameProbe();
@@ -101,9 +103,16 @@ static class Scanner {
         if(total!=null&&probe!=null&&!card.HasValue){
             try{below=await probe.ReadBelow(engine,total,res);}catch{}
         }
+        double angle=res.TextAngle??0;
+        if(partial!=null&&probe!=null&&!below.HasValue&&!card.HasValue&&(total==null||total==partial.Title)){
+            try{
+                below=await probe.ReadPartial(engine,partial,angle);
+                if(below.HasValue)total=partial.Title;
+            }catch{}
+        }
         return res.Lines.Where(l=>l.Words.Count>0).Select((l,i)=>new {
             card=i==0?card:null,below=below.HasValue&&l==total?below:null,
-            dash=DashWord(l,probe),clipped=(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||Clipped(l,probe),
+            dash=DashWord(l,probe,angle),clipped=(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||Clipped(l,probe),
             text=l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
             right=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),h=l.Words.Max(w=>w.BoundingRect.Height)
         }).ToArray();

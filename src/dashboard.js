@@ -143,15 +143,6 @@ function autoPage(){
  <details class="howItWorks"><summary>哪些对局会自动入库？</summary><p class="hint">净分或战绩连续两次一致即入库。开启本人结算自动计入时，还要认出昵称、真实地图、传奇和成绩，排位还需明确净 RP。单帧净分与前后总分相符时可补录，其余在上方核对。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div></div>`;
  if(!live)windowsList();paintSession();syncUiPulse();
 }
-async function selfCheck(){
- const c=document.createElement('canvas');c.width=880;c.height=530;
- const g=c.getContext('2d');g.fillStyle='#171c27';g.fillRect(0,0,c.width,c.height);g.fillStyle='#fff';g.font='42px Microsoft YaHei';
- ['小队排名 #3','击杀 / 助攻 / 击倒','5 / 2 / 6','造成伤害 1234','死亡 1','+75 RP'].forEach((t,i)=>g.fillText(t,48,60+i*76));
- const lines=await api('ocr',{image:c.toDataURL().split(',')[1]});
- const d=evaluateFrame({width:880,height:530,lines},{nickname:'',position:'auto'});
- const ok=d?.type==='game'&&d.place===3&&d.kills===5&&d.damage===1234&&d.deaths===1&&d.rp===75;
- if(tab===7&&!real&&!watch.live)dialog('本地识别自检',`<p class="${ok?'positive':'negative'}">${ok?'模拟结算图识别通过':'部分字段未能识别，请检查 Windows 中文 OCR 语言包。'}</p><p class="hint top">只测试本地图片识别，不连接游戏或在线服务，不写入对局。</p><img style="width:100%;max-height:36vh;object-fit:contain" src="${c.toDataURL()}"><div class="row end">${btn('close','完成','','soft')}</div>`);
-}
 async function autoAction(a,v,el){
  if(real)return;
  switch(a){

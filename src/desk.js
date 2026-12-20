@@ -11,7 +11,7 @@ function deskCard(act,k,title,sub,v='',cls=''){
  return `<button type="button" data-act="${act}" data-v="${esc(v)}" class="deskCard ${cls}"><i>${icon(k,21)}</i><span><b>${esc(title)}</b><small>${esc(sub)}</small></span>${icon('next',15)}</button>`;
 }
 function deskTabs(){
- const nav=i=>`<button type="button" title="${tabs[i]}" aria-label="${tabs[i]}" data-act="go" data-v="${i}" ${i===tab?'class="on" aria-current="page"':''}>${icon(navicons[i],20)}<span>${['首页','地图轮换','对局记录','战绩分析','传奇手册','数据管理','玩家查询','自动记录','猎杀榜','猜圈训练','官方赛事','精彩时刻','礼包估算','落点战术'][i]||tabs[i]}</span></button>`;
+ const nav=i=>`<button type="button" title="${tabs[i]}" aria-label="${tabs[i]}" data-act="go" data-v="${i}" ${i===tab?'class="on" aria-current="page"':''}>${icon(navicons[i],20)}${i===tab?'<i class="navInk" aria-hidden="true"></i>':''}<span>${['首页','地图轮换','对局记录','战绩分析','传奇手册','数据管理','玩家查询','自动记录','猎杀榜','猜圈训练','官方赛事','精彩时刻','礼包估算','落点战术'][i]||tabs[i]}</span></button>`;
  $('#nav').innerHTML=[['常用',[0,2,11,1]],['练习与分析',[9,13,3,7]]].map(([n,a])=>'<div class="navTitle">'+n+'</div>'+a.map(nav).join('')).join('');
  if([4,5,6,8,10,12].includes(tab))$('#nav').insertAdjacentHTML('beforeend',nav(tab));
  $('#btAll').innerHTML=icon('tools',19)+'<span>全部工具</span>'+icon('next',15);
@@ -56,7 +56,7 @@ function prefsPanel(){
   ['community','tools','社区插件','导入清单或用 AI 做训练题']
  ];
  dialog('设置',`<div class="deskPrefs">${entries.map(v=>deskCard(...v)).join('')}</div>
- <div class="between wrap top">${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}<div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.3.2</small></div></div>`,true);
+ <div class="between wrap top"><div class="row">${btn('fx-panel','界面动效','motion','soft sm')}${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}</div><div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.4.0</small></div></div>`,true);
 }
 function deskMap(){
  const now=Date.now(),s=slot(db.cfg,mode,now),next=slot(db.cfg,mode,now,1),a=mapArt(s.map);
@@ -85,13 +85,13 @@ function deskStart(rows,latest,match){
  const insight=reviewTrend(today);
  const prompt=streak.streak>=(db.cfg.lossLimit??3)&&!streak.ended&&(db.cfg.lossLimit??3)>0?`<span>排位连续 ${streak.streak} 局掉分，休息一下？</span>`:'';
  view.innerHTML=`<div class="deskRoot">
- <div class="deskTop"><section class="dawnStrip deskHero"><div id="deskLive"></div>
+ <div class="deskTop"><section class="dawnStrip deskHero">${fxRouteOrnament()}<div id="deskLive"></div>
  <button type="button" class="navFold" data-act="nav-art" title="${db.cfg.hideGuide?'显示角色插画':'隐藏角色插画'}" aria-label="切换角色插画" aria-pressed="${!!db.cfg.hideGuide}">${icon('photo',15)}</button></section>${deskMap()}</div>
  <div class="deskLaunch">${entry}${warm}${clips}</div><div class="memoStrip" id="memoStrip" hidden></div>
  ${alert}<section class="today panel deskToday"><div class="between wrap">${segment('beta-period',['今日战绩','本次排位'],+runView)}
  <div class="row"><small class="muted">${note}</small>${btn('desk-session','本次小结','arrow','text sm')}</div></div>
- ${runView?runSection(rows,true):stats(today)}
- ${runView?'':`<div class="deskTip">${icon('trend',16)}${prompt||insight}${btn(t.n?'go':'new',t.n?'详细分析':'手动记录',t.n?'next':'plus','text sm',t.n?3:'')}</div>`}</section>
+ ${runView?runSection(rows,true):t.n?stats(today)+rpChips(today):rpNewDay(count)}
+ ${runView||!t.n?'':`<div class="deskTip">${icon('trend',16)}${prompt||insight}${btn(t.n?'go':'new',t.n?'详细分析':'手动记录',t.n?'next':'plus','text sm',t.n?3:'')}</div>`}</section>
  <div class="homeDeck deskBottom"><div class="stack">
  <section class="panel recent"><div class="between"><h2>最近对局</h2>${btn('go','查看全部','arrow','text sm',2)}</div>
  ${latest.length?latest.map(match).join(''):`<div class="deskEmpty"><span>${icon('list',22)}<span>第一局记录会出现在这里</span></span>${btn('demo','看看示例','play','soft sm')}</div>`}</section>

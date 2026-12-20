@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 5.3")]
-[assembly: AssemblyVersion("5.3.2.0")]
-[assembly: AssemblyFileVersion("5.3.2.0")]
-[assembly: AssemblyInformationalVersion("5.3.2")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.4")]
+[assembly: AssemblyVersion("5.4.0.0")]
+[assembly: AssemblyFileVersion("5.4.0.0")]
+[assembly: AssemblyInformationalVersion("5.4.0")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -66,19 +66,20 @@ partial class Dashboard:Form {
     bool closing,finalized;
     async void FinishCapture(object sender,FormClosingEventArgs e){
         if(finalized)return;
+        CancelCut();
         StopWatching();
-        if(ClipBuffer.Jobs==0)return;
+        if(ClipBuffer.Jobs==0&&cutJob==null)return;
         e.Cancel=true;
         if(closing)return;
         closing=true;
         Text="跃点 · 正在保存最后的片段…";
-        for(int i=0;i<120&&ClipBuffer.Jobs>0;i++)await Task.Delay(200);
+        for(int i=0;i<120&&(ClipBuffer.Jobs>0||cutJob!=null);i++)await Task.Delay(200);
         finalized=true;Close();
     }
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     5.3 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
@@ -186,6 +187,7 @@ partial class Dashboard:Form {
     DemoScreen fixture;
 #endif
     object OpenProfile(int slot){
+        CancelCut();
         FlushViews(false);
         if(capture!=null)StopWatching();
         if(!master.Exists(slot))throw new Exception("找不到本机档案。");
@@ -285,7 +287,7 @@ partial class Dashboard:Form {
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     5.3 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -348,6 +350,8 @@ partial class Dashboard:Form {
             var core=browser.CoreWebView2;
             Directory.CreateDirectory(ClipRoot);
             core.SetVirtualHostNameToFolderMapping("replay.droplog.invalid",ClipRoot,CoreWebView2HostResourceAccessKind.DenyCors);
+            bool haveSample=FlightAvailable();
+            if(haveSample)core.SetVirtualHostNameToFolderMapping("sample.droplog.invalid",SampleDir,CoreWebView2HostResourceAccessKind.DenyCors);
             core.Settings.AreDevToolsEnabled=false;
             core.Settings.AreDefaultContextMenusEnabled=false;
             core.Settings.IsStatusBarEnabled=false;
@@ -380,7 +384,7 @@ partial class Dashboard:Form {
                 }else e.Response=env.CreateWebResourceResponse(null,404,"Not Found","");
             };
             core.WebMessageReceived+=Message;
-            string page=Entry.Html("page");
+            string page=Entry.Html("page").Replace("{{MOTION}}",ReadMotion()).Replace("{{SAMPLE}}",haveSample?"1":"0");
 #if CHECK
             core.NavigationCompleted+=async (s,e)=>{
                 await Task.Delay(250);
@@ -405,9 +409,23 @@ partial class Dashboard:Form {
             string cmd=(string)req["cmd"];
             object result=null;
             switch(cmd){
+                case "motionGet":result=ReadMotion();break;
+                case "motionSave":result=SaveMotion((string)req["value"]);break;
+                case "recordingSetup":{
+                    string place=ClipDir;
+                    result=await Task.Run(()=>RecordingSetup(place));break;
+                }
                 case "gamePresent":result=RefreshPresence();break;
                 case "trayMinimize":HideToTray();result=true;break;
                 case "clipStars":result=ClipStars(req);break;
+                case "clipPins":{
+                    if(Convert.ToInt32(req["slot"])!=active)throw new Exception("档案已切换。");
+                    string name=(string)req["name"];
+                    if(req.ContainsKey("at"))
+                        result=ClipBuffer.UserPins(ClipDir,name,Convert.ToInt32(req["at"]),(bool)req["add"],(string)req["expected"]);
+                    else result=ClipBuffer.UserPins(ClipDir,name);
+                    break;
+                }
                 case "clipCues":{
                     if(Convert.ToInt32(req["slot"])!=active)throw new Exception("档案已切换。");
                     result=ClipBuffer.Markers(ClipDir,(string)req["name"]);break;
@@ -602,6 +620,8 @@ partial class Dashboard:Form {
                 case "clipMark":
                     result=capture!=null&&Convert.ToInt32(req["slot"])==active&&capture.Run==Convert.ToInt32(req["run"])&&capture.SaveClip(Convert.ToInt32(req["reason"]),req.ContainsKey("age")?Convert.ToInt32(req["age"]):0);break;
                 case "clipBuffer":result=capture!=null&&capture.Clips!=null?capture.Clips.Stats():null;break;
+                case "clipSlice":result=await ExportSlice(req);break;
+                case "clipSliceCancel":CancelCut();result=true;break;
                 case "clipList":{
                     string dir=ClipDir;
                     result=await Task.Run(()=>ClipBuffer.Library(dir));break;

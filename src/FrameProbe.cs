@@ -48,8 +48,16 @@ sealed partial class FrameProbe {
     }
     // Compressed text can inflate a minus box enough to resemble a centred
     // dot. Require a solid, flat stroke in the source image before recovering it.
-    public bool MinusInk(double x,double y,double w,double h,double unit){
-        if(pixels==null||unit<12||unit>190)return false;
+    public bool MinusInk(double x,double y,double w,double h,double unit,double angle){
+        if(pixels==null||unit<12||unit>190||Double.IsNaN(angle)||Math.Abs(angle)>12)return false;
+        // The OCR word is in deskewed coordinates. Test the stroke at the
+        // corresponding point of the original image, including sparse cards.
+        if(Math.Abs(angle)>.01){
+            double theta=angle*(Math.PI/180.0),s=Math.Sin(theta),c=Math.Cos(theta);
+            double u=x+(w-width)*.5,v=y+(h-height)*.5;
+            x+=(c-1)*u-s*v;
+            y+=s*u+(c-1)*v;
+        }
         int l=(int)x,r=(int)Math.Ceiling(x+w)-1,t=(int)y,b=(int)Math.Ceiling(y+h)-1;
         if(l<1||r>=width-1||t<2||b>=height-2||r-l<4||t>b)return false;
         int a=0,lo=255,hi=0;
@@ -74,7 +82,11 @@ sealed partial class FrameProbe {
             if(span>=(r-l+1)*.73)wide++;
         }
         int dx=max-min+1,dy=last-first+1;
-        return ink>0&&dx>=unit*.26&&dy<=unit*.22&&dx>=dy*1.92&&wide>=.52*dy&&ink>=dx*dy*.70;
+        // At a small roll, a thick dash can touch one extra row along an
+        // edge. Accept that case only with a near-solid bar, flat across all
+        // but one row and at least 1.95 times as wide as its mean height.
+        bool tilted=dx>=16&&dy>=3&&wide>=dy-1&&dx>=(dy-1)*1.95&&dx*dx>=1.95*ink&&ink>=dx*dy*.84;
+        return ink>0&&dx>=unit*.26&&dy<=unit*.22&&(dx>=dy*1.92||tilted)&&wide>=.52*dy&&ink>=dx*dy*.70;
     }
     // A short result can actually be the start of a longer number. Look just
     // beyond its OCR box for a closely spaced, digit-sized continuation.

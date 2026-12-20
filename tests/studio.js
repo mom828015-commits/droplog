@@ -1,0 +1,74 @@
+(async()=>{
+ const trace=line=>api('trace',{line:String(line)}),shot=name=>api('shot',{name}),wait=n=>new Promise(r=>setTimeout(r,n));
+ const test=async (yes,label)=>{if(!yes)throw Error('FAIL '+label);await trace('ok '+label)};
+ const fails=async fn=>{try{await fn();return false}catch{return true}};
+ const until=async fn=>{for(let n=0;n<180;n++){if(fn())return true;await wait(35)}return false};
+ const jump=async (s,t)=>{s.video.pause();studioGoto(s,t);await until(()=>!s.video.seeking);await wait(55)};
+ const shape=async(w,h,tag)=>{
+  await api('resize',{w,h});await wait(260);
+  const right=$('#studio').getBoundingClientRect().right;
+  const fit=[modal,$('#studio'),$('.studioTools'),$('#cutPanel'),$('#cuePanel')].every(x=>x.scrollWidth<=x.clientWidth+1);
+  await trace('BOX '+[tag,w,h,modal.clientWidth,modal.scrollWidth,modal.clientHeight,modal.scrollHeight,$('#cutPanel').scrollHeight,$('#cutPanel').clientHeight].join('/'));
+  await shot(tag);
+  await test(fit&&right<=innerWidth&&modal.scrollHeight<=modal.clientHeight+1,'player fits '+tag);
+ };
+ try{
+  await ready;flightFx.halt?.(false);go(11);await loadClips();await wait(240);
+  await test(!await api('liveAccess')&&clipRows.length===2,'two isolated files without live access');
+  const [x,noCue]=clipRows;
+  await test(studioCues([null,[3,-1],[4,1],[7,9.2],{},[2,18060],[11,400]],18).length===1,'ignore bad sidecar entries');
+  await test(studioFights(studioCues([[0,900],[1,2000],[4,4000],[7,7250],[8,15800]],18),18).map(v=>v.join('-')).join(',')==='1-11.5,12.8-18','combine adjacent combat windows and preserve gaps');
+  await clipsAction('clip-play',x.name);const s=replayDesk,v=s.video;
+  await test(await until(()=>v.currentTime>.05&&v.videoWidth===1920),'load actual MP4 and stable controls');
+  await test(s.cues.length===3&&$$('#clipMoments button').length===3&&!s.quick&&!s.loop,'all marks, honest defaults');
+  await action('clip-seek','7250');await wait(120);await test(s.current===1&&Math.abs(v.currentTime-4.25)<.6,'pre-roll at second mark');
+  await jump(s,7.36);await shape(1440,900,'studio');await shape(800,570,'studioSmall');
+  await action('studio-step','-1');await wait(120);const frame=v.currentTime;
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'.',bubbles:true}));await wait(120);
+  await test(v.paused&&Math.abs(v.currentTime-frame-1/60)<.003,'one source frame each way');
+  $('[data-act="studio-cue"][data-v="1"]').click();await wait(170);
+  await test(s.current===2&&v.currentTime>=12.72&&v.currentTime<13.8,'jump to next cue via the real control');
+  await action('studio-loop');await wait(250);await test(s.loop?.join(',')==='12.8,18'&&s.alarm!==0,'last combat loop bounds');
+  v.currentTime=17.94;await wait(490);await test(v.currentTime>=12.76&&v.currentTime<13.85&&!v.paused,'loop across file end');
+  await action('studio-quick');await wait(260);
+  await test(s.quick&&!s.loop&&v.currentTime>=1&&v.currentTime<2,'quick starts with the first pre-roll');
+  v.currentTime=11.38;await wait(560);await test(v.currentTime>=12.79&&v.currentTime<13.8,'skip between groups');
+  v.currentTime=17.92;await wait(500);await test(!s.quick&&v.paused,'stop when the last combat segment ends');
+  $('#studioSpeed').value='0.5';$('#studioSpeed').dispatchEvent(new Event('change'));
+  await test(v.playbackRate===.5,'slow playback');
+  await jump(s,4.15);await action('studio-edit');await shape(800,570,'trimSmall');await shape(1280,790,'trim');
+  await test(s.edit&&s.cutValid&&s.edges.join(',')==='1,8.25','selected cue seeds editor');
+  const field=(i,n)=>{const e=$('#edge'+i);e.value=n;e.dispatchEvent(new Event('input'))};
+  field(1,.03);await test(!s.cutValid&&$('[data-act="studio-save"]').disabled,'invalid end blocked');
+  field(1,19);await test(!s.cutValid,'beyond duration blocked');
+  field(0,3.25);field(1,5.75);await action('studio-repeat');await wait(200);
+  await test(s.loop?.join(',')==='3.25,5.75'&&v.currentTime>3.2&&v.currentTime<3.9,'manual A-B preview');
+  backgroundMode(true);await wait(100);
+  await test(v.paused&&!s.alarm,'game focus pauses and clears player clock');backgroundMode(false);
+  await action('studio-save');await trace('SAVE '+$('#cutHint').textContent);
+  await test($('#cutHint').textContent.startsWith('已保存'),'sound copy saved');
+  $('#cutMute').click();await action('studio-save');
+  await test($('#cutHint').textContent.startsWith('已保存'),'silent copy saved');
+  const base={slot:users.active,name:x.name,start:0,end:5750,muted:false};
+  for(const req of [{start:-100},{end:18100},{end:180},{slot:99},{name:'../'+x.name},{name:noCue.name.replace('.mp4','.avi')}]){
+   await test(await fails(()=>api('clipSlice',{...base,...req})),'reject invalid slice '+JSON.stringify(req));
+  }
+  field(0,0);field(1,18);
+  const job=action('studio-save');await wait(85);await action('studio-cancel');await job;
+  await test(!s.saving&&$('#cutHint').textContent.includes('取消'),'cancel active encode');
+  await action('studio-back');await clipsAction('clip-star',x.name);
+  await test(clipFavorites.has(x.name)&&!!$('#playerStar button[aria-pressed=true]'),'bookmark still works');
+  await clipsAction('clip-trash',x.name);
+  await test(replayDesk===s&&!$('[data-act=clip-confirm]'),'favorite remains protected');
+  shut();await wait(80);
+  await test(!replayDesk&&!s.alarm&&s.bind.signal.aborted&&!v.hasAttribute('src'),'close releases video and listeners');
+  await clipsAction('clip-play',noCue.name);await wait(300);
+  await test(!$('#noCue').hidden&&$('[data-act=studio-quick]').disabled,'manual clip without sidecar');await action('studio-edit');
+  await test(replayDesk.edges.join(',')==='0,18','manual clip uses full interval');
+  await action('studio-back');await clipsAction('clip-trash',noCue.name);
+  await test(!replayDesk&&!!$('[data-act=clip-confirm]'),'release decoder before optional removal');shut();
+  await test((await api('clipList')).length===2,'both sources preserved');
+  await test(!window.diagnostic.length,'no runtime errors '+JSON.stringify(window.diagnostic));await trace('PASS');
+ }catch(e){await trace(String(e)+' '+e.stack)}
+ await api('finish');
+})();

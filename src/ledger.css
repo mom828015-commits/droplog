@@ -1,0 +1,88 @@
+/* The rank strip occupies one line even on an 800-wide laptop. */
+.scoreChips,.scoreDots,.scoreChipsHead,.firstFlight,.rpSummary,.rpController,.rpLine{display:flex;align-items:center;gap:10px}
+.scoreChips{border-top:1px solid var(--line);padding:9px 0}
+.scoreChipsHead{color:var(--mut);font-size:12px;gap:7px;flex:none}
+.scoreChipsHead svg{color:var(--warm)}
+.scoreDots{min-width:0;flex:1;gap:7px;overflow:hidden}
+.upScore{--delta:var(--mint);--mark:#244039;--halo:#60d9b42a}
+.downScore{--delta:#ff9184;--mark:#42292e;--halo:#ff927028}
+.evenScore,.gap{--delta:#ced2dc;--mark:#32353e;--halo:#d6d7df30}
+button.scoreChip{padding:4px 9px;min-width:46px;min-height:28px;border:1px solid transparent;border-radius:7px;background:var(--mark);color:var(--delta);font:600 14px/1.3 var(--display);letter-spacing:.2px;font-variant-numeric:tabular-nums}
+button.scoreChip.gap{font-size:12px;background:transparent;border:1px dashed #565969}
+button.scoreChip:hover,button.scoreChip:focus-visible{background:var(--mark);border-color:var(--delta);outline-offset:-1px}
+.firstFlight{padding:14px 6px;gap:16px;min-height:116px}
+.firstFlight b{color:#fff5ee;font-size:16px}
+.firstFlight p{font-size:13px;margin:5px 0 0;color:var(--mut)}
+.firstFlight>div:last-child,.firstFlight>button{margin-left:auto;flex:none}
+.firstFlight>svg{color:var(--warm);flex:none}
+.firstFlight .startWing{position:relative;width:80px;height:78px;flex:none;isolation:isolate}
+.firstFlight .startWing:before{content:"";position:absolute;inset:7px 9px 5px 5px;border-radius:50%;background:#ff945a0b;border:1px dashed #ffd6844a}
+.startWing svg.paperBird{top:12%;height:78%;width:87%;left:7%}
+#scoreBook{display:grid;gap:14px}
+#scoreBook>.between{gap:10px}
+#scoreBook small{color:var(--mut);font-size:12px}
+.rpSummary{padding:0 2px;gap:15px}
+.rpSummary>span{display:flex;align-items:center;gap:10px}
+.rpSummary>span b{font:600 29px/1.25 var(--display)}
+.rpSummary .rpExtreme{background:#272a31;font-size:13px;gap:7px;min-height:32px;padding:5px 10px}
+.rpSummary .rpExtreme:hover{background:#33363f}
+.rpStage{background:#14151a;border:1px solid var(--line);border-radius:12px;padding:12px 15px}
+.rpGraph{display:block;width:100%;overflow:visible}
+.rpGraph text{font:13px var(--display);fill:#b2b7c4}
+.rpPoint{cursor:pointer}
+.rpPoint .rpCore{fill:var(--delta);stroke:#191a20;stroke-width:1.5}
+.rpPoint.gap .rpCore{fill:#1c1e23;stroke:var(--delta)}
+.rpPoint .rpHalo{fill:var(--halo);opacity:0;transition:opacity .14s}
+.rpPoint.selected .rpHalo,.rpPoint:hover .rpHalo{opacity:1}
+.rpPoint.selected .rpCore{stroke:#fff;stroke-width:1.75}
+.rpController{margin-top:7px;gap:14px}
+#modal .rpController input{accent-color:var(--ember);min-width:0;flex:1;height:22px;cursor:pointer}
+.rpController button.icon{border-radius:7px;background:#292c34;width:30px;height:30px;min-height:30px;padding:5px}
+.rpController button:disabled{opacity:.3}
+.rpLine{display:grid;grid-template-columns:minmax(0,2.3fr) 1fr 1fr .8fr auto;gap:14px;border-top:1px solid var(--line);padding:13px 2px 4px;margin-top:11px}
+.rpLine b{display:block;font-size:17px;line-height:1.3;margin-top:3px;font-variant-numeric:tabular-nums}
+.rpLine>div:first-child b{font-size:15px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#scoreBook p.hint{margin:0}
+#deskMatch>[data-act="rp-return"]{margin:0 0 8px;padding-left:0}
+@media(max-width:1130px){
+ .scoreDots button:nth-last-child(n+8){display:none}
+ .firstFlight{min-height:97px}
+ .firstFlight .startWing{width:64px;height:62px}
+ .firstFlight .startWing:before{inset:6px}
+}
+@media(max-width:971px){
+ .scoreDots button:nth-last-child(n+7){display:none}
+ .firstFlight{gap:12px;padding:11px 0}
+ .firstFlight b{font-size:14px}.firstFlight p{font-size:12px}
+ .firstFlight>div.row{display:grid;gap:3px}
+ .rpLine b{font-size:15px}
+}
+@media(max-width:890px){
+ .scoreDots button:nth-last-child(n+6){display:none}
+ .scoreDots button.scoreChip{padding-inline:6px;min-width:42px}
+ body:not(.folded) .scoreDots button:nth-last-child(n+5){display:none}
+ body:not(.folded) .firstFlight .startWing{display:none}
+ #scoreBook{gap:10px}.rpSummary{gap:9px}
+}
+
+/* Separate the compact season clock from the wide rotation-page row. */
+#view .deskBottom .rankSide{min-width:0;container-type:inline-size}
+#view .deskBottom .rankSide .seasonStrip{flex-wrap:nowrap;white-space:normal;width:100%;min-width:0;max-width:100%}
+.rankSide .seasonItem{grid-template-columns:minmax(0,1fr) auto}
+.rankSide .seasonHeading{flex-wrap:wrap;gap:2px 6px}
+.rankSide .seasonItem:not(:has(strong)) :is(time,.seasonHeading){grid-column:span 2}
+@container(max-width:330px){
+ #view .deskBottom .rankSide .seasonStrip{padding-inline:12px}
+ .rankSide .seasonItem strong{font-size:15px;letter-spacing:0}
+ .rankSide .seasonHeading{font-size:12px;gap:1px 5px}
+}
+@container(max-width:290px){
+ .rankSide .seasonItem{grid-template-columns:1fr;gap:2px;padding-block:7px}
+ .rankSide .seasonItem+.seasonItem{padding-block:7px}
+ .rankSide .seasonItem strong{grid-column:1;grid-row:auto;font-size:18px;text-align:left}
+}
+.scoreChips{container-type:inline-size}
+@container(max-width:825px){.scoreDots .scoreChip:nth-last-child(n+8){display:none}}
+@container(max-width:680px){.scoreDots .scoreChip:nth-last-child(n+7){display:none}}
+@container(max-width:585px){.scoreDots .scoreChip:nth-last-child(n+5){display:none}}
+@container(max-width:476px){.scoreDots .scoreChip:nth-last-child(n+4){display:none}}

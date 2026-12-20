@@ -240,7 +240,7 @@ async function onAutoMessage({data:e}){
  const w=watch;
  if(!e.evt||e.run!==w.run||!w.live)return;
  if(e.evt==='ended'){
-  w.live=false;
+  w.live=false;fxState();
   await endReadings(w);
   if(!activeRecorder(w))return;
   w.status=w.error||e.reason;updateAuto();if(tab===11)clipsPage();return
@@ -284,7 +284,7 @@ async function startWatch(key,options,clips=null,packOnly=false){
  const cfg=validCfg({...db.cfg,...(packOnly?{}:{capture:options}),...(clips?{clipPrefs:clips}:{})});
  await save({cfg},'',true);
  const s=rankService,m=rankMessage;resetAuto(s);rankMessage=m;
- const w=watch;w.profile=db;w.slot=users.active;w.packOnly=packOnly;w.tracker=packOnly||cfg.packLog?.follow?newPackTracker():null;w.opts=packOnly?options:cfg.capture;w.live=true;w.key=key;w.clips=clips;w.status='正在连接游戏窗口';w.started=Date.now();
+ const w=watch;w.profile=db;w.slot=users.active;w.packOnly=packOnly;w.tracker=packOnly||cfg.packLog?.follow?newPackTracker():null;w.opts=packOnly?options:cfg.capture;w.live=true;fxState();w.key=key;w.clips=clips;w.status='正在连接游戏窗口';w.started=Date.now();
  try{
   const problem=await api('watch',{slot:users.active,key,run:w.run,economy:!!w.opts.economy,clips,packOnly});
   if(w!==watch||!w.live)return;
@@ -292,12 +292,12 @@ async function startWatch(key,options,clips=null,packOnly=false){
   w.status=packOnly?w.tracker.status:'等待战绩结算画面';
   toast(w.replayError||(packOnly?'礼包追踪已开启 · 未启动战绩和录像':w.clips?'片段录像和结算识别已开启':'自动记录已启动，保持跃点运行即可'));
  }
- catch(err){w.live=false;w.status='启动失败 · '+err.message;throw err}
+ catch(err){w.live=false;fxState();w.status='启动失败 · '+err.message;throw err}
  finally{if(tab===7)autoPage();if(tab===11)clipsPage();syncUiPulse();updateAuto()}
 }
 async function stopWatch(){
  const w=watch;
- if(w.live){await api('unwatch');w.live=false;await endReadings(w);w.status=w.error||'本次自动记录已停止'}
+ if(w.live){await api('unwatch');w.live=false;fxState();await endReadings(w);w.status=w.error||'本次自动记录已停止'}
  if(sessionState.oneShot){sessionState.ended=Date.now();await api('liveAccess',{enabled:false})}
  if(tab===7)autoPage();if(tab===11)clipsPage();syncUiPulse();updateAuto();
 }

@@ -22,6 +22,7 @@ partial class Dashboard {
     void PublishPresence(bool present){
         if(gamePresent==present)return;
         gamePresent=present;
+        if(present)CancelCut();
         Send(new{evt="gamePresent",active=present});
     }
     bool RefreshPresence(){

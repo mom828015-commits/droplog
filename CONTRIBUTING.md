@@ -14,6 +14,20 @@
 - 只提交自有源码和去标识化测试。不要提交私人素材、服务密钥、SQLite 数据库、排行榜、配置、录屏、测试用户目录或二进制。
 - `node plugin/check.cjs` 校验插件。构建后运行 `node check-public.cjs` 校验资源缺失处理。原有 `src/tests.js` 包含对有授权内部资料的回归测试，不属于公开构建的必需输入。
 
+## 5.4 的入口
+
+`src/motion.js` 统一处理系统减少动态效果、档案切换、游戏前台与窗口可见性。动效始终可跳过，关闭时结果仍须完整可用。不要用常驻的逐帧刷新制作装饰。`src/Experience.cs` 负责启动偏好与只读检查，`src/ledger.js` 负责逐局净分。`src/studio.js` 与 `src/Slice.cs` 负责本地回放、选段和取消导出。标记只经 `ClipBuffer.UserPins` 存取。
+
+在 Windows 交互桌面使用 PowerShell 7，先构建一次，再分别运行 `./test-profiles.ps1 -Suite experience`、`touch`、`quiet`、`trial`、`netcards` 和 `signfield`。后面五个名称也作为 `-Suite` 的参数。`quiet` 从损坏的偏好启动，然后连续验证关闭、轻量与不播开场。OCR 测试依赖本地语言组件，记录错误数字、漏读和误收干扰图时需分开统计。
+
+要复测视频，请先按 README 生成试飞样片，再运行以下命令。使用自备的可信编码器，把路径换成实际位置。测试仅在本机隔离的 CHECK 窗口创建合成片段，`gestures` 只向该测试页面发送拖动事件。`studio` 输出目录可以再交给 `python tests/check-cut.py <目录>` 检查选段帧边界、音轨和源文件，需将 ffprobe、ffmpeg 加到 PATH。
+
+```powershell
+foreach ($suite in 'studio','showcase','gestures','pinmarks') {
+    ./test-profiles.ps1 -Suite $suite -FfmpegPath C:/ffmpeg/bin/ffmpeg.exe -SamplePath ./flight
+}
+```
+
 ## 5.2 的入口
 
 在 Windows 桌面中，用 PowerShell 7 分别执行 `./test-profiles.ps1 -Suite memory` 和 `./test-profiles.ps1 -Suite guards`。前者重启程序验证本地恢复，后者检查识别边界和预填确认。两者均使用独立的测试档案。
@@ -39,14 +53,14 @@
 ```powershell
 ./src/build.ps1 -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.3.2
+./release.ps1 -Repository owner/droplog -Tag v5.4.0
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.3.2
-git push origin v5.3.2
+git tag v5.4.0
+git push origin v5.4.0
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

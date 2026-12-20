@@ -25,7 +25,7 @@ function ringDensity(t){
  t.density={key,image};return image;
 }
 function ringDraw(){
- const t=ring,canvas=$('#rnCanvas');if(!canvas)return;
+ const t=ring,canvas=$('#rnCanvas');if(!canvas)return;fxUntrace(canvas);
  const c=canvas.getContext('2d'),cur=ringCurrent(),training=t.mode===0;
  const scale=t.free?t.free[2]:t.zoom&&cur?195/cur[2]:492/ringSize;
  const origin=t.free?t.free.slice(0,2):t.zoom&&cur?[300-cur[0]*scale,250-cur[1]*scale]:[54,4];

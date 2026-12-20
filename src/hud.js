@@ -1,7 +1,7 @@
 let inGame=false,redrawPending=false;
 function backgroundMode(on){
  if(on===inGame)return;
- inGame=on;syncUiPulse();
+ inGame=on;fxState();fxPaint();syncUiPulse();
  if(on){
   document.querySelectorAll('.replayVideo').forEach(v=>v.pause());
   return;
@@ -55,15 +55,20 @@ async function hudDialog(){
   $('.hudExample span').style.left=pin%2?'3%':'auto';$('.hudExample span').style.right=pin%2?'auto':'3%';
  };
  const choose=i=>{
+  const changed=i!==mode;
   mode=i;const sample=samples[i],img=$('.hudExample img');
   for(const b of $$('.hudSizes button'))b.setAttribute('aria-pressed',String(+b.dataset.hudSize===i));
   img.src='data:image/png;base64,'+sample.png;
   img.style.width=sample.width+'px';
   $('#hudSummary').textContent=notes[i];$('#hudPixels').textContent='1080p 下 '+sample.width+' × '+sample.height;
-  paint();
+  paint();if(changed)fxChange(img);
  };
  for(const b of $$('.hudSizes button'))b.onclick=()=>choose(+b.dataset.hudSize);
- $('#hudPin').onchange=$('#hudAlpha').oninput=paint;choose(mode);
+ $('#hudPin').onchange=()=>{
+  const img=$('.hudExample img'),from=img.getBoundingClientRect();
+  paint();fxBoxMove(img,from);
+ };
+ $('#hudAlpha').oninput=paint;choose(mode);
 }
 async function saveHud(){
  const enabled=$('#hudOn').checked;
@@ -74,14 +79,3 @@ async function saveHud(){
 window.chrome.webview.addEventListener('message',({data})=>{
  if(data.evt==='hud'&&watch.live)watch.clipText=data.notice;
 });
-function launchIntro(){
- const layer=$('#launch');
- if(!layer)return;
- if(matchMedia('(prefers-reduced-motion: reduce)').matches){layer.remove();return}
- layer.querySelector('.markIn').innerHTML=$('.brand svg').outerHTML;
- layer.classList.add('playing');
- const done=()=>{layer.remove();window.removeEventListener('keydown',done);};
- layer.addEventListener('pointerdown',done,{once:true});window.addEventListener('keydown',done,{once:true});
- layer.addEventListener('animationend',e=>{if(e.target===layer)done()});
- setTimeout(done,1600);
-}

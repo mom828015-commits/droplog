@@ -251,7 +251,7 @@ function parseLines(lines){
   // number) must not quietly turn into the much smaller 12.
   const malformed=/\d,(?!\d{3}(?:\D|$))|\d[.·•。~?…]\d/.test(value);
   let s=ocrClean(value).replace(/^[。·•]{1,2}(?=(?:净RP|总计RP|本局RP|TOTALRP|RPCHANGE|NETRP))/,'');
-  if(t.dash)s=s.replace(/^(.*)[一·•.](?=\d{1,4}(?:RP)?$)/,(word,label)=>
+  if(t.dash)s=s.replace(/^(.*)[一·•.、](?=\d{1,4}(?:RP)?$)/,(word,label)=>
    !label||netLabel.test(label)||cardCaption.test(label)?label+'-':word);
   return {...t,s:malformed||t.clipped?s.replace(/\d/g,'?'):s};
  }).filter(t=>t.s);

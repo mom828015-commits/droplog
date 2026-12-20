@@ -39,7 +39,8 @@ const roleColor=n=>colors[legends[names.indexOf(n)]?.[2]??0];
 const modal=$('#modal'),view=$('#view'),toastBox=$('#toast');
 let seq=0,waits=new Map(),toastId;
 function toast(msg){
- (modal.open?modal:document.body).append(toastBox);toastBox.textContent=msg;toastBox.classList.add('on');clearTimeout(toastId);toastId=setTimeout(()=>toastBox.classList.remove('on'),3600);
+ forgetChange();
+ (modal.open?modal:document.body).append(toastBox);toastBox.dataset.note=/错误|失败|不足|无法|未能|无效|请先|不可|未启动/.test(msg)?'warn':/成功|已保存|已开启|已核对|已恢复|已加入/.test(msg)?'done':'info';toastBox.textContent=msg;toastBox.classList.add('on');clearTimeout(toastId);toastId=setTimeout(()=>toastBox.classList.remove('on'),3600);
 }
 function api(cmd,data={}){
  const id=++seq;
@@ -50,12 +51,13 @@ window.chrome.webview.addEventListener('message',({data})=>{
  if(data.error)cb.reject(new Error(data.error));else cb.resolve(data.result);
 });
 window.addEventListener('unhandledrejection',e=>toast(e.reason.message||String(e.reason)));
-function shut(){if(paperDraft)paperRelease();if(modal.open)modal.close();document.body.append(toastBox)}
+function shut(){forgetChange();studioDispose();if(paperDraft)paperRelease();if(modal.open)modal.close();document.body.append(toastBox)}
 function dialog(title,body,wide=false){
+ const wasOpen=modal.open;forgetChange();studioDispose();modal.setAttribute('aria-label',title);
  if(title!=='纸鹤路书'&&paperDraft)paperRelease();
  document.body.append(toastBox);modal.className=wide?'wide':'';
  modal.innerHTML=`<div class="between dialoghead"><h2>${esc(title)}</h2>${btn('close','','close','icon','','关闭')}</div>${body}`;
- if(!modal.open)modal.showModal();modal.scrollTop=0;
+ if(!modal.open)modal.showModal();modal.scrollTop=0;fxPanel(wasOpen);
 }
 function bottom(label,extra=''){return `<div class="row bottom">${extra}<div class="grow"></div>${btn('close','取消','','text')}<button type="submit" class="primary">${label}</button></div>`}
 let db={rows:[],cfg:{},rev:0},real=null,busy=false,tab=0,mode=0,historyPage=0,rotKey='',period=0,metric=0;
@@ -116,6 +118,7 @@ function go(i){
  tab=i;shut();render();calendarPulse();$('main').scrollTop=0;memoPage(i);
 }
 function render(){
+ const fromNav=navMark===tab?null:fxMenuTop();
  publishDaily();armAlarm();syncUiPulse();
  renderNavigation();
  document.body.classList.toggle('simpleArt',db.cfg.hideGuide===true);
@@ -130,7 +133,7 @@ function render(){
  if(!real&&tab!==0)$('#title').insertAdjacentHTML('beforeend',accSwitchButton(false));
  rotKey='';
  [home,rotation,historyView,insights,handbook,settings,playerPage,autoPage,ladderPage,ringPage,esportsPage,clipsPage,packsPage,dropPage,navigatorPage][tab]();
- deskHeader();
+ deskHeader();fxRendered(fromNav);
  updateBadge();
  tick();
  ladderPulse();

@@ -71,7 +71,12 @@ const routes=()=>{
   ['档案对比','compare',accCompare,'对比 账号比较 战绩比较 小号'],
   ['使用记忆','clock',memoPanel,'上次操作 继续 草稿 恢复上次 记住页面 记忆 清空最近'],
   ['设置','tune',prefsPanel,'偏好 选项 切换 版本'],
-  ['冲分目标','trend',editPlan,'rp 计划 上分']
+  ['冲分目标','trend',editPlan,'rp 计划 上分'],
+  ['逐局 RP','bars',()=>rpBook(1),'排位 缺分 加减分 历史 趋势 曲线 每局 涨分 扣分'],
+  ['界面动效','motion',motionPanel,'动画 启动 开场 关闭 轻量 动效 设置 外观'],
+  ['开局检查','shield',flightPanel,'自检 录制 缺少 组件 检测 磁盘 空间 识别语言 OCR 漏分'],
+  ['识别自检','flash',()=>selfCheck(),'试读分数 本机 OCR 加减分 负号 结算 诊断 识别测试'],
+  ...(flightAvailable?[['试飞回放','play',studioSample,'试飞样片 纸鹤回航 练习 演示 截取 选段 视频']]:[])
  ];
 };
 function jumpTo(index){const target=routes()[index];if(target){shut();target[2]()}}

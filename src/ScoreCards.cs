@@ -438,3 +438,89 @@ sealed partial class FrameProbe {
         return null;
     }
 }
+
+// A compressed RP line can read "8 RP" after losing the sign and a leading
+// digit. Treat the token only as a suffix. Verify a labelled total, a complete
+// stroke and the digits on the original pixels. Never propagate a suffix alone.
+sealed partial class FrameProbe {
+    internal sealed class PartialTotal {
+        internal OcrLine Title,Line;
+        internal string Tail;
+    }
+    static readonly Regex RankedHead=new Regex(@"^(?:排名得分|排位得分|排位积分|排位赛战报|RANKEDSCORE|RANKEDSUMMARY|RANKEDPOINTS|比赛总结|比賽總結|MATCHSUMMARY|SQUADSUMMARY)$");
+    internal static PartialTotal FindPartial(OcrResult result){
+        if(result.Lines.Count<3||result.Lines.Count>55)return null;
+        OcrLine title=null,line=null;
+        bool ranked=false;
+        foreach(var l in result.Lines){
+            if(l.Words.Count==0)continue;
+            string s=l.Text.ToUpperInvariant().Replace(" ","").TrimEnd(':','：');
+            if(NotNet.IsMatch(s)||s.Contains("ENTRYCOST")||s.Contains("入场费")||s.Contains("入場費")||
+                s.Contains("商店")||s.Contains("大厅")||s.Contains("通行证")||s.Contains("CHALLENGE")||s.Contains("STORE"))return null;
+            if(RankedHead.IsMatch(s))ranked=true;
+            if(SplitCaption.IsMatch(s)){
+                if(title!=null)return null;
+                title=l;
+            }else if(s.EndsWith("RP",StringComparison.Ordinal)){
+                if(line!=null||l.Words.Count!=2||!Regex.IsMatch(l.Words[0].Text,@"^[0-9]{1,3}$")||
+                    !String.Equals(l.Words[1].Text,"RP",StringComparison.OrdinalIgnoreCase))return null;
+                line=l;
+            }
+        }
+        if(!ranked||title==null||line==null)return null;
+        var q=line.Words[0].BoundingRect;
+        var unit=line.Words[1].BoundingRect;
+        double x=title.Words.Min(w=>w.BoundingRect.X),y=title.Words.Min(w=>w.BoundingRect.Y);
+        double h=title.Words.Max(w=>w.BoundingRect.Height);
+        if(h<12||h>145||q.Height<15||q.Height<.72*h||q.Height>1.6*h||q.X<x+.21*h||q.X>x+2.5*h||
+            q.Y<y+1.1*h||q.Y>y+2.9*h||Math.Abs(q.Y-unit.Y)>.27*q.Height||Math.Abs(q.Height-unit.Height)>.29*q.Height||
+            unit.X<q.X+q.Width+.12*q.Height||unit.X>q.X+q.Width+q.Height)return null;
+        return new PartialTotal{Title=title,Line=line,Tail=line.Words[0].Text};
+    }
+    internal async Task<int?> ReadPartial(OcrEngine engine,PartialTotal pair,double angle){
+        if(pixels==null||unavailable||Double.IsNaN(angle)||Math.Abs(angle)>10)return null;
+        var digit=pair.Line.Words[0].BoundingRect;
+        var label=pair.Title.Words.Min(word=>word.BoundingRect.X);
+        double unit=digit.Height;
+        int left=(int)(label-.40*unit),top=(int)(digit.Y-.25*unit);
+        int w=(int)Math.Min(pair.Line.Words[1].BoundingRect.X-.10*unit,digit.X+digit.Width+.22*unit)-left;
+        int h=(int)Math.Ceiling(unit*1.5);
+        if(w<20||h<18||w>unit*6.4||w*h>197000)return null;
+        var crop=new FrameProbe{width=w,height=h,pixels=new byte[w*h]};
+        // Convert a small rectangle back to the source coordinates.
+        double theta=angle*(Math.PI/180.0),sn=Math.Sin(theta),cs=Math.Cos(theta);
+        int bright=0,dark=0;
+        for(int y=0;y<h;y++){
+            double xx=width*.5+(left-width*.5)*cs-(top+y-height*.5)*sn;
+            double yy=height*.5+(left-width*.5)*sn+(top+y-height*.5)*cs;
+            for(int x=0;x<w;x++,xx+=cs,yy+=sn){
+                int a=(int)Math.Round(xx),b=(int)Math.Round(yy);
+                if(a<0||b<0||a>=width||b>=height)return null;
+                byte tone=pixels[b*width+a];crop.pixels[y*w+x]=tone;
+                if(tone>166)bright++;else if(tone<89)dark++;
+            }
+        }
+        if(Math.Min(bright,dark)<unit*unit*.09)return null;
+        if(bright>dark)for(int i=0;i<w*h;i++)crop.pixels[i]=(byte)(255-crop.pixels[i]);
+        return await crop.PartialGlyphs(engine,unit,label-left,digit.X-left,pair.Tail);
+    }
+    async Task<int?> PartialGlyphs(OcrEngine engine,double unit,double label,double x,string tail){
+        const int level=158;
+        var parts=Runs(0,width-1,0,height-1,level);
+        if(parts.Count==0||parts.Count>5)return null;
+        int top=parts.Min(p=>p.Top),bottom=parts.Max(p=>p.Bottom),h=bottom-top+1;
+        if(h<.73*unit||h>1.18*unit||top<2||bottom>=height-2)return null;
+        SeparateMinus(parts,top,bottom,level);
+        if(parts.Count<2||parts.Count<tail.Length+1||parts.Count>tail.Length+2||parts.Count>5)return null;
+        int sign=Sign(parts[0],top,h,level);
+        if(sign==0||parts[0].Left<2||Math.Abs(parts[0].Left-label)>.32*h||parts.Last().Right>width-3)return null;
+        var nums=parts.Skip(1).ToArray();
+        if(Math.Abs(nums[nums.Length-tail.Length].Left-x)>.19*h||
+            nums.Any(p=>p.Height<h*.82||p.Width>h*.94||p.Width<h*.14)||
+            nums.Where((p,i)=>p.Left-parts[i].Right>1+h*.32).Any())return null;
+        int? n=await ReadNumber(engine,nums,top,h,level);
+        if(!n.HasValue||n.Value==0||!primaryRead||!n.Value.ToString().EndsWith(tail,StringComparison.Ordinal))return null;
+        if(n!=await ReadNumber(engine,nums,top,h,level,true))return null;
+        return sign*n.Value;
+    }
+}

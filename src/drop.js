@@ -98,7 +98,7 @@ function dzUpdate(){
  dzSchedule();
 }
 function dzSelect(i){
- dz.poi[dz.m]=i;dz.pin=null;dz.row=0;
+ dz.poi[dz.m]=i;dz.pin=null;dz.row=0;dz.cue=true;
  if(dz.z>1){dz.x=dzHome()[0];dz.y=dzHome()[1];dz.z=Math.min(2,dz.z)}
  dzUpdate();
 }
@@ -158,7 +158,7 @@ function dzEvents(c){
  };
 }
 function dzDraw(){
- const cv=$('#dzMap');if(!cv||tab!==13||!cv.clientWidth)return;
+ const cv=$('#dzMap');if(!cv||tab!==13||!cv.clientWidth)return;fxUntrace(cv);
  const c=cv.getContext('2d'),{w,h,side,scale,left,top,xy}=dzTransform(cv);
  const dpr=Math.min(2,devicePixelRatio);
  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
@@ -232,6 +232,13 @@ function dzDraw(){
   for(const o of dz.resources.shown)if(o.type===1)circle(...xy(o.p),5.2,'#49ffcb','#111923',1.5);
   if(pin)circle(...xy(pin.p),11,'#fff1','#fff',2);
  }
+ if(dz.cue){
+  dz.cue=false;
+  if(!dz.edit&&flightFx.level===2){
+   const pts=dz.mode===2?[xy(pin?.p||dzHome())]:(routes[dz.row]?.points||[dzHome()]).map(xy);
+   fxMap(cv,pts,w,h,dz.mode===2?'#ffe288':'#ffceb0');
+  }
+ }
  $('#dzRead').textContent=dz.edit?'点击增删标记':pin?(pin.refs?dropData[dz.m].refs[pin.refs[0]][0]+(pin.refs.length>1?' 等 '+pin.refs.length+' 份':''):['','我的标记','社区范围','推测搜索区'][pin.type])+' · '+(pin.type<2?dzBearing(dzHome(),pin.p):pin.name):dz.z>1?dz.z.toFixed(1)+'×  拖动平移':'滚轮缩放  ·  点击地名';
 }
 async function dzWrite(m,points,replace=false){
@@ -269,17 +276,18 @@ function dropAction(a,v){
   case 'dz-filter':
    shut();dz.source=n;dz.mode=2;dz.layer=1;dz.more=dz.only=false;dz.pin=null;dz.row=0;dzReset();break;
   case 'dz-poi':return dzSelect(n);
-  case 'dz-mode':dz.mode=n;dz.row=0;dz.pin=null;if(n===2)dz.layer=1;dzReset();break;
+  case 'dz-mode':dz.cue=true;dz.mode=n;dz.row=0;dz.pin=null;if(n===2)dz.layer=1;dzReset();break;
   case 'dz-extras':dz.extras=!dz.extras;dz.row=0;dzReset();break;
   case 'dz-only':dz.only=!dz.only;dz.pin=null;dz.layer=1;dzReset();break;
   case 'dz-path':{
+   dz.cue=true;
    dz.row=n;dz.pin=null;
    const points=dz.paths[n].points,xx=points.map(p=>p[0]),yy=points.map(p=>p[1]);
    dz.x=(Math.min(...xx)+Math.max(...xx))/2;dz.y=(Math.min(...yy)+Math.max(...yy))/2;
    dz.z=dzLimit(9200/Math.max(Math.max(...xx)-Math.min(...xx),Math.max(...yy)-Math.min(...yy)),1.35,3.5);
    break;
   }
-  case 'dz-point':dz.pin=dz.resources.nearest[n].p;dz.x=dz.pin[0];dz.y=dz.pin[1];dz.z=2.6;dz.layer=1;break;
+  case 'dz-point':dz.cue=true;dz.pin=dz.resources.nearest[n].p;dz.x=dz.pin[0];dz.y=dz.pin[1];dz.z=2.6;dz.layer=1;break;
   case 'dz-layer':dz.only=false;dz.layer=n;dz.pin=null;break;
   case 'dz-label':dz.names=!dz.names;break;
   case 'dz-edit':

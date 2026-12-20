@@ -144,7 +144,7 @@ function ringChoose(p){
  if(t.mode===0){
   if(t.answer)return;
   if(ringDist(p,cur)>cur[2])return toast('请点白圈里面，选一个能提前到达的位置。');
-  t.pick=p;ringPanel();
+  t.pick=p;ringPanel();fxRing();
  }else if(t.mode===1){
   if(t.editing){
    const r=Math.round(ringDist(cur,p));
@@ -277,6 +277,6 @@ async function ringAction(a,v){
  case 'ring-plan':return ringCountdown();
  default:return;
  }
- if(tab===9)ringPage();
+ if(tab===9){ringPage();if(a==='ring-submit')fxRing(true);else if(a==='ring-next'||a==='ring-other')fxChange($('#rnSide'))}
 }
 

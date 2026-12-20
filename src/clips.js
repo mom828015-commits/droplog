@@ -168,6 +168,8 @@ function clipControls(){
 }
 function clipCover(){
  const last=clipRows[0];
+ if(!last&&flightAvailable)return `<button type="button" data-act="studio-sample" class="clipCover flightCover" style="--cover:url('${flightDemo.thumb}')">
+ <span class="clipKicker">回放练习　/　18 秒</span><i class="clipPlay">${icon('play',26,'currentColor')}</i><span class="coverLabel"><strong>纸鹤回航</strong>试试跳转标记和截取片段</span></button>`;
  if(!last)return `<div class="clipCover blank" style="--cover:url('${sceneMap(maps[1])}')"><div class="clipKicker"><i></i> REPLAY　/　LOCAL</div>
  <h2>精彩操作<span>下饭时刻</span></h2><p>自动保留关键画面，也可手动保存刚才的操作。</p></div>`;
  return `<button type="button" data-act="clip-play" data-v="${last.name}" class="clipCover" style="--cover:url('${last.thumb}')">
@@ -192,7 +194,7 @@ async function loadClips(){
  $('#clipLead').innerHTML=clipCover();$('#clipList').innerHTML=clipListMarkup();
 }
 function clipsPage(){
- if(real){view.innerHTML='<div class="panel">'+empty('当前为演示模式','退出演示后才能录制或查看本机片段。',btn('demo','退出演示','close'))+'</div>';return}
+ if(real){view.innerHTML='<div class="panel">'+empty('当前为演示模式','退出演示后才能录制或查看本机片段。',(flightAvailable?btn('studio-sample','试飞回放','play','primary'):'')+btn('demo','退出演示','close'))+'</div>';return}
  if(clipOwner!==users.active){clipRows=[];clipPageNo=clipFilter=0}
  view.innerHTML=`<div id="deskRecorder"></div><div class="clipDeck"><section id="clipLead">${clipCover()}</section><section class="panel clipSettings" id="clipSetup">${clipControls()}${watch.live&&watch.replayError?`<p class="clipProblem">${esc(watch.replayError)}</p>`:''}</section></div>
  <details class="panel clipRules"><summary>如何判定精彩与下饭操作？</summary>
@@ -220,7 +222,9 @@ async function clipMeter(){
   $('#clipStatus').textContent=info.writing?'正在处理片段…':watch.clipText||'等待击倒、淘汰或夺冠提示';
  }finally{clipChecking=false}
 }
-async function clipsAction(a,v){
+async function clipsAction(a,v,el){
+ if(a==='clip-seek')return seekMoment(+v,el);
+ if(replayDesk?.saving&&['clip-trash','clip-external'].includes(a))return toast('请先等待或取消这次导出。');
  if(real)return;
  if(a==='clip-start'){
   const clips=clipOptions({game:$('#clipGame').checked,quality:+get('clipQuality'),engine:+get('clipEngine'),seconds:+get('clipSeconds'),good:$('#clipGood').checked,bad:$('#clipBad').checked,results:$('#clipResults').checked});
@@ -236,7 +240,7 @@ async function clipsAction(a,v){
  if(a==='clip-clean')return cleanVideos();
  if(a==='clip-clean-review')return confirmClean();
  if(a==='clip-clean-execute')return executeClean();
- if(a==='clip-seek')return seekMoment(+v);
+
  if(a==='clip-filter'||a==='clip-page'){
   if(a==='clip-filter'){clipFilter=+v;clipPageNo=0}else clipPageNo=Math.max(0,clipPageNo+Number(v));
   $('#clipList').innerHTML=clipListMarkup();return;
@@ -268,11 +272,7 @@ async function clipsAction(a,v){
  }
 
  if(a==='clip-external'||x.format!=='mp4')return api('clipOpen',{slot:users.active,name:x.name});
- if(a==='clip-play'){
- dialog(clipTypes[x.kind]+' · '+clipReasons[x.why],`<video class="replayVideo" autoplay controls playsinline src="${x.url}" poster="${x.thumb}"></video>
- <div class="moments" id="clipMoments"></div><div class="between wrap top"><small class="muted">${seasonDate(x.at)}　·　${x.resolution}　·　${x.size}</small><div class="row"><span id="playerStar">${bookmarkButton(x,true)}</span>${btn('clip-trash','删除','replayTrash','warn sm',x.name)}${btn('clip-external','系统播放器','link','soft sm',x.name)}</div></div>`,true);
-  await loadMarkers(x);
- }
+ if(a==='clip-play')return studioOpen(x);
 }
 window.chrome.webview.addEventListener('message',({data:e})=>{
  if(e.evt!=='clip'||e.slot!==users.active||real)return;
@@ -309,6 +309,10 @@ async function toggleBookmark(x){
   if($('#clipList'))$('#clipList').innerHTML=clipListMarkup();
   const mark=$('#playerStar');
   if(mark&&mark.firstElementChild?.dataset.v===x.name)mark.innerHTML=bookmarkButton(x,true);
+  if(starred){
+   const star=$$('[data-act="clip-star"][aria-pressed="true"]').find(b=>b.dataset.v===x.name&&(modal.open?modal.contains(b):view.contains(b)));
+   fxFlag(star?.querySelector('svg'));
+  }
   toast(starred?'已收藏，整理时会跳过这段':'已取消收藏');
  }finally{clipStarring=false}
 }
@@ -360,18 +364,4 @@ async function executeClean(){
   clipCleaning=false;
   if(tab===11&&clipOwner===slot&&!real)await loadClips();
  }
-}
-async function loadMarkers(x){
- const target=$('#clipMoments'),slot=clipOwner;
- const cues=await api('clipCues',{slot,name:x.name}).catch(()=>[]);
- if(!target?.isConnected||!modal.open||slot!==users.active||real)return;
- const items=cues.filter(([why,t])=>Number.isInteger(why)&&why>=0&&why<clipReasons.length&&Number.isInteger(t)&&t>=0&&t<=parseFloat(x.duration)*1000+50);
- if(!items.length)return;
- target.innerHTML='<small>点击从标记前 3 秒回看</small>'+items.map(([why,ms])=>btn('clip-seek',(ms/1000).toFixed(1)+'s · '+clipReasons[why],'flag','soft sm',ms)).join('');
-}
-function seekMoment(ms){
- const v=$('.replayVideo');
- if(!modal.open||!v||!Number.isFinite(ms))return;
- v.currentTime=Math.min(Math.max(0,ms/1000-3),v.duration||60);
- v.play().catch(()=>toast('请点播放继续'));
 }

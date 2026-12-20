@@ -42,7 +42,7 @@ function renderReviewDock(){
  const pending=db.rows.reduce((n,r)=>n+(r.review?1:0),0);
  const sub=tab===2?'上方统计只含已确认对局。点一行看详情，点铅笔修改。':'仅统计已确认的对局。';
  $('#sub').textContent=sub;
- view.insertAdjacentHTML('afterbegin',`<section id="reviewDock" class="between wrap"><div class="row">${btn('desk-session','本次小结','trend','soft sm')}
+ view.insertAdjacentHTML('afterbegin',`<section id="reviewDock" class="between wrap"><div class="row">${btn('desk-session','本次小结','trend','soft sm')}${btn('rp-book','逐局 RP','bars','soft sm',1)}
  ${btn('desk-pending','待核对 '+pending,'note',pending?'soft sm deskPending':'text sm')}</div>
  <div class="row">${!real?btn('desk-open','批量识别','photo','text sm'):''}${btn('nav-share','战报分享卡','arrowUp','text sm')}</div></section>`);
 }
@@ -61,8 +61,14 @@ async function acceptPending(id,el){
  const more=$('#reviewQueue')||db.rows.filter(v=>v.review).length>1;
  el.disabled=true;
  try{
-  await save({rows:[{...r,review:false}]},'已核对，计入统计');
-  if(more&&(db.rows.some(v=>v.review)||db.cfg.inbox?.length))reviewPending();
+  const before=fxMeasureQueue(),profile=db,after={...r,review:false};
+  const scroll=modal.scrollTop;
+  await save({rows:[after]},real?'已核对，计入统计':'');
+  if(profile!==db)return;
+  if(more&&(db.rows.some(v=>v.review)||db.cfg.inbox?.length)){
+   reviewPending();modal.scrollTop=scroll;fxSettleQueue(before);
+  }
+  if(!real&&db.rows.includes(after))offerReverse(r,'accept',after);
  }finally{el.disabled=false}
 }
 function rpChart(rows){
@@ -93,6 +99,7 @@ function sessionReport(limit=0){
  <div class="deskReviewList">${rows.map(r=>reviewRow(r)).join('')}</div>`:
  empty('打完第一局再来看','可以先试试示例数据，也可以录入已有战绩。',btn('new','手动记录','plus','primary')+(real?'':btn('demo','看看示例','play','soft')))}</section>`,true);
  const chart=$('.deskChart');
+ if(chart&&flightFx.level===2)fxTween(chart.querySelector('polyline'),[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],380);
  if(!real&&rows.length)showClipLinks(rows,$('#visitDiary')).catch(()=>{});
  if(chart)chart.onkeydown=e=>{
   if(e.target.tagName==='circle'&&['Enter',' '].includes(e.key)){e.preventDefault();detailReview(e.target.dataset.v)}

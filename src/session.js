@@ -59,7 +59,7 @@ async function sessionSetup(spec=null){
  if(profile!==db||real||watch.live)return;
  dialog('开启自动记录',`<div id="sessionPanel">
  <div class="acctNow">${icon('person',15)}<span>战绩保存到　<b>${esc(accName(accProfile()))}</b></span>${btn('acct-open','换档案','swap','text sm')}</div>
- <div class="sessionLead">${icon('circlePlay',27)}<div><b>${found.length?'已检测到 Apex':'可以先开启，再进游戏'}</b><p>${packOnly?'只追踪礼包库存，停止后可重新选择。':'自动读取结算和净 RP。识别不清的对局会标为待核对。'}</p></div></div>
+ ${flightLead(found,packOnly)}
  ${found.length>1?`<label>选择游戏窗口<select id="sessionWindow"><option value="">请选择</option>${found.map((w,i)=>`<option value="${w.key}">${esc(w.name)} · 窗口 ${i+1}${w.paused?'（最小化）':''}</option>`).join('')}</select></label>`:''}
  ${packOnly?'':`<div class="sessionIdentity"><label>游戏昵称 <small>选填，帮助找出自己那一栏</small><input id="deskAlias" maxlength="48" placeholder="可稍后填写" value="${esc(settings.nickname)}"></label>
  <label>常玩模式${select('deskMode',modes,settings.mode)}</label></div>
@@ -79,7 +79,13 @@ async function sessionSetup(spec=null){
   $('#deskAlias').oninput=sync;sync();
  }
  if(spec?.key&&$('#sessionWindow')&&found.some(x=>x.key===spec.key))$('#sessionWindow').value=spec.key;
- if(record)record.onchange=()=>{$('#deskMedia').hidden=!record.checked};
+ const flight=$('#flightStrip');flight._opt=prefs;
+ flight.ontoggle=()=>{if(flight.open)fxChange(flight.querySelector('.flightBody'))};
+ flightProbe(flight,prefs);
+ if(record)record.onchange=()=>{
+  const media=$('#deskMedia');media.hidden=!record.checked;
+  flight._paint?.();if(record.checked)fxChange(media);
+ };
  $('#sessionConfirm').onclick=async e=>{
   const b=e.currentTarget;b.disabled=true;
   try{

@@ -123,7 +123,7 @@
    const img=new Image();img.src=sceneMap(m);await img.decode();
    await test(img.naturalWidth===1280&&img.naturalHeight>=400,'embedded rotation scene '+m);
   }
-  await test(!!$('#timer')&&!!$('#boardStrip')&&!!$('.homeDeck .seasonStrip')&&!!$('.today .stats')&&parseFloat($('#elapsed').style.width)<=100,'home rotation, ranked and daily summary');
+  await test(!!$('#timer')&&!!$('#boardStrip')&&!!$('.homeDeck .seasonStrip')&&!!$('.today .firstFlight')&&!!$('.today [data-act="flight-panel"]')&&!!$('.today [data-act="new"]')&&parseFloat($('#elapsed').style.width)<=100,'home rotation, ranked and first-game actions');
   $('#rail').click();await test(document.body.classList.contains('folded')&&$('#rail').getAttribute('aria-expanded')==='false','collapse sidebar without losing page');
   $('#rail').click();manualRail=null;paintRail();
   document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true,cancelable:true}));

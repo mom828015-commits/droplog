@@ -1,0 +1,8 @@
+case "testPointer":{
+    string kind=(string)req["kind"];
+    if(kind!="mouseMoved"&&kind!="mousePressed"&&kind!="mouseReleased")throw new ArgumentException("Test pointer");
+    var packet=new{type=kind,x=Convert.ToDouble(req["x"]),y=Convert.ToDouble(req["y"]),
+        button="left",buttons=kind=="mouseReleased"?0:1,clickCount=kind=="mouseMoved"?0:1};
+    await browser.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",json.Serialize(packet));
+    break;
+}
