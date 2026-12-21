@@ -19,7 +19,7 @@ function sessionStatus(){
  if(w.live)return [w.clips?'正在录制':'正在识别',w.packOnly?'正在记录开包':w.clips?'正在记录对局和高光':'正在自动记战绩',w.packOnly?'礼包数量变化后会自动核对。':liveSummary(w),'停止联动','desk-off','close'];
  if(s.armed)return ['已准备好','等待 Apex 启动',s.reason||'发现游戏窗口后自动开始，不用再回来点。','取消等待','desk-off','close'];
  if(s.reason)return ['需要处理','记录暂未开始',s.reason,'检查设置','desk-link','tune'];
- if(s.ended&&s.last)return ['已结束','本次对局小结',w.lastRP?liveSummary(w):'可以核对遗漏的分数，回看留下的片段。','查看小结','desk-session','trend'];
+ if(s.ended&&s.last)return ['已结束','本次对局小结',w.lastRP||w.drafted?liveSummary(w):'可以核对遗漏的分数，回看留下的片段。','查看小结','desk-session','trend'];
  return [gamePresent?'已找到游戏':s.allowed?'已允许本次联动':'仅限复盘',gamePresent?'开始记这一局':'自动记录对局',
  gamePresent?'开启后自动读取结算，分数和战绩保存在本机。':'先开记录，再进游戏。赛后看战绩。','开启自动记录','desk-link','circlePlay'];
 }

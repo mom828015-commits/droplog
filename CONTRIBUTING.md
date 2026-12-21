@@ -14,6 +14,14 @@
 - 只提交自有源码和去标识化测试。不要提交私人素材、服务密钥、SQLite 数据库、排行榜、配置、录屏、测试用户目录或二进制。
 - `node plugin/check.cjs` 校验插件。构建后运行 `node check-public.cjs` 校验资源缺失处理。原有 `src/tests.js` 包含对有授权内部资料的回归测试，不属于公开构建的必需输入。
 
+## 5.4.1 逐局 RP 测试
+
+- `RankHud.cs` 从授权窗口的同一帧取数字，`RankLobby.cs` 复核大厅左下角的进度，`rankhud.js` 负责按档案暂存、分局和核对。`RankReplay.cs` 只在赛后处理选中的本机原片。
+- 运行 `./tests/test-badges.ps1` 检查合成数字与干扰项。该检查也在 Windows CI 中运行。请保留检测不到和读错的区别。
+- 从 Windows 交互式桌面运行 `./test-profiles.ps1 -Suite rankdraft` 检查秒排、同分、回大厅、单帧结算、手动核对和跨档案隔离。
+- 运行 `./test-profiles.ps1 -Suite replayrank -FfmpegPath 'D:\tools\ffmpeg.exe'` 可在独立目录生成测试片段，检查变分定位、原片完整性和取消。请使用可信且支持 libx264 的 FFmpeg。
+- 请提交可复现的合成样本。真实比赛截图、原始识别文本、个人录像和档案文件请保留在本机。
+
 ## 5.4 的入口
 
 `src/motion.js` 统一处理系统减少动态效果、档案切换、游戏前台与窗口可见性。动效始终可跳过，关闭时结果仍须完整可用。不要用常驻的逐帧刷新制作装饰。`src/Experience.cs` 负责启动偏好与只读检查，`src/ledger.js` 负责逐局净分。`src/studio.js` 与 `src/Slice.cs` 负责本地回放、选段和取消导出。标记只经 `ClipBuffer.UserPins` 存取。
@@ -53,14 +61,14 @@ foreach ($suite in 'studio','showcase','gestures','pinmarks') {
 ```powershell
 ./src/build.ps1 -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.4.0
+./release.ps1 -Repository owner/droplog -Tag v5.4.1
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.4.0
-git push origin v5.4.0
+git tag v5.4.1
+git push origin v5.4.1
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

@@ -39,17 +39,18 @@ function reviewRow(r,confirm=false){
  ${confirm?`<div class="row">${btn('edit',missing?'补全':'修改','edit','text sm',r.id)}${action}</div>`:''}</div>`;
 }
 function renderReviewDock(){
- const pending=db.rows.reduce((n,r)=>n+(r.review?1:0),0);
+ const pending=rankAttention();
  const sub=tab===2?'上方统计只含已确认对局。点一行看详情，点铅笔修改。':'仅统计已确认的对局。';
  $('#sub').textContent=sub;
  view.insertAdjacentHTML('afterbegin',`<section id="reviewDock" class="between wrap"><div class="row">${btn('desk-session','本次小结','trend','soft sm')}${btn('rp-book','逐局 RP','bars','soft sm',1)}
  ${btn('desk-pending','待核对 '+pending,'note',pending?'soft sm deskPending':'text sm')}</div>
- <div class="row">${!real?btn('desk-open','批量识别','photo','text sm'):''}${btn('nav-share','战报分享卡','arrowUp','text sm')}</div></section>`);
+ <div class="row">${!real?btn('desk-open','批量识别','photo','text sm'):''}${btn('nav-share','战报分享卡','arrowUp','text sm')}</div></section>${rankStrip()}`);
 }
 function reviewPending(){
  memoTask(23);
  const rows=db.rows.filter(r=>r.review),inbox=db.cfg.inbox||[];
- dialog('待核对对局',`<section id="reviewQueue"><p class="hint">${rows.length?'有 '+rows.length+' 局尚未计入统计。先核对数字和所属玩家，缺少的项目可以留空。':inbox.length?'结算只短暂出现或与附近记录重叠。请核对后合并或单独保存。':'没有需要核对的对局。'}</p>
+ dialog('待核对对局',`<section id="reviewQueue"><p class="hint">${rows.length?'有 '+rows.length+' 局尚未计入统计。先核对数字和所属玩家，缺少的项目可以留空。':inbox.length?'结算只短暂出现或与附近记录重叠。请核对后合并或单独保存。':rankDrafts().length?'局中暂存只代表当时的分数，确认净分后才计入统计。':'没有需要核对的对局。'}</p>
+ ${rankStrip()}
  ${inbox.slice(0,8).map(x=>`<div class="between wrap top"><span>${esc(matchBrief(x.row))}<small class="muted">　${esc(x.reason)}</small></span>${btn('fusion-cue','核对','note','soft sm',x.row.id)}</div>`).join('')}
  <div class="deskReviewList">${rows.slice(0,30).map(r=>reviewRow(r,true)).join('')}</div>
  <div class="between wrap top"><small class="muted">${rows.length>30?'先显示最近 30 局，确认后自动补入。':'只有你确认后才会计入统计。'}</small>${btn('close','完成','','soft sm')}</div></section>`,true);
@@ -65,7 +66,7 @@ async function acceptPending(id,el){
   const scroll=modal.scrollTop;
   await save({rows:[after]},real?'已核对，计入统计':'');
   if(profile!==db)return;
-  if(more&&(db.rows.some(v=>v.review)||db.cfg.inbox?.length)){
+  if(more&&(db.rows.some(v=>v.review)||db.cfg.inbox?.length||rankDrafts().length)){
    reviewPending();modal.scrollTop=scroll;fxSettleQueue(before);
   }
   if(!real&&db.rows.includes(after))offerReverse(r,'accept',after);
@@ -87,17 +88,22 @@ function rpChart(rows){
 }
 function sessionReport(limit=0){
  memoTask(20,limit);
- const now=Date.now(),rows=limit?db.rows.filter(r=>r.at<=now).slice(0,limit):visitRows(db.rows,now);
+ const now=Date.now(),drafts=!limit&&!real?rankDrafts():[];
+ const recent=drafts.length?visitRows([...db.rows,...drafts].sort((a,b)=>b.at-a.at),now):null;
+ const rows=limit?db.rows.filter(r=>r.at<=now).slice(0,limit):recent?recent.filter(r=>!r.key):visitRows(db.rows,now);
+ const staged=recent?recent.filter(r=>r.key):[];
  const confirmed=rows.filter(r=>!r.review),n=rows.length-confirmed.length;
- const label=limit?'最近 '+rows.length+' 局':rows.length&&now-rows[0].at>=3600000?'上次小结':'本次小结';
- const time=rows.length?fmt(rows.at(-1).at)+' 至 '+fmt(rows[0].at):'还没有记录';
+ const label=limit?'最近 '+rows.length+' 局':(recent||rows).length&&now-(recent||rows)[0].at>=3600000?'上次小结':'本次小结';
+ const period=recent||rows;
+ const time=period.length?fmt(period.at(-1).at)+' 至 '+fmt(period[0].at):'还没有记录';
  dialog(label,`<section id="visitDiary"><div class="between wrap">
  ${segment('desk-range',['最近一次','近 10 局','近 30 局'],[0,10,30].indexOf(limit))}<small class="muted">${time}</small></div>
+ ${rankStrip(false,staged)}
  ${rows.length?`${stats(confirmed)}${rpChart(rows)}
  <div class="between wrap"><p class="hint">${limit?'只统计已确认对局。':'对局间隔达到一小时就另算一次。'}点击一局查看录像和详细数据。</p>
  ${n?btn('desk-pending',n+' 局待核对','next','soft sm'):''}</div>
  <div class="deskReviewList">${rows.map(r=>reviewRow(r)).join('')}</div>`:
- empty('打完第一局再来看','可以先试试示例数据，也可以录入已有战绩。',btn('new','手动记录','plus','primary')+(real?'':btn('demo','看看示例','play','soft')))}</section>`,true);
+ staged.length?'<p class="hint">目前只读到局中 RP。点上方分数核对结算值，确认后会出现在战绩里。</p>':empty('打完第一局再来看','可以先试试示例数据，也可以录入已有战绩。',btn('new','手动记录','plus','primary')+(real?'':btn('demo','看看示例','play','soft')))}</section>`,true);
  const chart=$('.deskChart');
  if(chart&&flightFx.level===2)fxTween(chart.querySelector('polyline'),[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],380);
  if(!real&&rows.length)showClipLinks(rows,$('#visitDiary')).catch(()=>{});
@@ -128,13 +134,14 @@ function detailReview(id){
  const sameMaps=db.rows.filter(x=>!x.review&&x.at<r.at&&x.map===r.map&&x.mode===r.mode&&x.damage!=null).slice(0,10);
  const d=sameMaps.length>=3&&r.damage!=null?Math.round(r.damage-avg(sameMaps,'damage')):null;
  const fields=[['击杀',r.kills],['助攻',r.assists],['伤害',r.damage],['死亡',r.deaths]];
- const missing=r.legend==='待确认'||r.map==='待确认';
+ const missing=r.legend==='待确认'||r.map==='待确认',tentative=draftFor(r);
  dialog(confirmed?'对局详情':'请核对这一局',`<section id="deskMatch">
  <div class="deskMatchBanner" ${a.art?`style="--match-art:url('${a.art}')"`:''}>
- <div><small>${fmt(r.at)}　·　${esc(r.mode)}　·　${r.origin==='auto'?'自动识别':'自行记录'}</small>
+ <div><small>${fmt(r.at)}　·　${esc(r.mode)}　·　${r.origin==='auto'?sourceLabel(r):'自行记录'}</small>
  <h2>${replayTitle(r)}</h2></div>
  <strong>${r.place?'#'+r.place:'—'}</strong>${r.mode===modes[0]?`<b>${amount(r.rp)} RP</b>`:''}</div>
  <div class="deskNumbers">${fields.map(([k,v])=>`<div><span>${k}</span><b>${nfmt(v)}</b></div>`).join('')}</div>
+ ${tentative?`<div class="between wrap top"><small>局中读到 ${signed(tentative.rp)} RP · 尚未确认净分</small>${btn('draft-edit','核对净分','next','soft sm',tentative.key)}</div>`:''}
  ${confirmed&&d!=null?`<p class="hint">与此前同地图同模式 ${sameMaps.length} 局的平均伤害相比，${d===0?'本局持平':d>0?'本局高 '+d:'本局低 '+(-d)}。</p>`:''}
  ${r.tag||r.note?`<p class="deskNote">${r.tag?`<b>${esc(r.tag)}　</b>`:''}${esc(r.note)}</p>`:''}
  ${confirmed?'':`<p class="hint">${rpOnly(r)?'确认后只计入场次和净 RP，击杀、伤害等保持空白。':missing?'先补全地图与传奇，再确认这局。':'确认玩家和数值无误后再计入统计。'}</p>`}

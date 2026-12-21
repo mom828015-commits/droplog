@@ -22,7 +22,7 @@ function studioDispose(){
  const s=replayDesk;if(!s)return;
  replayDesk=null;
  studioReleaseDrag(s,false);s.bind.abort();studioStill(s);studioDisarm(s);s.video.pause();
- if(s.saving)api('clipSliceCancel').catch(()=>{});
+ if(s.saving||s.readRank)api('clipSliceCancel').catch(()=>{});
  if(s.video.hasAttribute('src')){s.video.removeAttribute('src');s.video.load()}
 }
 function studioActive(s){
@@ -63,6 +63,7 @@ function studioBody(x){
  <button type="button" data-act="studio-pin" class="soft sm" disabled title="在当前画面添加${x.sample?'临时':''}标记 · M">${icon('flagMark',15)}<span>标记此刻</span><kbd>M</kbd></button>
  <div id="clipMoments"></div>
  <div id="noCue" hidden>这段没有标记。拖动下方进度条，选中想重看的位置。</div>
+ ${x.sample?'':`<div id="clipRank">${btn('studio-rp','查看回放 RP','bars','soft sm','','只读本机录像中的局中分数，不写入战绩')}</div>`}
  <div class="studioEyes">${btn('studio-quick',x.sample?'只看穿环':'只看交火','bolt','soft sm','','跳过标记以外的空档')}${btn('studio-loop','循环这波','loop','soft sm','','循环当前标记前 3 秒至后 4.25 秒')}</div></div>
  <div id="cutPanel" hidden>
  <div class="between"><b>选段</b>${btn('studio-back','返回标记','back','text sm')}</div>
@@ -93,7 +94,7 @@ function studioModes(s){
   b.setAttribute('aria-pressed',String(on));
   if(key==='quick')b.disabled=s.fights.length===0||s.failed;
   if(key==='loop')b.disabled=!s.cues.length||s.failed;
-  if(key==='edit')b.disabled=s.saving||s.failed||!s.canEdit;
+  if(key==='edit')b.disabled=s.saving||s.readRank||s.failed||!s.canEdit;
  }
  s.root.querySelectorAll('[data-act="studio-cue"]').forEach(b=>b.disabled=!s.cues.length||s.failed);
  s.root.classList.toggle('editing',s.edit);
@@ -247,6 +248,11 @@ function studioAction(a,v){
  if(s.saving||s.failed||s.drag)return;
  const movie=s.video;
  switch(a){
+  case 'studio-rp':return studioRanks(s);
+  case 'studio-rp-at':{
+   const cue=s.rankPoints?.[Number(v)];if(!cue||s.edit)return;
+   s.quick=false;s.loop=null;studioModes(s);s.video.pause();studioGoto(s,cue[0]/1000);return;
+  }
   case 'studio-pin':return studioPin(s);
   case 'studio-unpin':return studioPin(s,+v);
   case 'studio-save':return studioSave(s);

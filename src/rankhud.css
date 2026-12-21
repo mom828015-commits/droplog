@@ -1,0 +1,28 @@
+.rankStrip,.rankLead,.rankValues,.rankValue,.rankEvidence,.rankItem,.rankItem>div,.rankEvidence>div{display:flex;align-items:center}
+.rankStrip,.rankEvidence{gap:14px;background:var(--surface,#ffffff04);border:1px solid var(--line);border-radius:14px;padding:12px 15px;margin:10px 0}
+.rankLead,.rankItem>div,.rankEvidence>div{align-items:flex-start;flex-direction:column;gap:4px}
+.rankStrip small,.rankDraftList small,.rankEvidence small{font-size:11px;color:var(--mut);line-height:1.35}
+.rankValues{gap:8px;flex:1;min-width:0;overflow:auto;scrollbar-width:thin}
+button.rankValue{flex:none;flex-direction:column;gap:3px;min-width:82px;padding:6px 11px;border:1px solid transparent;border-radius:9px;background:var(--mark)}
+button.rankValue b{font-weight:650;color:var(--delta);font-size:16px;font-variant-numeric:tabular-nums}
+button.rankValue small{color:inherit;opacity:.82}
+button.rankValue:is(:hover,:focus-visible){outline:none;border-color:var(--delta)}
+.rankEvidence>div,.rankItem>div{flex:1}
+.rankItem,.rankEvidence{font-variant-numeric:tabular-nums}
+.rankItem{gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}
+.rankItem strong,.rankEvidence strong{font-size:19px}
+#rankEdit label{display:grid;gap:8px}
+.rankConfirm{align-items:flex-end;gap:10px;margin-top:14px}
+.rankConfirm input{font-size:17px}
+.rankConfirm button{min-height:40px}
+@media(max-width:960px){.rankStrip{padding:10px;gap:9px}.rankLead{font-size:13px}button.rankValue{padding:6px 8px;min-width:72px}}
+
+#clipRank{flex:none}
+#clipRank small{display:block;color:var(--mut);line-height:1.5}
+#clipRank>.soft{width:100%;justify-content:center}
+.rankTrail{display:flex;gap:6px;margin-top:5px;overflow:auto;scrollbar-width:thin}
+.rankTrail button{flex:none}
+
+button.rankValue.rankTemp{border:1px dashed var(--delta);background:transparent}
+.rankStrip .rankValue.rankTemp small{opacity:1;color:var(--mut)}
+.deskRoot>.rankStrip{margin:0}

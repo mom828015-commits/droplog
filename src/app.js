@@ -70,9 +70,12 @@ async function save(change,msg='保存成功',background=false){
  if(busy)throw new Error('正在保存，请稍后再试。');
  busy=true;
  try{
+  const aligned=alignRankDrafts(change);
   if(change.cfg)change.cfg=validCfg(change.cfg);
   if(change.rows)change.rows.forEach(validRow);
   if(!real)db.rev=await api('save',{...change,rev:db.rev,slot:users.active});
+  rankDraftCommitted(aligned);
+  const rankChange=!!change.cfg&&(db.cfg.rankDrafts?.[0]?.at!==change.cfg.rankDrafts?.[0]?.at||db.cfg.rankDrafts?.length!==change.cfg.rankDrafts?.length);
   if(change.cfg)db.cfg=change.cfg;
   const add=change.rows||[];
   if(add.length||change.del){
@@ -85,7 +88,7 @@ async function save(change,msg='保存成功',background=false){
    if(inGame||document.hidden){redrawPending=true;return}
    if(tab===7)updateAuto();
    else if(!modal.open&&[0,1,2,3,14].includes(tab)){
-    if(add.length||change.del)render();
+    if(add.length||change.del||rankChange)render();
     else if(tab===0){if($('#autoBar'))refreshPanel($('#autoBar'),barInner());boardPaint()}
    }
    updateBadge();

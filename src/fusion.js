@@ -34,6 +34,12 @@ function enrich(a,b){
 }
 function proof(r,config=db.cfg){return config.receipts?.find(i=>i.id===r.id)}
 function sourceLabel(r){
+ const via=db.cfg.rankEvidence?.find(x=>x.id===r.id)?.via;
+ if(via)return {net:'结算净分',review:'手动核对',single:'结算单帧',total:'大厅总分差',tier:'同段进度差'}[via];
+ if(r.id.startsWith('review_'))return '手动核对';
+ if(r.id.startsWith('single_'))return '结算单帧';
+ if(r.id.startsWith('total_'))return '大厅总分差';
+ if(r.id.startsWith('tier_'))return '同段进度差';
  const p=proof(r);
  return p?(hasStats(r)?'UID + 对局':'UID'):(r.origin==='auto'?(r.id.startsWith('check_')?'单帧 + 总分':r.id.startsWith('gap_')?'总分核对':r.id.startsWith('uid_')?'UID':hasStats(r)?'画面识别':'净分记录'):'手动');
 }
@@ -95,6 +101,7 @@ function reconcile(games,score,now=Date.now()){
   }
   claimed.add(target.id);
   receipts.unshift({id:target.id,at:b.at,rp:b.rp,final:ev.final});
+  linkRankReceipt(cfg,target,events,b);
   consumeFlash(cfg,target);
  }
  cfg.receipts=receipts.sort((a,b)=>b.at-a.at).slice(0,500);
@@ -144,6 +151,8 @@ function captureRow(d,opt,t){
  row.map=row.legend='待确认';return row;
 }
 function nearbyReadings(row,ev){
+ const linked=ev.round?.link&&db.rows.find(x=>x.id===ev.round.link&&x.mode===row.mode);
+ if(linked)return [linked];
  return db.rows.filter(r=>r.at>=(ev.fence||0)&&nearMatch(row,r,90000)&&(nearMatch(row,r,60000)||proof(r)));
 }
 function complement(a,b){
@@ -162,7 +171,9 @@ async function missedFrame(w,ev,ready=false){
  if(only?.review&&only.origin==='auto'&&nearMatch(only,row,20000)&&complement(only,row)&&
     !cfg.inbox?.some(x=>nearMatch(x.row,row,20000))){
   const found=enrich(only,row);
-  await save({rows:[found]},'',true);
+  bindRankDraft(cfg,ev,found);
+  await save({rows:[found],cfg},'',true);
+  noteRankResult(w,ev,found);
   w.latest=found.id;w.status='已合并短暂出现的结算 · 待核对';
   captureFeedback(w,ev.t,found.rp,true,true);
   return;
@@ -177,13 +188,20 @@ async function missedFrame(w,ev,ready=false){
 }
 async function storeEvent(w,ev,t){
  let row=captureRow(ev.d,w.opts,t);
+ if(ev.weak)row.id=ev.weak+row.id.slice(4);
  const cfg={...db.cfg};
  const recent=nearbyReadings(row,ev);
  const exact=recent.filter(r=>compatible(row,r)&&rpFields.every(k=>row[k]==null||r[k]===row[k]));
  const pair=recent.filter(r=>r.review&&r.origin==='auto'&&complement(r,row));
  const last=recent[0];
  let target,added=false;
- if(exact.length){
+ const same=last&&last.id===ev.round?.link,replace=same&&last.review&&last.origin==='auto'&&ev.round.weak&&!ev.weak&&row.rp!=null&&compatible({...last,rp:null},row);
+ if(replace){
+  rankSourceNote(cfg,last.id,'net');
+  target=enrich({...last,rp:row.rp},row);w.status='结算净分已核对';
+ }else if(same&&!last.review){
+  target=last;w.status='保留已确认的对局';
+ }else if(exact.length){
   target=exact[0];w.status='已跳过重复结算';
  }else if(pair.length===1&&recent.length===1){
   target=enrich(pair[0],row);
@@ -202,9 +220,13 @@ async function storeEvent(w,ev,t){
  }
  if(target){
   consumeFlash(cfg,target,ev.fence);
-  if(!exact.length||cfg.inbox!==db.cfg.inbox)await save({rows:exact.length?[]:[target],cfg},'',true);
+  bindRankDraft(cfg,ev,target);
+  if(ev.weak&&target.review&&target.rp!=null&&!added&&!exact.length)rankSourceNote(cfg,target.id,ev.weak);
+  const changed=!recent.includes(target);
+  if(changed||cfg.inbox!==db.cfg.inbox||cfg.rankDrafts!==db.cfg.rankDrafts)await save({rows:changed?[target]:[],cfg},'',true);
+  noteRankResult(w,ev,target);
   w.latest=target.id;if(added){w.saved++;w.lastSave=t}
-  if(!exact.length)captureFeedback(w,t,target.rp,!!target.review);
+  if(changed)captureFeedback(w,t,target.rp,!!target.review,ev.weak==='single');
  }
  if(!ev.buffered){w.lastSignature=ev.sig;w.pending=null}
 }

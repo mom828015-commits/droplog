@@ -1,0 +1,399 @@
+using System;
+using System.Runtime.InteropServices;
+#if !PANEL_TEST
+using Windows.Graphics.Imaging;
+#endif
+
+// Small, reversible scratch space for the signed RP badge in the selected
+// capture surface. No screen grab, network call, second capture or game handle.
+sealed partial class RankHud {
+    public sealed class Reading {
+        public int rp {get;set;}
+        public int? squads {get;set;}
+    }
+    byte[] strip;
+    int sw,sh;
+    double scale;
+    static int Round(double v){return (int)(v+.5);}
+#if !PANEL_TEST
+    [ComImport,Guid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IBitmapBytes { void GetBuffer(out IntPtr data,out uint size); }
+    public Reading Read(SoftwareBitmap frame){
+        int w=frame.PixelWidth,h=frame.PixelHeight;
+        if(frame.BitmapPixelFormat!=BitmapPixelFormat.Bgra8||w<700||h<480||h>4800)return null;
+        double k=Math.Min(w/1440.0,h/1080.0);
+        int nx=Round(k*464),ny=Round(k*183)+42;
+        int pitch=nx*4;
+        if(strip==null||strip.Length!=pitch*ny)strip=new byte[pitch*ny];
+        try{
+            using(var buf=frame.LockBuffer(BitmapBufferAccessMode.Read))
+            using(var reference=buf.CreateReference()){
+                var plane=buf.GetPlaneDescription(0);
+                IntPtr ptr; uint bytes;
+                ((IBitmapBytes)reference).GetBuffer(out ptr,out bytes);
+                if(ptr==IntPtr.Zero||plane.StartIndex<0||plane.Stride<w*4||
+                   plane.StartIndex+(long)(ny-1)*plane.Stride+w*4>bytes)return null;
+                int first=plane.StartIndex+(w-nx)*4;
+                for(int y=0;y<ny;y++)Marshal.Copy(IntPtr.Add(ptr,first+y*plane.Stride),strip,y*pitch,pitch);
+            }
+            return Inspect(strip,nx,ny,k);
+        }finally{Array.Clear(strip,0,strip.Length);}
+    }
+#endif
+    int At(int x,int y){return (y*sw+x)*4;}
+    int Red(int x,int y){return strip[At(x,y)+2];}
+    // Magenta, red and white share a bright red channel. The other channels
+    // improve contrast on tinted or compressed backgrounds, never set the sign.
+    int Level(int x,int y){
+        int p=At(x,y),r=strip[p+2],g=strip[p+1],b=strip[p];
+        if(white)return (2*g+b+r)>>2;
+        return Math.Min(r+((r-g)>>1),Math.Max(0,2*(r-g)+90));
+    }
+    bool white;
+    int[] columns=new int[256],profile=new int[256];
+    int[] intensity=new int[400];
+    int[] hit=new int[12],end=new int[12];
+    int[] rows=new int[128];
+    const int GX=8,GY=12;
+    double[] mask=new double[GX*GY];
+    // Coarse, hand-written stroke descriptions of block numerals, R and P.
+    // Compare ink density instead of relying on a font installed on the PC.
+    static readonly string[] Shapes={
+        "3c7ec3c3c3c3c3c3c3c37e3c",
+        "0c3c7c1c1c1c1c1c1c1c1c1c",
+        "7effc3c303070e1c3870ffff",
+        "ffff060c1c3e0703c3c37e3c",
+        "0e1e3e3e6ecedefffe0e0e0e",
+        "ffffc0c0fcfe0303c3c37e3c",
+        "7effc3c3c0fefec3c3c3ff7e",
+        "ffff0307060e0c1c18183830",
+        "7effc3c3c37e7ec3c3c3ff7e",
+        "7effc3c3c3ff7f03c3c3ff7e",
+        "fcfec3c3c3c3fefccccec7c3",
+        "fcfec3c3c3c3fefcc0c0c0c0"
+    };
+    static double[][] MakeGlyphs(){
+        var a=new double[Shapes.Length][];
+        for(int k=0;k<a.Length;k++){
+            a[k]=new double[GX*GY];
+            for(int y=0;y<GY;y++){
+                int code=Convert.ToInt32(Shapes[k].Substring(y*2,2),16);
+                for(int x=0;x<GX;x++)a[k][y*GX+x]=(code&(128>>x))==0?0:1;
+            }
+        }
+        return a;
+    }
+    static readonly double[][] Glyphs=MakeGlyphs();
+    int x0,y0,threshold,baseLevel,span;
+    int Value(int x,int y){return Level(x+x0,y+y0);}
+    int K(double n){return Math.Max(1,Round(scale*n));}
+    // A horizontal base and two vertical sides must surround the label.
+    // Search relative to the right edge so 16:10 and ultrawide windows work.
+    public Reading Inspect(byte[] bgra,int w,int h,double k){
+        if(w<Round(k*145)||h<Round(k*105)||k<.42||k>4.5||bgra==null||bgra.Length!=(long)w*h*4)return null;
+        strip=bgra;sw=w;sh=h;scale=k;
+        int gap=K(5),centre=w-K(63),tested=0;
+        int left=centre-K(24),right=centre+K(24),step=K(4);
+        for(int y=K(92);y<Math.Min(sh,K(166)+42);y++){
+            if(Red(centre,y)<88||Red(centre,y)-Red(centre,y-gap)<26)continue;
+            int ok=0,num=0,red=0,green=0;
+            for(int x=left;x<=right;x+=step){
+                int r=Red(x,y);num++;
+                if(r>=85&&r-Red(x,y-gap)>=25){ok++;red+=r;green+=strip[At(x,y)+1];}
+            }
+            if(ok*5<num*4)continue;
+            white=red-green<ok*37;
+            int a=Side(y,w-K(139),w-K(78),1),b=Side(y,w-K(48),w-K(7),-1);
+            if(a<0||b-a<K(53)||b-a>K(123))continue;
+            if(++tested>10)break;
+            var result=Inside(a,b,y);
+            if(result!=null){result.squads=SquadCount(y);return result;}
+        }
+        return null;
+    }
+    // Optional cross-check for the squad counter. Only look beside a signed
+    // RP badge. The number is useful for round boundaries, never for scoring.
+    int? SquadCount(int y){
+        if(sw<K(376))return null;
+        white=true;
+        int start=y-K(93),stop=y-K(43);
+        if(start<0)return null;
+        int top=-1,bottom=-1,best=0;
+        for(int row=start;row<stop;row++){
+            // Locate the text baseline under the thin rule across the panel.
+            int ink=0;
+            for(int x=sw-K(304);x<sw-K(214);x++)if(Level(x,row)>=90&&Level(x,row)-Level(x,row+K(3))>=26)ink++;
+            if(ink<K(52))continue;
+            int lo=row+K(5),hi=row+K(26);
+            if(hi>=y)continue;
+            int n=0;
+            for(int xx=sw-K(345);xx<sw-K(322);xx++)
+                for(int yy=lo;yy<=hi;yy++)if(Level(xx,yy)>213)n++;
+            if(n>best){top=lo;bottom=hi;best=n;}
+        }
+        if(top<0)return null;
+        x0=sw-K(362);y0=top;
+        int w=K(43),h=bottom-top+1;
+        int? found=null;
+        for(int pass=0;pass<3;pass++){
+            threshold=pass==0?209:pass==1?228:194;baseLevel=threshold-70;span=255-baseLevel;
+            for(int x=0;x<w;x++){
+                int n=0;
+                for(int j=0;j<h;j++)if(Value(x,j)>=threshold)n++;
+                columns[x]=n;
+            }
+            int value=0,factor=1,prev=-1;
+            for(int x=w-1;x>=0&&factor<=10;){
+                if(columns[x]<Math.Max(1,K(1.5))){x--;continue;}
+                int r=x--;
+                while(x>=0&&columns[x]>0)x--;
+                int l=x+1;
+                if(prev>=0&&prev-r>K(7))break;
+                if(prev<0&&w-1-r>K(10))break;
+                int y1=h,y2=-1;
+                for(int j=0;j<h;j++)for(int i=l;i<=r;i++)if(Value(i,j)>=threshold){
+                    y1=Math.Min(j,y1);y2=Math.Max(j,y2);
+                }
+                if(y2-y1+1<K(11)||y2-y1+1>K(21)||r-l+1<K(3))break;
+                int digit=Character(l,r,y1,y2-y1+1,-1);
+                if(digit<0)break;
+                value+=factor*digit;factor*=10;prev=l;
+            }
+            if(value<1||value>20)continue;
+            if(factor==10){
+                bool stray=false;
+                for(int x=Math.Max(0,prev-K(15));x<prev;x++)if(columns[x]>=K(8))stray=true;
+                if(stray)continue;
+            }
+            if(found.HasValue&&value!=found.Value)return null;
+            found=value;
+        }
+        return found;
+    }
+
+    int Side(int y,int l,int r,int direction){
+        int best=-1,score=0;
+        int step=K(2),offset=K(4)*direction;
+        for(int x=l;x<=r;x++){
+            int v=0,ok=0,n=0;
+            for(int yy=y-K(24);yy<=y-K(4);yy+=step){
+                int a=Level(x,yy),b=Level(x+offset,yy);
+                int dif=Math.Min(180,a-b);
+                v+=dif;n++;if(dif>=22&&a>=96)ok++;
+            }
+            if(ok*10>=n*6&&v>score){score=v;best=x;}
+        }
+        return best;
+    }
+    Reading Inside(int a,int b,int y){
+        x0=a+K(3.6);y0=y-K(27);
+        int width=b-K(3.6)-x0+1,height=K(23);
+        if(y0<0||width<16||width>640||height>rows.Length||y0+height>sh)return null;
+        if(width>columns.Length){columns=new int[width];profile=new int[width];}
+        Array.Clear(intensity,0,intensity.Length);
+        for(int j=0;j<height;j++)for(int i=0;i<width;i++)intensity[Math.Max(0,Value(i,j))]++;
+        int count=0,high=0,low=-1;
+        for(int i=0;i<intensity.Length;i++){
+            count+=intensity[i];
+            if(low<0&&count*3>=width*height)low=i;
+            if(count*100>=width*height*95){high=i;break;}
+        }
+        if(high-low<46)return null;
+        baseLevel=low;span=high-low;
+        int? answer=null;
+        observedSign=0;
+        for(int pass=0;pass<3;pass++){
+            threshold=low+span*(pass==0?56:pass==1?66:46)/100;
+            int? found=Decode(width,height);
+            if(observedSign==2)return null;
+            if(!found.HasValue)continue;
+            if(answer.HasValue&&answer!=found)return null;
+            answer=found;
+        }
+        if(answer.HasValue)return new Reading{rp=answer.Value};
+        return null;
+    }
+
+    int observedSign;
+    int? Decode(int w,int h){
+        int top=-1,bottom=-1;
+        for(int y=0;y<h;y++){
+            int c=0;
+            for(int x=0;x<w;x++)if(Value(x,y)>=threshold)c++;
+            rows[y]=c;
+            if(c>=K(5)){if(top<0)top=y;bottom=y;}
+        }
+        if(top<0||bottom-top<K(7)||bottom-top>K(19)||top<K(1)||bottom>h-1)return null;
+        int ht=bottom-top+1,n=0;
+        for(int x=0;x<w;x++){
+            int cnt=0,sum=0;
+            for(int y=top;y<=bottom;y++){
+                int px=Value(x,y);
+                if(px>=threshold)cnt++;
+                if(px>baseLevel)sum+=Math.Min(span,px-baseLevel);
+            }
+            columns[x]=cnt;profile[x]=sum;
+        }
+        for(int x=0;x<w;){
+            if(columns[x]==0){x++;continue;}
+            int l=x++;
+            while(x<w&&columns[x]>0)x++;
+            int r=x-1;
+            if(r==l&&columns[l]==1&&ht>8)continue;
+            if(n>=7)return null;
+            // A thin minus may meet a 4 at the ink threshold.
+            if(n==0&&r-l+1>=ht*.85&&columns[l]<=ht*.36){
+                int cut=0,min=int.MaxValue;
+                for(int i=l+Math.Max(2,Round(ht*.28));i<=Math.Min(l+Round(ht*.69),r-Round(ht*.40));i++){
+                    if(columns[i]<=Math.Max(1,ht*.24)&&profile[i]<min){min=profile[i];cut=i;}
+                }
+                if(cut>0){hit[n]=l;end[n++]=cut-1;l=cut+1;}
+            }
+            hit[n]=l;end[n++]=r;
+        }
+#if PANEL_TEST
+        if(Debug)Console.WriteLine("box {0} {1} {2} t={3} ht={4} n={5} pad={6}/{7}",x0,y0,w,threshold,ht,n,hit[0],n>0?w-1-end[n-1]:0);
+#endif
+        if(n<3||n>7||Math.Abs(hit[0]+end[n-1]+1-w)>ht*.68||hit[n-1]-end[n-2]>ht*.48+1)return null;
+        int start=0,sign=1;
+        if(n>=4){
+            sign=ReadSign(hit[0],end[0],top,ht);
+            if(sign==0)return null;
+            if(observedSign!=0&&observedSign!=sign){observedSign=2;return null;}
+            observedSign=sign;
+            start=1;
+        }
+        if(hit[n-2]-end[n-3]<ht*.18||hit[n-2]-end[n-3]>ht*.90+1)return null;
+        int result=0;
+        for(int i=start;i<n;i++){
+            int l=hit[i],r=end[i],width=r-l+1;
+            if(width<ht*.16||width>ht*1.16||i>0&&i!=n-2&&l-end[i-1]>ht*.58+1)return null;
+            int expected=i==n-2?10:i==n-1?11:-1;
+            int v=Character(l,r,top,ht,expected);
+            if(v<0)return null;
+            if(i>=n-2)continue;
+            if(v==0&&i==start&&n>start+3)return null;
+            result=result*10+v;
+        }
+        if(start==0&&result!=0||result>2500)return null;
+        return sign*result;
+    }
+#if PANEL_TEST
+    public bool Debug;
+#endif
+    int ReadSign(int l,int r,int top,int ht){
+        int low=ht,high=-1,full=0;
+        int w=r-l+1;
+        if(w<.23*ht||w>.97*ht)return 0;
+        for(int j=0;j<ht;j++){
+            int c=0;
+            for(int x=l;x<=r;x++)if(Value(x,top+j)>=threshold)c++;
+            if(c>0){low=Math.Min(j,low);high=j;}
+            if(c>=.75*w)full++;
+        }
+        double mid=(low+high+1)*.5/ht;
+        if(full==0||mid<.30||mid>.75)return 0;
+        int h=high-low+1;
+        if(h<=ht*.33&&h<=Math.Max(2,w*.56)&&full>=h*.50)return -1;
+        if(h<ht*.36||h<.57*w||h>1.65*w||h>ht*.84||full>h*.62)return 0;
+        int stem=0;
+        for(int x=l;x<=r;x++)if(columns[x]>=h*.78&&x-l>=w*.12&&r-x>=w*.12)stem++;
+        return stem>0&&stem<=w*.58?1:0;
+    }
+    // The thinnest horizontal slice of the two outer strokes separates
+    // open numerals from 8 even if the letter has been downsampled.
+    double Edge(int l,int top,int w,int h,bool right){
+        int y0=Round((right?.22:.55)*h),y1=Round((right?.44:.78)*h);
+        double lowest=1,avg=0;
+        int n=0,t=Math.Max(2,Round(w*.30));
+        for(int y=y0;y<=y1;y++){
+            double v=0;
+            for(int x=0;x<t;x++){
+                int raw=Value(l+(right?w-1-x:x),top+y);
+                v+=Math.Min(1,Math.Max(0,(raw-baseLevel)/(double)span));
+            }
+            lowest=Math.Min(lowest,v/t);avg+=v/t;n++;
+        }
+        return (lowest+.02)/(avg/n+.02);
+    }
+
+    int Character(int l,int r,int top,int ht,int expected){
+        int w=r-l+1,high=-1,low=ht,total=0;
+        for(int i=l;i<=r;i++){
+            total+=columns[i];
+            for(int j=0;j<ht;j++)if(Value(i,top+j)>=threshold){high=Math.Max(high,j);low=Math.Min(low,j);}
+        }
+        if(high-low+1<ht*.77||total<ht*w*.24||total>ht*w*.89&&w>ht*.46)return -1;
+        if(w<=ht*.49){
+            int full=0;
+            for(int x=l;x<=r;x++)if(columns[x]>=ht*.78)full++;
+            return expected<0&&full>0&&total>=ht*w*.26?1:-1;
+        }
+        if(w<ht*.49||w>ht*1.09)return -1;
+        // Project to a common grid with area weights. Normalising an antialiased
+        // mask here is cheaper than invoking full Windows OCR a second time.
+        Array.Clear(mask,0,mask.Length);
+        int dh=high-low+1;
+        double factor=1.0/(w*dh);
+        for(int j=0;j<dh;j++){
+            int y1=j*GY,y2=y1+GY;
+            for(int i=0;i<w;i++){
+                int level=Value(l+i,top+low+j);
+                double amount=(level-baseLevel)/(double)span;
+                amount=Math.Max(0,Math.Min(1,(amount-.16)*1.50))*factor;
+                if(amount<=0)continue;
+                int x1=i*GX,x2=x1+GX;
+                for(int yy=y1/dh;yy*dh<y2;yy++){
+                    int dy=Math.Min(y2,(yy+1)*dh)-Math.Max(y1,yy*dh);
+                    for(int xx=x1/w;xx*w<x2;xx++){
+                        int dx=Math.Min(x2,(xx+1)*w)-Math.Max(x1,xx*w);
+                        mask[yy*GX+xx]+=amount*dx*dy;
+                    }
+                }
+            }
+        }
+        double best=1000,next=1000;
+        double a=Edge(l,top+low,w,dh,true),b=Edge(l,top+low,w,dh,false);
+        int open=a<.55&&b<.58?5:a<.68&&b>.79?6:b<.71&&a>.74?9:a>=.85&&b>=.87?8:-1;
+        int result=-1;
+        for(int v=expected<0?0:10;v<(expected<0?10:12);v++){
+            if(v==1)continue;
+            double cost=0;
+            var tpl=Glyphs[v];
+            for(int p=0;p<mask.Length;p++){
+                double delta=mask[p]-tpl[p];cost+=delta*delta;
+            }
+            // Inner crossbar and the breaks in 6/9 distinguish them from an 8.
+            if(v==6||v==8||v==9||v==0){
+                double upper=0,lower=0,middle=0,break6=2,break9=2;
+                for(int q=0;q<3;q++){
+                    break6=Math.Min(break6,mask[(2+q)*GX+6]+mask[(2+q)*GX+7]);
+                    break9=Math.Min(break9,mask[(7+q)*GX]+mask[(7+q)*GX+1]);
+                    upper+=mask[(3+q)*GX+6]+mask[(3+q)*GX+7];
+                    lower+=mask[(7+q)*GX]+mask[(7+q)*GX+1];
+                    middle+=mask[5*GX+q+2]+mask[6*GX+q+2];
+                }
+                if(v==6||v==9)cost+=(v==6?break6:break9)*5-3.8;
+                if(v==8&&Math.Min(break6,break9)<.65)cost+=5;
+                cost+=.8*((v==6?upper:6-upper)+(v==9?lower:6-lower)+(v==0?middle:6-middle)-5.0);
+            }
+            if(v==5||v==6||v==8||v==9){
+                if(open>=0)cost+=(open==v?-4.5:8);
+                if(v==8&&open==-1)cost+=2;
+            }
+            if(cost<best){next=best;best=cost;result=v;}
+            else if(cost<next)next=cost;
+        }
+#if PANEL_TEST
+        if(Debug)Console.WriteLine("char x={0} w={1} v={2} err={3:F1} gap={4:F1}",l,w,result,best,next-best);
+#endif
+        if(expected<0&&(result==6||result==8||result==9)){
+            if(open<0&&next-best<(dh<=9?3.6:dh>=12&&dh<14&&result==8?4.0:6)||best>13&&next-best<4)return -1;
+            if(result==8&&(dh<12?(a<.85||b<(dh<=10&&best>8.5?.94:.90)):(a<.74||b<.82)))return -1;
+            if(dh<=10&&result==6&&(b<.86||a>.56&&best>12))return -1;
+        }
+        if(expected<0&&result==5&&open!=5&&dh<=11)return -1;
+        if(expected>=0)return result==expected&&best<24&&next-best>=.7?result:-1;
+        return best<=(result==4&&next-best>8?29:21)&&next-best>=(result==3?1.05:1.25)?result:-1;
+    }
+}

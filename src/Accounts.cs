@@ -81,7 +81,7 @@ sealed partial class Store {
         {"training",new[]{"ringLog"}},
         {"routes",new[]{"routesBook","evoMarks"}},
         {"packs",new[]{"packs","packLog"}},
-        {"matches",new[]{"receipts","inbox","ranks","plan"}}
+        {"matches",new[]{"receipts","inbox","ranks","plan","rankDrafts","rankEvidence"}}
     };
     // Move a single unrelated local result atomically between two on-device slots.
     // Never transfer media, tokens, or rows with identity-specific online receipts.

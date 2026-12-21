@@ -125,7 +125,7 @@ function validRow(r){
 function validCfg(c){
  check(c&&typeof c==='object'&&!Array.isArray(c));
  const out={};
- betaConfig(c,out);paperConfig(c,out);ringConfig(c,out);fusionConfig(c,out);
+ betaConfig(c,out);paperConfig(c,out);ringConfig(c,out);fusionConfig(c,out);rankDraftConfig(c,out);
  if(c.season!=null)out.season=validSeason(c.season);
  if(c.s31!=null){
   const {split,end}=c.s31;
@@ -209,15 +209,22 @@ const statChallenge=/(?:上赛季|上賽季|每过挑战|每過挑戰|累计|累
 // A ranked breakdown contains individual awards, costs and progress bars.
 // Read only the signed total attached to the score caption. Never reconstruct
 // the result from components, which vary with mode and season.
-const cardCaption=/^(?:RANKEDP[O0][I1L]NTSEA(?:RN|M)ED|RPEARNED|RANKEDPOINTSCHANGE|MATCHRPEARNED|(?:已?获得|已?獲得|得到|赢得|贏得|本局获得|本场获得|本場獲得)(?:的)?(?:排位|排名)(?:积分|点数|點數|分數|分数|RP)|(?:排位|排名)(?:积分|点数|點數|分數|分数)(?:变化|變化|变动|變動|调整|調整)|得分调整|得分調整|SCOREADJUSTMENT)$/;
+const cardCaption=/^(?:RANKEDP[O0][I1L]NTSEA(?:RN|M)ED|RPEARNED|RANKEDPOINTSCHANGE|MATCHRPEARNED|(?:已?获得|已?獲得|得到|赢得|贏得|本局获得|本场获得|本場獲得)(?:的)?(?:排位|排名)(?:积分|積分|点数|點數|分數|分数|RP)|(?:排位|排名)(?:积分|積分|点数|點數|分數|分数)(?:变化|變化|变动|變動|调整|調整)|得分调整|得分調整|SCOREADJUSTMENT)$/;
 const rpComponent=/^(?:入场费|入場費|参赛费|參賽費|入场消耗|入場消耗|ENTRYCOST|COSTOFENTRY|KILLRP|PLACEMENTRP|COMBATRP|MATCHPLACEMENTRP|击杀积分|擊殺积分|战斗积分|戰鬥积分|排名积分(?!变化|變化|变动|變動|调整|調整)|排位奖励|奖励RP|击杀奖励|积分加成|淘汰积分|ASSISTRP|BONUSRP|战斗RP|戰鬥RP|排名RP|加成RP)/;
 function readRankCard(lines){
  const scores=new Set(),t=lines.map(l=>l.s).join('\n');
  const context=/(?:得分[报報]告|SCOREREPORT|(?:比赛|比賽)(?:总结|總結|摘要|结算|結算)|MATCHSUMMARY|RANKED|排位|RP(?:$|\n))/.test(t);
- const blocked=/(?:^|\n)(?:XPEARNED|BONUSXP|LPEARNED|RANKPROGRESS|经验值|經驗值|通行证等级|MATCHMAKING|READY|大厅|大廳|正在匹配|准备就绪|商店|STORE|FIRINGRANGE|靶场)(?:$|\n)/.test(t);
+ // A Chinese rank summary can show the XP navigation tab above the
+ // earned RP card. An XP caption in the card itself still vetoes it.
+ const xp=lines.filter(l=>/^(?:经验值|經驗值)$/.test(l.s));
+ const restored=lines.some(l=>l.restored&&Number.isInteger(l.card)&&Math.abs(l.card)<=2500);
+ const xpTab=xp.length===1&&xp[0].h>0&&(restored||lines.some(l=>l.h>0&&cardCaption.test(l.s)&&
+   /排位|排名|RANKED/.test(l.s)&&l.y-xp[0].y-xp[0].h>=2*l.h&&Math.abs(l.x-xp[0].x)<12*l.h)&&
+   /(?:战斗RP|戰鬥RP|奖励RP|獎勵RP|定级RP|定級RP|比赛定级|比賽定級|基础战斗值|基礎戰鬥值|参赛花费|參賽花費)/.test(t));
+ const blocked=xp.length>0&&!xpTab||/(?:^|\n)(?:XPEARNED|BONUSXP|LPEARNED|RANKPROGRESS|通行证等级|MATCHMAKING|READY|大厅|大廳|正在匹配|准备就绪|商店|STORE|FIRINGRANGE|靶场)(?:$|\n)/.test(t);
  let active=false;
  for(const l of lines){
-  if(!blocked&&context&&Number.isInteger(l.card)&&Math.abs(l.card)<=2500){
+  if(!blocked&&(context||restored)&&Number.isInteger(l.card)&&Math.abs(l.card)<=2500){
    active=true;scores.add(l.card);
   }
   const match=l.s.match(/^([+\-]\d{1,4}|0)(?:RP)?(.+)$/)||l.s.match(/([+\-]\d{1,4}|0)(?:RP)?$/);
@@ -238,6 +245,8 @@ function readRankCard(lines){
    const above=l.y-n.y-n.h,below=n.y-l.y-l.h;
    const close=old?below>=-.32*l.h&&below<2.55*l.h:above>=-.35*l.h&&above<2.85*l.h;
    const side=Math.abs(n.y+n.h/2-l.y-l.h/2)<=.53*l.h&&gap>=-.18&&gap<=4.8;
+   // A small 0 in the rank emblem to the left is not the signed total.
+   if(!old&&n.s==='0'&&n.x<l.x-l.h*.55)continue;
    if((close&&aligned||side)&&(!old||n.s.endsWith('RP')||/得分[报報]告|SCOREREPORT/.test(t)))scores.add(val);
   }
  }

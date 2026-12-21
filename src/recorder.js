@@ -78,24 +78,9 @@ function screenPoints(lines){
   const explicit=text.match(/^(?:当前(?:总)?(?:排位分|排位积分|RP)|當前(?:總)?(?:積分|RP)|CURRENTRP|CURRENTRANKPOINTS)(\d{1,7})(?:RP)?$/);
   const bar=text.match(/^(\d{3,7})\/(\d{3,7})RP$/);
   if(explicit)found.add(Number(explicit[1]));
-  if(bar&&+bar[2]>+bar[1]&&+bar[2]-bar[1]<=1500)found.add(Number(bar[1]));
+  if(bar&&+bar[2]>2500&&+bar[2]>+bar[1]&&+bar[2]-bar[1]<=1500)found.add(Number(bar[1]));
  }
  return found.size===1?[...found][0]:null;
-}
-async function rememberScreenPoints(w,lines,now){
- if(busy||modal.open)return;
- const score=screenPoints(lines);
- if(score==null){w.screenRP=null;return}
- const last=w.screenRP;
- w.screenRP={score,now};
- const prior=db.cfg.ranks?.find(x=>x.source==='screen');
- if(prior&&prior.rp===score&&now-prior.at<1800000)return;
- if(!last||last.score!==score||now-last.now>11000)return true;
- const entry={at:now,rp:score,tier:'',source:'screen'};
- const cfg={...db.cfg,ranks:[entry,...db.cfg.ranks||[]].slice(0,120)},found=confirmFlash(cfg);
- await save({cfg,rows:found?[found]:[]},'',true);
- if(found){w.saved++;w.lastSave=now;w.latest=found.id;captureFeedback(w,now,found.rp,true);w.status='单帧净分已用总分变化核对'}
- rankMessage='本地识别于 '+hour(now);updateAuto();
 }
 function stableEvent(w,d,t){
  if(!d||d.type==='uncertain'){
@@ -159,6 +144,7 @@ function activeRecorder(w){
  return w===watch&&!real&&(!w.profile||w.profile===db)&&(w.slot==null||w.slot===users.active);
 }
 function nextMatchVisible(lines){
+ if(squadNumber(lines)!=null)return true;
  return lines.some(l=>/^(?:YOUARETHEJUMPMASTER|YOU'REJUMPMASTER|YOUAREJUMPMASTER|你是跳伞指挥官|你是跳傘指揮官|你是跳伞队长|你是跳傘隊長|正在选择传奇|正在選擇傳奇|选择你的传奇|選擇你的傳奇|SELECTYOURLEGEND|[1-9]\d?SQUADSLEFT|SQUADSLEFT[1-9]\d?|剩余[1-9]\d?(?:支)?小队|剩餘[1-9]\d?(?:支)?小隊|剩余小队[1-9]\d?|剩餘小隊[1-9]\d?)$/.test(ocrClean(l.text)));
 }
 function enqueueReading(w,e,t,flash=false){
@@ -168,7 +154,7 @@ function enqueueReading(w,e,t,flash=false){
  if(q.length>=24){
   w.error='待写入队列已满，请关闭编辑窗口，检查对局记录。';return;
  }
- q.push({event:{...e,d:{...e.d},fence:w.fence||0,buffered:true},t,flash});
+ q.push({event:{...e,d:{...e.d},round:rankRoundFor(w,t),fence:w.fence||0,buffered:true},t,flash});
  if(!flash){w.pending=null;w.lastSignature=e.sig}
 }
 async function writeReadings(w,finish=false){
@@ -186,7 +172,9 @@ async function writeReadings(w,finish=false){
   while(activeRecorder(w)&&w.readings.length&&!busy&&(w.finishing||!editingRecords())){
    const {event,t,flash}=w.readings[0];
    try{
-    if(flash)await missedFrame(w,event,true);
+    if(w.readings[0].draft)await storeRankDraft(w,w.readings[0]);
+    else if(flash&&event.round)await storeEvent(w,{...event,weak:event.d.rp!=null?'single':'',verified:false},t);
+    else if(flash)await missedFrame(w,event,true);
     else await storeEvent(w,event,t);
     if(!activeRecorder(w))return;
     w.error='';w.readings.shift();
@@ -210,6 +198,7 @@ async function writeReadings(w,finish=false){
 }
 async function endReadings(w){
  if(!activeRecorder(w))return;
+ closeRankBadge(w);
  if(w.pending){enqueueReading(w,w.pending,w.pending.t,true);w.pending=null}
  const until=Date.now()+3500;
  do{
@@ -224,14 +213,13 @@ function captureFeedback(w,t,score,review,flash=false,id=w.latest){
  w.lastRP={id,at:t,value:score,review,flash};
  if(w===watch&&w.live)api('hudResult',{slot:users.active,run:w.run,rp:score,review,flash}).catch(()=>{});
 }
-function readEvidence(w,raw,d,t){
+function readEvidence(w,raw,d,t,scene=rankedScene(raw,w)){
  const prev=w.pending;
  const ev=stableEvent(w,d,t);
  const changing=!d||d.type==='uncertain'||prev&&d.type!==prev.d.type;
  if(prev&&!ev&&changing)enqueueReading(w,prev,prev.t,true);
- if(!d&&(w.saved||w.lastRP||prev)&&nextMatchVisible(raw.lines)){
-  w.lastSignature='';w.fence=t;w.recentCues=[];w.weakCues=[];
- }
+ observeRankFrame(w,scene,d,t);
+ if(!d&&(w.saved||w.lastRP||prev)&&!w.round&&nextMatchVisible(raw.lines))resetRoundFence(w,t);
  if(ev)enqueueReading(w,ev,t);
  if(!ev&&w.pending&&w.pending.t===t)api('confirmNext',{run:w.run,slot:users.active}).catch(()=>{});
  return ev;
@@ -247,11 +235,12 @@ async function onAutoMessage({data:e}){
  }
  if(e.evt!=='frame'||e.slot!==users.active||!activeRecorder(w))return;
  const t=Date.now();
- w.frames++;w.lastSeen=t;
+ w.frames++;w.lastSeen=t;w.badgeOnly=!!e.data.badgeOnly;
  try{
   if(!w.packOnly){
-   const d=evaluateFrame(e.data,w.opts);
-   const ev=readEvidence(w,e.data,d,t);
+   const scene=rankedScene(e.data,w);
+   const d=scene.score!=null||scene.spectator||e.data.badge&&!scene.post?null:evaluateFrame(e.data,w.opts);
+   const ev=readEvidence(w,e.data,d,t,scene);
    if(e.data.lines.length){w.lastWords=t;w.withText=(w.withText||0)+1}
    if(d){w.lastResult=t;if(d.type==='uncertain')w.unmatched=(w.unmatched||0)+1}
    if(d?.rp!=null)w.scored=(w.scored||0)+1;
@@ -268,7 +257,7 @@ async function onAutoMessage({data:e}){
     if(w.packOnly){w.status=w.tracker?.status||'正在停止';return}
     if(!activeRecorder(w)||!w.live)return;
    }
-   const newPoints=await rememberScreenPoints(w,e.data.lines,t);
+   const newPoints=await rememberScreenPoints(w,e.data.lines,t,e.data);
    if(newPoints&&activeRecorder(w)&&w.live)await api('confirmNext',{run:w.run,slot:e.slot});
   }finally{w.lock=false}
  }catch(err){w.status='未保存 · '+err.message}
@@ -286,7 +275,7 @@ async function startWatch(key,options,clips=null,packOnly=false){
  const s=rankService,m=rankMessage;resetAuto(s);rankMessage=m;
  const w=watch;w.profile=db;w.slot=users.active;w.packOnly=packOnly;w.tracker=packOnly||cfg.packLog?.follow?newPackTracker():null;w.opts=packOnly?options:cfg.capture;w.live=true;fxState();w.key=key;w.clips=clips;w.status='正在连接游戏窗口';w.started=Date.now();
  try{
-  const problem=await api('watch',{slot:users.active,key,run:w.run,economy:!!w.opts.economy,clips,packOnly});
+  const problem=await api('watch',{slot:users.active,key,run:w.run,economy:!!w.opts.economy,clips,packOnly,ranked:!packOnly&&w.opts.mode===modes[0]});
   if(w!==watch||!w.live)return;
   if(problem){w.clips=null;w.replayError='录像未启动，战绩继续记录。'+problem}
   w.status=packOnly?w.tracker.status:'等待战绩结算画面';

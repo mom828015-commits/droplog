@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 5.4")]
-[assembly: AssemblyVersion("5.4.0.0")]
-[assembly: AssemblyFileVersion("5.4.0.0")]
-[assembly: AssemblyInformationalVersion("5.4.0")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.1")]
+[assembly: AssemblyVersion("5.4.1.0")]
+[assembly: AssemblyFileVersion("5.4.1.0")]
+[assembly: AssemblyInformationalVersion("5.4.1")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -79,13 +79,13 @@ partial class Dashboard:Form {
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     5.4 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.1 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
         try{BeginInvoke(act);}catch(InvalidOperationException){}
     }
-    string StartWatching(string key,int slot,int run,bool economy,Dictionary<string,object> opts,bool packOnly){
+    string StartWatching(string key,int slot,int run,bool economy,Dictionary<string,object> opts,bool packOnly,bool ranked){
         RequireLive();
         if(closing)throw new Exception("正在结束录制");
         if(slot!=active)throw new Exception("请重新选择档案。");
@@ -109,7 +109,7 @@ partial class Dashboard:Form {
             }catch(Exception err){
                 replayIssue=err.Message;c.Clips=null;
             }
-            c.PackOnly=packOnly;c.Start(key,run,economy);
+            c.PackOnly=packOnly;c.Ranked=ranked&&!packOnly;c.Start(key,run,economy);
             if(c.ReplayIssue!=null)replayIssue=c.ReplayIssue;
             if(c.Clips==null)opts=null;
             budget.Wake();Text=packOnly?"● 正在追踪礼包    /    跃点":opts==null?"● 正在识别 Apex 结算    /    跃点":"● 正在录制 Apex 片段    /    跃点";
@@ -287,7 +287,7 @@ partial class Dashboard:Form {
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     5.4 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.1 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -616,10 +616,11 @@ partial class Dashboard:Form {
                     var sources=new []{"https://apexlegendsstatus.com","https://apexlegendsapi.com/","https://www.apexbantracker.com/docs/api"};
                     Process.Start(new ProcessStartInfo(sources[Convert.ToInt32(req["index"])]){UseShellExecute=true});break;
                 case "gamesList":result=global::Capture.WindowsList();break;
-                case "watch":result=StartWatching((string)req["key"],Convert.ToInt32(req["slot"]),Convert.ToInt32(req["run"]),(bool)req["economy"],req.ContainsKey("clips")?req["clips"] as Dictionary<string,object>:null,req.ContainsKey("packOnly")&&(bool)req["packOnly"]);break;
+                case "watch":result=StartWatching((string)req["key"],Convert.ToInt32(req["slot"]),Convert.ToInt32(req["run"]),(bool)req["economy"],req.ContainsKey("clips")?req["clips"] as Dictionary<string,object>:null,req.ContainsKey("packOnly")&&(bool)req["packOnly"],req.ContainsKey("ranked")&&(bool)req["ranked"]);break;
                 case "clipMark":
                     result=capture!=null&&Convert.ToInt32(req["slot"])==active&&capture.Run==Convert.ToInt32(req["run"])&&capture.SaveClip(Convert.ToInt32(req["reason"]),req.ContainsKey("age")?Convert.ToInt32(req["age"]):0);break;
                 case "clipBuffer":result=capture!=null&&capture.Clips!=null?capture.Clips.Stats():null;break;
+                case "clipRank":result=await ReplayRank(req);break;
                 case "clipSlice":result=await ExportSlice(req);break;
                 case "clipSliceCancel":CancelCut();result=true;break;
                 case "clipList":{

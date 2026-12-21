@@ -53,10 +53,12 @@ function showKey(){
 function reviewList(){
  const pending=db.rows.filter(r=>r.origin==='auto'&&r.review);
  return `<div class="between"><h2>待核对　<span class="muted small">${pending.length} 局</span></h2>${btn('go','全部对局','arrow','text',2)}</div>
+ ${rankStrip()}
  ${db.cfg.inbox?.length?`<div class="between wrap top"><span>有 ${db.cfg.inbox.length} 条短暂结算或冲突记录</span>${btn('desk-pending','去核对','note','soft sm')}</div>`:''}
  ${pending.length?pending.slice(0,6).map(r=>`<div class="listrow trow" data-act="${rpOnly(r)?'desk-digest':'edit'}" data-v="${r.id}"><div class="rankNo">${r.place?'#'+r.place:'—'}</div><div class="grow"><b>${replayTitle(r)}</b><small class="muted">${fmt(r.at)}　${r.mode} · ${sourceLabel(r)}</small></div><div class="right"><b>${rpOnly(r)?amount(r.rp)+' RP':nfmt(r.kills)+' 击杀 / '+nfmt(r.damage)+' 伤害'}</b><small>${rpOnly(r)?'仅净分，可单独确认':amount(r.rp)+' RP'}</small></div>${icon(rpOnly(r)?'next':'edit',16)}</div>`).join(''):'<p class="hint top">识别不清的对局会留在这里，核对后再计入统计。</p>'}`;
 }
 function scoreNotice(w){
+ const preview=draftStatus(w);if(preview)return preview;
  const latest=w.lastRP;
  if(!latest||!latest.id)return '';
  if(w.shown?.latest===latest&&w.shown.rows===db.rows&&w.shown.inbox===db.cfg.inbox)return w.shown.text;
@@ -70,7 +72,8 @@ function liveSummary(w){
  const score=scoreNotice(w),mic=w.clips?.mic?'麦克风已开':w.clips?'麦克风已关':'只记战绩';
  if(w.error)return w.error;
  if(w.live&&w.replayError)return '战绩继续记录 · 录像暂停，去精彩时刻查看原因';
- return ['已记录 '+w.saved+' 局',score||(!w.live?'可查看本次战报':mic)].join(' · ');
+ const prefix=!w.saved&&w.drafted?'局中读数已保留':'已记录 '+w.saved+' 局';
+ return [prefix,score||(!w.live?'可查看本次战报':mic)].join(' · ');
 }
 function watchDetails(w){
  if(!w.live&&!w.started)return '可以先开启，再启动 Apex。检测到唯一游戏窗口后自动连接。';
@@ -78,10 +81,11 @@ function watchDetails(w){
  let status=score&&w.status.startsWith('已保存净分')?'净分已保存':w.status;
  if(w.live&&!w.packOnly){
   if(t-(w.lastSeen||w.started)>6500)status='暂时收不到游戏画面，请还原游戏窗口或使用无边框模式。';
-  else if(w.frames>=3&&t-(w.lastWords||w.started)>6700)status='已连接，但没读到文字。请检查画面和系统 OCR 语言包。';
+  else if(w.badgeOnly)status='系统文字识别暂不可用，仍在读右上角 RP。请检查 Windows 识别语言和分辨率。';
+  else if(w.frames>=3&&t-Math.max(w.lastBadge||0,w.lastWords||w.started)>6700)status='已连接，但没读到文字。请检查画面和系统 OCR 语言包。';
   else if(w.lastMiss&&t-w.lastMiss<10000&&!w.pending&&w.lastMiss>(w.lastSave||0))status='未找到本人战绩栏，可核对昵称或手动指定列。';
  }
- return [w.error||status,score,w.live?'已识别 '+w.frames+' 帧':'',w.live&&w.replayError?'录像已暂停':'',w.packOnly?'':'已保存 '+w.saved+' 局'].filter(Boolean).join(' · ');
+ return [w.error||status,score,w.live?'已识别 '+w.frames+' 帧':'',w.badgeReads?'读到局中 '+w.badgeReads+' 帧':'',w.live&&w.replayError?'录像已暂停':'',w.packOnly?'':w.saved?'已保存 '+w.saved+' 局':w.drafted?'已暂存局中读数':'等待读取结算'].filter(Boolean).join(' · ');
 }
 function watchStatus(){
  return `<div class="between wrap"><h2 class="row">${icon('photo',20)}自动识别结算</h2><span class="pill ${watch.live?'positive':''}">${watch.live?'运行中':'未运行'}</span></div>
@@ -106,7 +110,7 @@ function updateAuto(){
  $('#watchState .pill').textContent=watch.live?'运行中':'未运行';
  paintFusion();
  refreshPanel($('#rankSync'),syncCard());
- const review=$('#reviewList');if(review&&(review._rows!==db.rows||review._inbox!==db.cfg.inbox)){refreshPanel(review,reviewList());review._rows=db.rows;review._inbox=db.cfg.inbox}
+ const review=$('#reviewList');if(review&&(review._rows!==db.rows||review._inbox!==db.cfg.inbox||review._rank!==db.cfg.rankDrafts)){refreshPanel(review,reviewList());review._rows=db.rows;review._inbox=db.cfg.inbox;review._rank=db.cfg.rankDrafts}
  if($('#endWatch')&&!watch.live)autoPage();
 }
 async function windowsList(){

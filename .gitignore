@@ -14,6 +14,10 @@
 !/tests/memory.js
 !/tests/guards.js
 !/tests/roundtrip.js
+!/tests/rankdraft.js
+!/tests/replayrank.js
+!/tests/PanelGrid.cs
+!/tests/test-badges.ps1
 !/tests/combat.js
 !/tests/rankgrid.js
 !/tests/rankplus.js

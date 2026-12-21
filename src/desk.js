@@ -56,7 +56,7 @@ function prefsPanel(){
   ['community','tools','社区插件','导入清单或用 AI 做训练题']
  ];
  dialog('设置',`<div class="deskPrefs">${entries.map(v=>deskCard(...v)).join('')}</div>
- <div class="between wrap top"><div class="row">${btn('fx-panel','界面动效','motion','soft sm')}${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}</div><div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.4.0</small></div></div>`,true);
+ <div class="between wrap top"><div class="row">${btn('fx-panel','界面动效','motion','soft sm')}${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}</div><div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.4.1</small></div></div>`,true);
 }
 function deskMap(){
  const now=Date.now(),s=slot(db.cfg,mode,now),next=slot(db.cfg,mode,now,1),a=mapArt(s.map);
@@ -73,7 +73,8 @@ function deskStart(rows,latest,match){
  const pending=db.rows.filter(r=>r.review);
  const today=rows.filter(r=>!r.review&&r.at<=Date.now());
  const count=pending.length+(db.cfg.inbox?.length||0),needsAttention=!real&&count>0;
- const alert=needsAttention?`<button type="button" class="deskNotice" data-act="desk-pending">${icon('note')}<b>${count} 条待核对</b><span>确认后计入统计</span>${icon('next',16)}</button>`:'';
+ const rankLine=rankStrip(true),shown=!!rankLine&&visibleRankValues().length>0;
+ const alert=needsAttention&&!shown?`<button type="button" class="deskNotice" data-act="desk-pending">${icon('note')}<b>${count} 条待核对</b><span>确认后计入统计</span>${icon('next',16)}</button>`:'';
  const t=summary(today),streak=rankedRun(db.rows);
  const sub='试试现有记录，不会影响你的档案';
  const title=real?'看看你的排位表现':'识别截图';
@@ -88,13 +89,13 @@ function deskStart(rows,latest,match){
  <div class="deskTop"><section class="dawnStrip deskHero">${fxRouteOrnament()}<div id="deskLive"></div>
  <button type="button" class="navFold" data-act="nav-art" title="${db.cfg.hideGuide?'显示角色插画':'隐藏角色插画'}" aria-label="切换角色插画" aria-pressed="${!!db.cfg.hideGuide}">${icon('photo',15)}</button></section>${deskMap()}</div>
  <div class="deskLaunch">${entry}${warm}${clips}</div><div class="memoStrip" id="memoStrip" hidden></div>
- ${alert}<section class="today panel deskToday"><div class="between wrap">${segment('beta-period',['今日战绩','本次排位'],+runView)}
+ ${rankLine}${alert}<section class="today panel deskToday"><div class="between wrap">${segment('beta-period',['今日战绩','本次排位'],+runView)}
  <div class="row"><small class="muted">${note}</small>${btn('desk-session','本次小结','arrow','text sm')}</div></div>
- ${runView?runSection(rows,true):t.n?stats(today)+rpChips(today):rpNewDay(count)}
+ ${runView?runSection(rows,true):t.n?stats(today)+rpChips(today):rankLine?'<p class="hint top">点击上方分数即可核对。标有“局中”的数值可能还会变化。</p>':rpNewDay(count)}
  ${runView||!t.n?'':`<div class="deskTip">${icon('trend',16)}${prompt||insight}${btn(t.n?'go':'new',t.n?'详细分析':'手动记录',t.n?'next':'plus','text sm',t.n?3:'')}</div>`}</section>
  <div class="homeDeck deskBottom"><div class="stack">
  <section class="panel recent"><div class="between"><h2>最近对局</h2>${btn('go','查看全部','arrow','text sm',2)}</div>
- ${latest.length?latest.map(match).join(''):`<div class="deskEmpty"><span>${icon('list',22)}<span>第一局记录会出现在这里</span></span>${btn('demo','看看示例','play','soft sm')}</div>`}</section>
+ ${latest.length?latest.map(match).join(''):`<div class="deskEmpty"><span>${icon('list',22)}<span>${rankDrafts().length?'暂存读数已保留在上方':'第一局记录会出现在这里'}</span></span>${btn('demo','看看示例','play','soft sm')}</div>`}</section>
  ${pinPanel()}${db.cfg.plan?planCard():''}
  </div><div class="rankSide">${real?practiceTile():ladderStrip()}${seasonStrip()}</div></div></div>`;
  memoPaint();

@@ -10,6 +10,7 @@ sealed partial class FrameProbe {
     IBuffer bytes;
     int width, height;
     bool unavailable;
+    public bool LobbyHint,CheckRankLobby;
     public bool Still {get;private set;}
     public void Reset(){previous=null;Still=false;}
     public bool Inspect(SoftwareBitmap gray) {

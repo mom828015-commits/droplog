@@ -61,9 +61,9 @@ function home(){
  for(const r of db.rows){if(r.at<start)break;if(r.at<end)rows.push(r)}
  const match=r=>`<button class="matchLine" data-act="desk-digest" data-v="${r.id}">
  <span class="matchImage" ${mapArt(r.map).art?`style="background-image:url('${mapArt(r.map).art}')"`:''}><b class="${r.place===1?'winPlace':''}">${r.place?'#'+r.place:'—'}</b></span>
- <span class="matchName"><b>${esc(r.legend)}${r.review?' · 待核对':''}</b><small>${r.mode} · ${r.map}</small></span>
+ <span class="matchName"><b>${rpOnly(r)?'排位净分':esc(r.legend)}${r.review?' · 待核对':''}</b><small>${rpOnly(r)?sourceLabel(r):r.mode+' · '+r.map}</small></span>
  <span class="matchTime">${day(r.at)===day()?hour(r.at):fmt(r.at)}</span>
- <span class="matchKills">${nfmt(r.kills)} 击杀 · ${nfmt(r.assists)} 助攻</span>
+ <span class="matchKills">${rpOnly(r)?'仅记录 RP':nfmt(r.kills)+' 击杀 · '+nfmt(r.assists)+' 助攻'}</span>
  <b class="matchScore">${r.mode===modes[0]?amount(r.rp)+' RP':nfmt(r.damage)+' 伤害'}</b>${icon('next',15)}</button>`;
  deskStart(rows,latest,match);
 }

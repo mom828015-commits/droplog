@@ -93,7 +93,9 @@ sealed class Capture : IDisposable {
     long due,lastStart;
     int confirmFrame;
     readonly FrameProbe probe=new FrameProbe();
-    public bool PackOnly;
+    public bool PackOnly,Ranked;
+    readonly RankHud badge=new RankHud();
+    volatile bool searchLobby;
     volatile bool sleep;
     int Cadence{get{return PackOnly?(sleep?1950:economy?650:320):(economy?285:120);}}
     public void PackSleep(bool value){
@@ -183,6 +185,9 @@ sealed class Capture : IDisposable {
             try{
                 if(ocr&&!stopped){
                     Volatile.Write(ref due,now+(economy?1250:430));
+                    RankHud.Reading rpBadge=null;
+                    if(Ranked)try{rpBadge=badge.Read(image);}catch{/* Retain window OCR on unavailable bitmap planes. */}
+                    if(Ranked&&now<Volatile.Read(ref retryOCR)){BadgeOnly(rpBadge,now);return;}
                     SoftwareBitmap gray=null;
                     if(!useOriginal)try{gray=SoftwareBitmap.Convert(image,BitmapPixelFormat.Gray8);}catch{useOriginal=true;}
                     bool confirm=Interlocked.Exchange(ref confirmFrame,0)!=0;
@@ -192,8 +197,11 @@ sealed class Capture : IDisposable {
                         return;
                     }
                     Volatile.Write(ref lastStart,now);
-                    if(gray!=null)Read(gray,now);
-                    else{Read(image,now);image=null;}
+                    byte[] lobbyCrop=null;
+                    if(Ranked&&rpBadge==null&&searchLobby&&now>=nextLobby)
+                        try{lobbyCrop=RankHud.LobbyCrop(image);}catch{}
+                    if(gray!=null)Read(gray,now,rpBadge,lobbyCrop);
+                    else{Read(image,now,rpBadge,lobbyCrop);image=null;}
                 }
             }finally{if(image!=null)image.Dispose();}
         }catch(Exception e){Failure(e);}
@@ -203,8 +211,15 @@ sealed class Capture : IDisposable {
         if(!stopped&&Interlocked.Increment(ref failures)>=3)finished("窗口识别中断。"+e.Message);
     }
     int passes;
-    long nextRetry,nextFocus;
-    async void Read(SoftwareBitmap image,long now){
+    long nextRetry,nextFocus,nextLobby,retryOCR;
+    int ocrFailures;
+    void BadgeOnly(RankHud.Reading badgeReading,long now){
+        Volatile.Write(ref lastStart,now);
+        Volatile.Write(ref due,now+(economy?1160:430));
+        Interlocked.Exchange(ref confirmFrame,0);
+        if(!stopped)callback(new {width=w,height=h,lines=new object[0],lag=clock.ElapsedMilliseconds-now,badge=badgeReading,badgeOnly=true});
+    }
+    async void Read(SoftwareBitmap image,long now,RankHud.Reading rpBadge,byte[] lobbyCrop){
         Interlocked.Exchange(ref reading,1);
         try{
             using(image){
@@ -212,7 +227,20 @@ sealed class Capture : IDisposable {
                 if(engine==null)engine=Scanner.CreateEngine();
                 bool gray=!PackOnly&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8;
                 bool look=gray&&!economy&&Clips!=null&&Clips.AutoCues&&now>=nextFocus;
+                probe.LobbyHint=false;
+                probe.CheckRankLobby=Ranked&&rpBadge==null;
                 var lines=await Scanner.Lines(image,engine,gray?probe:null,false,look);
+                object lobby=null;
+                bool requestLobby=false;
+                if(Ranked&&rpBadge==null){
+                    if(probe.LobbyHint&&!stopped){
+                        if(lobbyCrop!=null){
+                            try{lobby=await RankHud.ReadLobby(lobbyCrop,engine);}catch{}
+                            nextLobby=now+(lobby!=null?0:economy?2400:1200);
+                        }else if(!searchLobby)requestLobby=true;
+                    }
+                    searchLobby=probe.LobbyHint;
+                }else searchLobby=false;
                 object focus=null;
                 if(look&&!probe.SkipFocus&&!stopped){
                     try{
@@ -221,7 +249,7 @@ sealed class Capture : IDisposable {
                     }catch{nextFocus=now+7000;}
                 }
                 // A busy backdrop can suppress every OCR line. Isolate bright HUD text on empty reads.
-                if(!PackOnly&&!stopped&&now>=nextRetry&&((Array)lines).Length==0&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8){
+                if(!PackOnly&&!stopped&&(rpBadge==null||Clips!=null)&&now>=nextRetry&&((Array)lines).Length==0&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8){
                     nextRetry=now+(economy?3000:1000);
                     if(probe.IsolateBrightText(image)){
                         lines=await Scanner.Lines(image,engine,!PackOnly&&image.BitmapPixelFormat==BitmapPixelFormat.Gray8?probe:null);
@@ -237,12 +265,20 @@ sealed class Capture : IDisposable {
                     interval=economy?Math.Max(quiet?420:1210,Math.Min(2450,5*cost)):Math.Max(quiet?172:425,Math.Min(1450,3*cost));
                 }
                 Volatile.Write(ref due,now+Math.Max(interval,cost+75));
-                failures=0;
-                if(!stopped)callback(new {width=image.PixelWidth,height=image.PixelHeight,lines=lines,lag=cost,focus=focus});
+                failures=ocrFailures=0;
+                if(requestLobby)ConfirmNext();
+                if(!stopped)callback(new {width=image.PixelWidth,height=image.PixelHeight,lines=lines,lag=cost,focus=focus,badge=rpBadge,lobby=lobby});
             }
         }catch(Exception e){
-            engine=null;useOriginal=true;probe.Reset();Failure(e);
-        }finally{Interlocked.Exchange(ref reading,0);}
+            engine=null;probe.Reset();searchLobby=false;
+            if(Ranked){
+                // A missing OCR language pack or unsupported resolution must not
+                // end the independent badge reader or the user's clip recorder.
+                int n=++ocrFailures;useOriginal=n==1;
+                Volatile.Write(ref retryOCR,now+(n<=1?1000:n==2?5000:20000));
+                BadgeOnly(rpBadge,now);
+            }else{useOriginal=true;Failure(e);}
+        }finally{if(lobbyCrop!=null)Array.Clear(lobbyCrop,0,lobbyCrop.Length);Interlocked.Exchange(ref reading,0);}
     }
     public void Dispose(){
         if(stopped)return;stopped=true;

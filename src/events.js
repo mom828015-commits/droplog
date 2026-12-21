@@ -1,4 +1,5 @@
 async function action(a,v,el){
+ if(a.startsWith('draft-'))return rankDraftAction(a,v,el);
  if(a.startsWith('fx-'))return motionAction(a,v);
  if(a.startsWith('rp-'))return ledgerAction(a,v);
  if(a.startsWith('flight-'))return flightAction(a,v,el);
@@ -124,6 +125,7 @@ document.addEventListener('submit',async e=>{
  try{
   switch(e.target.id){
    case 'accountEdit':return await saveAccountEdit(e.target);
+   case 'rankEdit':return await applyRankDraft(e.target);
    case 'acctMove':return await accMoveSubmit(e.target);
    case 'acctResetForm':return await accSubmitReset(e.target);
    case 'runForm':await save({cfg:{...db.cfg,lossLimit:+get('btLoss')}},'排位提示已保存');break;

@@ -11,11 +11,14 @@ using Windows.Media.Ocr;
 sealed partial class FrameProbe {
     static readonly Regex Summary=new Regex(@"MATCHSUMMARY|比赛总结|比賽總結|比赛摘要|比賽摘要|战局结算|赛后总结|战绩总结|比賽結算");
     static readonly Regex EarnedTitle=new Regex(@"RANKEDP[O0][I1L]NTSEA(?:RN|M)ED|MATCHRPEARNED|(?:获得|獲得|得到|赢得|贏得).{0,3}(?:排位|排名)(?:积分|積分|点数|點數|分數|分数|RP)");
+    // A stretched or downscaled heading is only a request to re-read the
+    // centre panel. This hint is never sufficient to accept an RP result.
+    static readonly Regex RankHint=new Regex(@"(?:[贏赢获獲]得的[^|]{1,5}(?:点数|點數|积分|積分))|(?:RANKED.*EXPERIENCE|EXPERIENCE.*RANKED)");
     static readonly Regex NotNet=new Regex(@"^(?:XP(?:EARNED|TOTAL)|BONUSXP|LPEARNED|经验值|經驗值|ENTRYCOST|COSTOFENTRY|COMBATRPTOTAL|PLACEMENTRPTOTAL|KILLRP|BONUSRP|POINTSEARNED|排名积分|入场费|入場費|战斗积分|戰鬥積分|本场经验|通行证奖励)");
     static readonly Regex RankGroup=new Regex(@"RANKED|NEXTRANK|MATCHPLACEMENT|COSTOFENTRY|COMBATRP|BONUSRP|排位|排位賽|排名赛|排名賽|战斗积分|戰鬥積分|入场费|入場費|下个段位|下一段位|对局排名|比赛排名|比賽排名");
     internal static bool IsScoreCard(OcrResult result){
         string t=String.Join("|",result.Lines.Select(l=>l.Text.ToUpperInvariant().Replace(" ","")));
-        return (Regex.IsMatch(t,@"分[报報]告")&&Regex.IsMatch(t,@"[+\-][^|]{1,5}RP")&&Regex.IsMatch(t,@"\d{4,7}RP"))||(Summary.IsMatch(t)&&(RankGroup.IsMatch(t)||t.Contains("COMBAT")&&t.Contains("PLACE")||HasSummaryTabs(t)))||((t.Contains("得分报告")||t.Contains("得分報告"))&&(t.Contains("得分调整")||t.Contains("得分調整")))||EarnedTitle.IsMatch(t)
+        return (Regex.IsMatch(t,@"分[报報]告")&&Regex.IsMatch(t,@"[+\-][^|]{1,5}RP")&&Regex.IsMatch(t,@"\d{4,7}RP"))||(Summary.IsMatch(t)&&(RankGroup.IsMatch(t)||t.Contains("COMBAT")&&t.Contains("PLACE")||HasSummaryTabs(t)))||((t.Contains("得分报告")||t.Contains("得分報告"))&&(t.Contains("得分调整")||t.Contains("得分調整")))||EarnedTitle.IsMatch(t)||RankHint.IsMatch(t)
               ||(Regex.IsMatch(t,"RANKED|排位|排名赛|排名賽")&&Regex.IsMatch(t,"COSTOFENTRY|MATCHPLACEMENT|COMBATRP|排名积分|入场费|入場費|战斗RP|戰鬥RP|战斗积分|戰鬥積分|对局排名|對局排名"));
     }
     static bool HasSummaryTabs(string text){
@@ -116,11 +119,12 @@ sealed partial class FrameProbe {
         return 0;
     }
     internal int TruncatedTotal = -1;
+    internal bool RestoredCaption;
     bool primaryRead;
     // A context label can survive while small digits do not. Require a physical
     // sign, a run of full-height glyphs, and matching independent OCR scales.
     internal async Task<int?> RankZoom(OcrEngine engine,OcrResult read){
-        TruncatedTotal=-1;primaryRead=false;
+        TruncatedTotal=-1;primaryRead=false;RestoredCaption=false;
         if(pixels==null||width<400||height<250||unavailable)return null;
         int left=(int)(width*.437),right=(int)(width*.548),start=(int)(height*.172),end=(int)(height*.304);
         var caption=read.Lines.FirstOrDefault(l=>l.Words.Count>0&&Regex.IsMatch(l.Text.Replace(" ",""),"^得分(调整|調整)$"));
@@ -142,6 +146,12 @@ sealed partial class FrameProbe {
             l.Words[0].BoundingRect.Y<height*.34&&l.Words[0].BoundingRect.X>width*.32&&
             l.Words[0].BoundingRect.X<width*.60&&NotNet.IsMatch(l.Text.Replace(" ","").ToUpperInvariant())))return null;
         bool named=EarnedTitle.IsMatch(compact);
+        if(!old&&!named&&RankHint.IsMatch(compact)&&RankBreakdownLayout()){
+            // Recheck just the rank box at its 16:9 proportions. A fuzzy text
+            // match or a familiar layout alone must not confirm a number.
+            RestoredCaption=await ReadTier(engine,false,844,432)||await ReadTier(engine,false,634,324);
+            if(RestoredCaption){named=true;aspect=Math.Min(1.4,Math.Max(1,width*9.0/(height*16.0)));}
+        }
         bool placement=Regex.IsMatch(compact,"(?:M|N)ATCHPLACE|对局排|對局排|比赛排|比賽排");
         bool combat=Regex.IsMatch(compact,"COMBAT|BONUSRP|战斗积分|戰鬥積分|击杀|擊殺|KIL[L1I]S");
         bool components=placement&&(combat||Summary.IsMatch(compact)&&compact.Contains("PASSES")&&RankBreakdownLayout());
