@@ -1,5 +1,5 @@
 # Deterministic offline synthetic tests. Only writes in a new isolated directory.
-param([string]$Data='',[string]$FfmpegPath='')
+param([string]$Data='',[string]$FfmpegPath='',[switch]$Extended)
 $ErrorActionPreference='Stop'
 $src=if(Test-Path "$PSScriptRoot\src\RankHud.cs"){"$PSScriptRoot\src"}else{"$PSScriptRoot\..\src"}
 $run=Join-Path $PSScriptRoot ('check\panel-'+[guid]::NewGuid().ToString('N'))
@@ -18,6 +18,18 @@ try{
  if($LASTEXITCODE){throw 'Badge test harness compilation failed.'}
  & .\panel.exe
  if($LASTEXITCODE){throw 'Unexpected result in the synthetic panel test.'}
+ if(!$Data){
+  Copy-Item -LiteralPath "$PSScriptRoot\Stress.cs" -Destination $run
+  & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /utf8output /define:PANEL_TEST /optimize+ /r:System.Drawing.dll /main:Stress /out:stress.exe RankHud.cs PanelGrid.cs Stress.cs
+  if($LASTEXITCODE){throw 'Extended badge test compilation failed.'}
+  $seeds=if($Extended){897161,7327207}else{8411}
+  $rounds=if($Extended){7500}else{1000}
+  foreach($seed in $seeds){
+   & .\stress.exe $seed $rounds
+   if($LASTEXITCODE){throw "Badge regression on seed $seed."}
+  }
+ }
+
  if($Data){
   $folder=[IO.Directory]::CreateDirectory("$Data\testprofile\Highlights\0").FullName
   $video=Join-Path $folder '1797768400000_7_10000_1920_1080_f2bd9ad92b.mp4'

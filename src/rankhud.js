@@ -66,7 +66,7 @@ function rankDraftCommitted(live){
  if(row)watch.lastRP={id:row.id,at:row.at,value:row.rp,review:row.review};
 }
 function ranksActive(w){return w.opts?.mode===modes[0]&&!w.packOnly}
-function squadNumber(lines){
+function squadReadings(lines){
  const set=new Set();
  for(const l of lines){
   const s=ocrClean(l.text).replace(/^[.、·一_]+/,'');
@@ -74,34 +74,43 @@ function squadNumber(lines){
    s.match(/^(?:剩[余餘]小[队隊](?:数量|數量)?|SQUADSLEFT)(\d\d?)$/)||s.match(/^剩[余餘](\d\d?)支?小[队隊]$/);
   if(m&&integer(+m[1],1,30))set.add(+m[1]);
  }
- return set.size===1?[...set][0]:null;
+ return set;
+}
+function squadNumber(lines){
+ const set=squadReadings(lines);return set.size===1?[...set][0]:null;
 }
 const jumpCue=/^(?:YOUARETHEJUMPMASTER|YOU'REJUMPMASTER|YOUAREJUMPMASTER|你是跳伞指挥官|你是跳傘指揮官|你是跳伞队长|你是跳傘隊長|正在选择传奇|正在選擇傳奇|选择你的传奇|選擇你的傳奇|SELECTYOURLEGEND)$/;
 const postCue=/(?:比赛总结|比賽總結|比赛摘要|比賽摘要|[战戰]局[结結]算|小[队隊]排名|小[队隊]总击杀|SQUADPLACED|SQUADELIMINATED|[队隊]伍已被消[灭滅]|[队隊]伍全[灭滅]|MATCHSUMMARY|REQUEUE(?:SOLO|WITHSQUAD)|[人长長]重新匹配|重新配[对對]|RETURNTOLOBBY|返回大[厅廳]|[得積]分[报報]告|重新排[队隊])/;
 const spectatorCue=/^(?:正在[观觀][战戰]|[观觀][战戰]中|旁[观觀]中|SPECTATING|SPECTATINGPLAYER|NEXTTEAM|PREVIOUSTEAM|下一支[队隊]伍|切[换換]玩家)/;
 function rankedScene(raw,w){
  const text=raw.lines.map(l=>ocrClean(l.text));
- const textCount=squadNumber(raw.lines),pixelCount=raw.badge?.squads;
- const squads=textCount??(integer(pixelCount,1,20)?pixelCount:null);
+ const counters=squadReadings(raw.lines),pixelCount=raw.badge?.squads;
+ if(integer(pixelCount,1,20))counters.add(pixelCount);
+ const squads=counters.size===1?[...counters][0]:null;
  const jump=text.some(s=>jumpCue.test(s)),post=text.some(s=>postCue.test(s)||cardCaption.test(s));
  const lobby=text.some(s=>/^(?:READY|就绪|就緒|准备就绪|準備就緒|取消匹配|正在匹配|大厅|大廳)$/.test(s))&&
     text.some(s=>/^(?:挑战|挑戰|通行证|通行證|商店|STORE|CHALLENGES|PASSES|三排|排位[赛賽]?|積分賽|RANKEDLEAGUES|PLAY|游玩|遊玩)$/.test(s));
  const spectator=!jump&&!lobby&&text.some(s=>spectatorCue.test(s)||
     !post&&(raw.badge||squads!=null)&&/^(?:[观觀][战戰]|SPECTATE)$/.test(s));
- let score=null;
+ let score=null,conflict=false;
  if(!post&&!spectator&&!jump&&!lobby&&ranksActive(w)){
-  if(integer(raw.badge?.rp,-2500,2500))score=raw.badge.rp;
-  else if(squads!=null&&raw.width&&raw.height){
-   // Fallback only for an explicit signed line alongside the squads counter.
-   const hits=raw.lines.filter(l=>!l.clipped&&l.x>=raw.width*.80&&l.y>raw.height*.045&&l.y<raw.height*.20&&l.h<=raw.height*.034&&
-       /^(?:[+-]\d{1,4}|0)RP$/.test(ocrClean(l.text)));
-   if(hits.length===1){
-    const n=Number(ocrClean(hits[0].text).slice(0,-2));
-    if(integer(n,-2500,2500))score=n;
+  const values=new Set();
+  if(integer(raw.badge?.rp,-2500,2500))values.add(raw.badge.rp);
+  if((values.size||squads!=null)&&raw.width&&raw.height){
+   // An anchored, uncut signed RP line is an independent reading. Discard
+   // this frame on disagreement, even if one of the readers repeats itself.
+   for(const l of raw.lines){
+    if(l.clipped||!(l.x>=raw.width*.80&&l.y>raw.height*.045&&l.y<raw.height*.20&&l.h<=raw.height*.034))continue;
+    const s=ocrClean(l.text);
+    if(!/^(?:[+-]\d{1,4}|0)RP$/.test(s))continue;
+    const n=Number(s.slice(0,-2));
+    if(integer(n,-2500,2500))values.add(n);
    }
   }
+  if(values.size===1)score=[...values][0];
+  conflict=values.size>1;
  }
- return {score,squads,jump,post,spectator,lobby};
+ return {score,squads,jump,post,spectator,lobby,conflict,hasCounter:counters.size>0};
 }
 function resetRoundFence(w,t){
  w.lastSignature='';w.fence=t;w.recentCues=[];w.weakCues=[];
@@ -112,13 +121,15 @@ function queueRankDraft(w,r){
  const item={key:r.key,from:r.from,at:r.at,rp:r.rp,squads:r.squadsAt===r.at?r.squads:null,link:r.link||''};
  const tail=list[list.length-1];
  if(tail?.draft?.key===r.key&&(!w.writer||list.length>1)){tail.draft=item;return}
- if(list.length>=24){w.error='排位暂存等待写入，请检查本地存储。';return}
- list.push({event:{sig:'draft_'+r.key,round:r},draft:item,t:r.at});
+ pushReading(w,{event:{sig:'draft_'+r.key,round:r},draft:item,t:r.at});
 }
 async function storeRankDraft(w,{draft,event}){
  const r=event.round;
  if(r.ignored||r.resolved)return;
  const keep=rankDrafts().filter(x=>x.key!==draft.key);
+ // A real settlement for the same round can be written even if there
+ // is no room to persist an intermediate score first.
+ if(keep.length>=250&&w.readings?.some(x=>x.event.round===r&&!x.flash&&!x.draft&&x.event.d?.rp!=null))return;
  check(keep.length<250,'排位暂存已满，请核对较早的读数。');
  await save({cfg:{...db.cfg,rankDrafts:[{...draft,link:r.link||''},...keep]}},'',true);
  r.written=true;
@@ -149,6 +160,12 @@ function observeRankFrame(w,scene,d,t){
  if(!ranksActive(w))return;
  const {score,squads,jump,post,spectator,lobby}=scene;
  let r=w.round;
+ if(scene.conflict){
+  w.rankProbe=null;w.disagreements=(w.disagreements||0)+1;
+  w.status='右上角读数不一致，等待清晰画面';
+  if(!w.lastConflict||t-w.lastConflict>=2200)api('confirmNext',{run:w.run,slot:users.active}).catch(()=>{});
+  w.lastConflict=t;return;
+ }
  if(spectator){w.rankProbe=null;w.spectating=t;return}
  if(jump){
   if(!w.jumping){
@@ -177,6 +194,7 @@ function observeRankFrame(w,scene,d,t){
     (squads>=16&&r.squads!=null&&squads>=r.squads+3)||
     (squads===20&&r.squads!=null&&r.squads<20&&t-r.last>15000)||
     (squads>=18&&t-r.last>18000&&score<r.rp)));
+ if(p&&t<=p.t)return;
  if(!p||t-p.t>5500||p.score!==score||p.boundary!==boundary){
   w.rankProbe={t,score,squads,boundary};
   if(!r||boundary||score!==r.rp){
@@ -213,7 +231,13 @@ function bindRankDraft(cfg,ev,target){
 function noteRankResult(w,ev,target){
  const r=ev.round;if(!r||!target||r.ignored)return;
  r.link=target.id;
- if(target.rp!=null){r.resolved=true;if(ev.d.rp!=null)r.weak=ev.weak||''}
+ if(target.rp!=null){
+  r.resolved=true;
+  // Read the committed provenance. A matching single frame must never
+  // downgrade a confirmed result or make it eligible for replacement.
+  const via=db.cfg.rankEvidence?.find(x=>x.id===target.id)?.via||target.id.split('_')[0];
+  r.weak=target.review&&target.origin==='auto'&&!proof(target)&&['single','tier','total'].includes(via)?via:'';
+ }
 }
 function draftStatus(w){
  const r=w.round;
@@ -227,36 +251,48 @@ function draftStatus(w){
 const tierCaption=/^(?:ROOKIE|BRONZE|SILVER|GOLD|PLATINUM|DIAMOND|菜鸟|菜鳥|新秀|青铜|青銅|白银|白銀|黄金|黃金|白金|鉑金|铂金|钻石|鑽石)(?:IV|III|II|I|[1-4])$/;
 const topTierCaption=/^(?:MASTER|APEXPREDATOR|大师|大師|猎杀者|獵殺者|顶尖猎杀者|頂尖獵殺者|마스터)$/;
 function lobbyReading(lines,raw){
- const total=screenPoints(lines);
- if(total!=null)return {score:total,group:'total'};
- if(!raw?.width||!raw?.height)return null;
+ if(raw?.badge||raw?.lobby?.conflict||!lines.length&&!raw?.lobby?.trusted)return null;
  const norm=l=>ocrClean(l.text).replace(/[,，]/g,'');
+ const titles=lines.map(norm);
+ if(titles.some(s=>postCue.test(s)||jumpCue.test(s)||spectatorCue.test(s)||/^(?:SPECTATE|[观觀][战戰])$/.test(s))||
+    squadReadings(lines).size)return null;
+ const total=screenPoints(lines);
+ if(!raw?.width||!raw?.height)return total==null?null:{score:total,group:'total'};
  const left=lines.filter(l=>!l.clipped&&l.x>=0&&l.x<raw.width*.32&&l.y>raw.height*.44&&l.y<raw.height*.78);
  const tiers=[...new Set(left.map(norm).filter(s=>tierCaption.test(s)||topTierCaption.test(s)))];
- const titles=lines.map(norm);
  const inLobby=titles.some(s=>/^(?:就绪|就緒|准备就绪|準備就緒|READY|取消|CANCEL|模式选择|模式選擇|正在匹配|MATCHMAKING|CROSSPLAY)$/.test(s))||
   titles.filter(s=>/^(?:游玩|遊玩|PLAY|挑战|挑戰|通行证|通行證|商店|STORE|CHALLENGES|PASSES|三排|積分賽|排位赛)$/.test(s)).length>=2;
- if((!inLobby&&!raw.lobby?.trusted)||titles.some(s=>postCue.test(s))||raw.badge)return null;
- if(raw.lobby?.trusted){
-  const {tier,cap,value}=raw.lobby;
-  if(integer(value,0,10000000)&&topTierCaption.test(tier)&&cap===0)return {group:'total',score:value};
-  if(tierCaption.test(tier)&&integer(cap,100,2500)&&integer(value,0,cap-1))return {group:'tier',tier,cap,score:value};
+ const native=raw.lobby?.trusted?raw.lobby:null;
+ if(total!=null){
+  if(native&&native.cap===0&&native.value!==total)return null;
+  if(!inLobby&&!native&&!titles.some(s=>/^(?:当前|當前|CURRENT)/.test(s)))return null;
+  return {score:total,group:'total'};
  }
- if(tiers.length!==1)return null;
- const tier=tiers[0],values=new Set();
+ if((!inLobby&&!native)||tiers.length>1||native&&tiers.length&&native.tier!==tiers[0])return null;
+ const tier=native?.tier||tiers[0],values=new Set();
  if(topTierCaption.test(tier)){
+  if(native&&native.cap===0&&integer(native.value,0,10000000))values.add(native.value);
   for(const l of left){
    const m=norm(l).match(/^([1-9]\d{3,6})RP$/);
    if(m&&l.h>=raw.height*.012)values.add(+m[1]);
   }
   if(values.size===1)return {score:[...values][0],group:'total'};
- }else{
+ }else if(tierCaption.test(tier)){
+  if(native&&integer(native.cap,100,2500)&&native.cap%5===0&&integer(native.value,0,native.cap-1))values.add(native.value+'/'+native.cap);
   for(const l of left){
    const m=norm(l).match(/^(0|[1-9]\d{0,3})\/([1-9]\d{2,3})RP$/);
-   if(m&&+m[2]<=2500&&+m[1]<+m[2])values.add(+m[1]+'/'+ +m[2]);
+   if(m&&+m[2]<=2500&&+m[2]%5===0&&+m[1]<+m[2])values.add(+m[1]+'/'+ +m[2]);
   }
   if(values.size===1){
    const [score,cap]=[...values][0].split('/').map(Number);
+   // Match the position used by the native zoom pass. Remaining points
+   // can veto a truncated bar, never supply a missing digit or a result.
+   const k=Math.min(raw.width/1680,raw.height/1080);
+   for(const l of left){
+    if(l.x<(139+294*.58)*k||l.x>433*k||l.y<raw.height*.53||l.y>raw.height*.693)continue;
+    const m=norm(l).match(/^(\d{1,4})RP$/);
+    if(m&&+m[1]+score!==cap)return null;
+   }
    return {group:'tier',tier,score,cap};
   }
  }
@@ -265,9 +301,9 @@ function lobbyReading(lines,raw){
 function sameAnchor(a,b){
  return a&&b&&a.group===b.group&&a.tier===b.tier&&a.cap===b.cap;
 }
-function witnessedDelta(w,b){
- const r=rankRoundFor(w,b.at),a=r?.base;
- if(!r||r.resolved||!r.written||!sameAnchor(a,b)||a.at>r.from||b.at<=r.at||
+function witnessedDelta(w,b,r=rankRoundFor(w,b.at)){
+ const a=r?.base;
+ if(!r||r.ignored||r.checkedLobby||r.resolved&&r.weak!=='single'||!r.written||!sameAnchor(a,b)||a.at>r.from||b.at<=r.at||
     r.from-a.at>600000||b.at-a.at>2400000||crossesReset(db.cfg,a.at,b.at))return null;
  const delta=b.score-a.score;
  if(Math.abs(delta)>1500||delta===0&&r.rp!==0||b.group==='total'&&(!a.score||!b.score))return null;
@@ -276,34 +312,57 @@ function witnessedDelta(w,b){
     rankDrafts().some(x=>x.key!==r.key&&x.at>a.at&&x.at<=b.at))return null;
  return {round:r,weak:b.group,d:{type:'rp',rp:delta},verified:false,fence:r.from,buffered:true,sig:'delta_'+r.key};
 }
-async function rememberScreenPoints(w,lines,now,raw){
- if(busy||modal.open||raw?.badge||w.readings?.length)return;
+function readLobbyEvidence(w,lines,now,raw){
  const reading=lobbyReading(lines,raw);
- if(!reading){w.screenRP=null;return}
+ if(!reading){w.screenRP=null;return false}
  const {score,group}=reading,prev=w.screenRP,b={...reading,at:now};
+ if(prev&&now<=prev.at)return false;
  w.screenRP=b;
  if(!sameAnchor(prev,b)||prev.score!==score||now-prev.at>11000)return true;
- const current=ranksActive(w)&&rankRoundFor(w,now);
- const ev=current?witnessedDelta(w,b):null;
- if(current){
-  closeRankBadge(w,current);current.finished=true;current.closedAt??=now;current.lobby=true;
+ const r=ranksActive(w)?rankRoundFor(w,now):null;
+ if(r){
+  closeRankBadge(w,r);r.finished=true;r.closedAt??=now;r.lobby=true;
  }
- if(ev){
-  await storeEvent(w,ev,now);
-  w.status=(group==='tier'?'同段进度':'大厅总分')+'已补入 '+signed(ev.d.rp)+' RP · 待核对';
- }
- if(!activeRecorder(w))return;
  if(ranksActive(w))w.rankBase=b;
- if(group!=='total')return;
+ if(group!=='total'&&(!r||r.checkedLobby||r.resolved&&r.weak!=='single'))return false;
+ const sig=['lobby',r?.key,group,b.tier,b.cap,score].join('_');
+ if(w.lastLobby?.sig===sig&&now-w.lastLobby.t<30000||w.readings?.some(x=>x.event.sig===sig))return false;
+ if(pushReading(w,{point:b,event:{sig,round:r},t:now}))w.lastLobby={sig,t:now};
+ return false;
+}
+async function rememberScreenPoints(w,lines,now,raw){
+ const again=readLobbyEvidence(w,lines,now,raw);
+ if(w.readings?.length)await writeReadings(w);
+ return again;
+}
+async function storeLobbyReading(w,{point:b,event}){
+ const {score,group,at:now}=b;
+ const ev=witnessedDelta(w,b,event.round);
+ if(ev){
+  const r=event.round,prior=r.weak==='single'&&r.link?db.rows.find(v=>v.id===r.link):null;
+  if(prior){
+   if(prior.review&&prior.origin==='auto'&&!proof(prior)&&!db.cfg.rankEvidence?.some(i=>i.id===prior.id&&['review','net'].includes(i.via))){
+    if(prior.rp===ev.d.rp){
+     const cfg={...db.cfg};rankSourceNote(cfg,prior.id,group);
+     await save({cfg},'',true);
+     r.weak=group;w.status='单帧与大厅变化一致 · '+signed(ev.d.rp)+' RP，待核对';
+    }else await storeEvent(w,ev,now);
+   }
+  }else{
+   await storeEvent(w,ev,now);
+   if(r.resolved)w.status=(group==='tier'?'同段进度':'大厅总分')+'已补入 '+signed(ev.d.rp)+' RP · 待核对';
+  }
+  r.checkedLobby=true;
+ }
+ if(!activeRecorder(w)||group!=='total')return;
  const prior=db.cfg.ranks?.find(x=>x.source==='screen');
- if(prior&&prior.rp===score&&now-prior.at<1800000)return;
+ if(prior&&(now<=prior.at||prior.rp===score&&now-prior.at<1800000))return;
  const entry={at:now,rp:score,tier:'',source:'screen'};
- const cfg={...db.cfg,ranks:[entry,...db.cfg.ranks||[]].slice(0,120)},found=confirmFlash(cfg);
+ const cfg={...db.cfg,ranks:[entry,...db.cfg.ranks||[]].sort((a,b)=>b.at-a.at).slice(0,120)},found=cfg.ranks[0]===entry?confirmFlash(cfg):null;
  await save({cfg,rows:found?[found]:[]},'',true);
  if(found){w.saved++;w.lastSave=now;w.latest=found.id;captureFeedback(w,now,found.rp,true);w.status='单帧净分已用总分变化核对'}
  rankMessage='本地识别于 '+hour(now);updateAuto();
 }
-
 
 function rankAttention(){
  return db.rows.filter(r=>r.review).length+(db.cfg.inbox?.length||0)+rankDrafts().filter(d=>!d.link||!db.rows.some(r=>r.review&&r.id===d.link)).length;
@@ -312,7 +371,7 @@ function visibleRankValues(){
  const records=db.rows.filter(r=>r.mode===modes[0]&&r.review&&r.rp!=null).slice(0,8);
  const flashes=(db.cfg.inbox||[]).filter(x=>x.row.mode===modes[0]&&x.row.rp!=null).slice(0,8);
  return [...records.map(r=>({at:r.at,rp:r.rp,key:r.id,kind:'desk-digest',label:'待核对'})),
-   ...flashes.map(x=>({at:x.row.at,rp:x.row.rp,key:x.row.id,kind:'fusion-cue',label:x.kind==='flash'?'单帧':'待核对'}))];
+   ...flashes.map(x=>({at:x.row.at,rp:x.row.rp,key:x.row.id,kind:'fusion-cue',label:x.link?'同局分歧':x.kind==='flash'?'单帧':'待核对'}))];
 }
 function rankStrip(withNet=false,drafts=rankDrafts()){
  const finals=withNet?visibleRankValues():[];

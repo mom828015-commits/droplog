@@ -32,7 +32,7 @@ function barInner(){
  const s=db.cfg.ranks?.[0];
  return `<div class="row">${icon('photo',18)}<b>${watch.live?watch.packOnly?'礼包追踪中':watch.clips?'片段录制中':'自动记录中':'自动记录'}</b><small class="muted">${watch.live?watch.packOnly?'单独运行':scoreNotice(watch)||'本次已记 '+watch.saved+' 局':feed.active?(feed.totals?'ID 核对中 · ':'UID 补录中 · ')+db.rows.length+' 局':'未开启'}</small></div>
  <div class="row wrap">${s?`<b class="positive">${esc(s.tier)} ${nfmt(s.rp)} RP</b><small class="muted">${fmt(s.at)}</small>`:''}
- ${watch.live?btn('auto-stop','停止','','warn sm'):''}${btn('go',watch.live?'查看记录':'去设置','next','text',7)}</div>`;
+ ${writeAction(watch)}${watch.live?btn('auto-stop','停止','','warn sm'):''}${btn('go',watch.live?'查看记录':'去设置','next','text',7)}</div>`;
 }
 function syncCard(){
  const info=db.cfg.ranks?.[0];
@@ -68,6 +68,9 @@ function scoreNotice(w){
  w.shown={latest,rows:db.rows,inbox:db.cfg.inbox,text};
  return text;
 }
+function writeAction(w){
+ return w.error&&w.readings?.length?btn('auto-retry','重试写入 '+w.readings.length+' 条','refresh','soft sm'):'';
+}
 function liveSummary(w){
  const score=scoreNotice(w),mic=w.clips?.mic?'麦克风已开':w.clips?'麦克风已关':'只记战绩';
  if(w.error)return w.error;
@@ -85,11 +88,11 @@ function watchDetails(w){
   else if(w.frames>=3&&t-Math.max(w.lastBadge||0,w.lastWords||w.started)>6700)status='已连接，但没读到文字。请检查画面和系统 OCR 语言包。';
   else if(w.lastMiss&&t-w.lastMiss<10000&&!w.pending&&w.lastMiss>(w.lastSave||0))status='未找到本人战绩栏，可核对昵称或手动指定列。';
  }
- return [w.error||status,score,w.live?'已识别 '+w.frames+' 帧':'',w.badgeReads?'读到局中 '+w.badgeReads+' 帧':'',w.live&&w.replayError?'录像已暂停':'',w.packOnly?'':w.saved?'已保存 '+w.saved+' 局':w.drafted?'已暂存局中读数':'等待读取结算'].filter(Boolean).join(' · ');
+ return [w.error||status,w.readings?.length?'待写入 '+w.readings.length+' 条':'',score,w.live?'已识别 '+w.frames+' 帧':'',w.badgeReads?'读到局中 '+w.badgeReads+' 帧':'',w.disagreements?'已跳过 '+w.disagreements+' 帧冲突读数':'',w.live&&w.replayError?'录像已暂停':'',w.packOnly?'':w.saved?'已保存 '+w.saved+' 局':w.drafted?'已暂存局中读数':'等待读取结算'].filter(Boolean).join(' · ');
 }
 function watchStatus(){
  return `<div class="between wrap"><h2 class="row">${icon('photo',20)}自动识别结算</h2><span class="pill ${watch.live?'positive':''}">${watch.live?'运行中':'未运行'}</span></div>
- <p class="hint top" id="watchText">${esc(watchDetails(watch))}</p>`;
+ <p class="hint top" id="watchText">${esc(watchDetails(watch))}</p><span id="retryCapture">${writeAction(watch)}</span>`;
 }
 let paneMark=[];
 function paintFusion(){
@@ -105,6 +108,7 @@ function updateAuto(){
  if($('#autoBar'))refreshPanel($('#autoBar'),barInner());
  if(tab!==7||!$('#watchText'))return;
  const text=watchDetails(watch);
+ if($('#retryCapture'))refreshPanel($('#retryCapture'),writeAction(watch));
  if(watch.live||watch.started)$('#watchText').textContent=text;
  $('#watchState .pill').className='pill '+(watch.live?'positive':'');
  $('#watchState .pill').textContent=watch.live?'运行中':'未运行';
@@ -153,6 +157,11 @@ async function autoAction(a,v,el){
  case 'auto-refresh':return windowsList();
  case 'auto-start':return startWatch(get('windows'),{nickname:get('alias').trim(),position:get('column'),mode:get('autoMode'),legend:get('fallbackLegend'),economy:!$('#fastScan').checked,verify:$('#autoVerify').checked},$('#autoClip').checked?clipOptions(db.cfg.clipPrefs):null);
  case 'auto-stop':return stopWatch();
+ case 'auto-retry':{
+  const w=watch;await retryReadings(w);
+  if(activeRecorder(w))toast(w.error||(w.readings?.length?'正在写入，请稍候':'已保存到当前档案'));
+  return;
+ }
  case 'auto-test':return selfCheck();
  case 'auto-key':if(feed.active)return toast('请先停止定时同步。');return showKey();
  case 'auto-sync':if(feed.pending)return toast('正在同步，请稍候。');return syncRank();
@@ -164,4 +173,3 @@ async function autoAction(a,v,el){
   await api('forgetRank',{slot:users.active});rankService='';rankMessage='已关闭并清除密钥';updateAuto();break;
  }
 }
-

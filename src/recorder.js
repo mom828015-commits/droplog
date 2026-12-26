@@ -1,5 +1,6 @@
 let rankService='',rankMessage='',syncing=false,watch,gen=0;
 function resetAuto(service){
+ clearTimeout(watch?.retryWrite);
  rankService=service;rankMessage=service?'已配置，等待同步':'未启用';
  watch={live:false,run:++gen,status:'等待启动',frames:0,saved:0,latest:null,lastSeen:0,seenAt:0,lastSignature:'',pending:null,previousRP:null};
 }
@@ -74,6 +75,7 @@ function evaluateFrame(raw,options){
 function screenPoints(lines){
  const found=new Set();
  for(const l of lines){
+  if(l.clipped)continue;
   const text=compactText(l.text).replaceAll(',','').replace(/[:：]/g,'');
   const explicit=text.match(/^(?:当前(?:总)?(?:排位分|排位积分|RP)|當前(?:總)?(?:積分|RP)|CURRENTRP|CURRENTRANKPOINTS)(\d{1,7})(?:RP)?$/);
   const bar=text.match(/^(\d{3,7})\/(\d{3,7})RP$/);
@@ -96,6 +98,7 @@ function stableEvent(w,d,t){
  if(w.pending?.sig!==sig||t-w.pending.t>11000){
   w.pending={sig,t,d};w.status=d.rp==null?'检测到结算，等待下一帧确认':'读到 '+signed(d.rp)+' RP · 正在复核';return null;
  }
+ if(t<=w.pending.t)return null;
  const prior=w.pending.d;
  const verified=verifiedMatch(prior,d,w.opts);
  if(d.type==='game'){
@@ -147,43 +150,70 @@ function nextMatchVisible(lines){
  if(squadNumber(lines)!=null)return true;
  return lines.some(l=>/^(?:YOUARETHEJUMPMASTER|YOU'REJUMPMASTER|YOUAREJUMPMASTER|你是跳伞指挥官|你是跳傘指揮官|你是跳伞队长|你是跳傘隊長|正在选择传奇|正在選擇傳奇|选择你的传奇|選擇你的傳奇|SELECTYOURLEGEND|[1-9]\d?SQUADSLEFT|SQUADSLEFT[1-9]\d?|剩余[1-9]\d?(?:支)?小队|剩餘[1-9]\d?(?:支)?小隊|剩余小队[1-9]\d?|剩餘小隊[1-9]\d?)$/.test(ocrClean(l.text)));
 }
+// The queue belongs to a single profile and capture run. Keep only parsed
+// fields; a stalled disk must never lead to retained frames or transcripts.
+function pushReading(w,item){
+ const list=w.readings??=[];
+ if(list.length>=96){
+  w.overflow=(w.overflow||0)+1;
+  w.error='有读数未暂存，请先处理写入问题，再核对最近的结算。';
+  return false;
+ }
+ list.push(item);return true;
+}
 function enqueueReading(w,e,t,flash=false){
  if(!e||!w.opts||e.d.type==='uncertain')return;
  const q=w.readings??=[];
  if(q.some(x=>x.event.sig===e.sig&&x.flash===flash&&x.event.fence===(w.fence||0)))return;
- if(q.length>=24){
-  w.error='待写入队列已满，请关闭编辑窗口，检查对局记录。';return;
- }
- q.push({event:{...e,d:{...e.d},round:rankRoundFor(w,t),fence:w.fence||0,buffered:true},t,flash});
+ if(!pushReading(w,{event:{...e,d:{...e.d},round:rankRoundFor(w,t),fence:w.fence||0,buffered:true},t,flash}))return;
  if(!flash){w.pending=null;w.lastSignature=e.sig}
+}
+function planWrite(w,delay){
+ if(w.retryWrite||!activeRecorder(w))return;
+ w.retryWrite=setTimeout(()=>{
+  w.retryWrite=0;
+  if(activeRecorder(w))writeReadings(w);
+ },delay);
+}
+async function retryReadings(w){
+ if(!activeRecorder(w)||!w.readings?.length||w.writer)return;
+ w.readings[0].due=0;
+ await writeReadings(w);
 }
 async function writeReadings(w,finish=false){
  if(!activeRecorder(w))return;
  if(finish)w.finishing=true;
  if(w.writer)return w.writer;
  if(!w.readings?.length)return;
- clearTimeout(w.retryWrite);
+ const delay=(w.readings[0].due||0)-Date.now();
+ if(delay>0){planWrite(w,delay);return}
+ clearTimeout(w.retryWrite);w.retryWrite=0;
  if(busy||(!w.finishing&&editingRecords())){
   w.status='已读到结算 · 等待保存';
-  w.retryWrite=setTimeout(()=>{if(activeRecorder(w))writeReadings(w)},420);
+  planWrite(w,350);
   return;
  }
  const flush=async()=>{
   while(activeRecorder(w)&&w.readings.length&&!busy&&(w.finishing||!editingRecords())){
-   const {event,t,flash}=w.readings[0];
+   const item=w.readings[0],{event,t,flash}=item;
    try{
-    if(w.readings[0].draft)await storeRankDraft(w,w.readings[0]);
+    if(item.draft)await storeRankDraft(w,item);
+    else if(item.point)await storeLobbyReading(w,item);
     else if(flash&&event.round)await storeEvent(w,{...event,weak:event.d.rp!=null?'single':'',verified:false},t);
     else if(flash)await missedFrame(w,event,true);
     else await storeEvent(w,event,t);
     if(!activeRecorder(w))return;
-    w.error='';w.readings.shift();
-   }catch(e){
-    w.error='未保存 · '+e.message;
-    w.status=w.error;
-    if((w.readings[0].attempt=(w.readings[0].attempt||0)+1)<3)break;
-    if(w.lastSignature===event.sig)w.lastSignature='';
     w.readings.shift();
+    w.error=w.overflow?'写入已恢复，队列曾满，请核对最近的结算。':'';
+   }catch(e){
+    if(!activeRecorder(w))return;
+    // Keep the original round, timestamp and position until the transaction
+    // succeeds. Incoming game frames must not bypass the backoff.
+    item.attempt=Math.min(7,(item.attempt||0)+1);
+    const delay=Math.min(12000,250*2**(item.attempt-1));
+    item.due=Date.now()+delay;
+    w.error='写入暂缓 · '+(e.message||'本地存储不可用')+' 将自动重试，请保留当前档案。';
+    w.status=w.error;break;
    }
   }
  };
@@ -191,7 +221,7 @@ async function writeReadings(w,finish=false){
  try{await w.writer}finally{
   w.writer=null;
   if(activeRecorder(w)){
-   if(w.readings.length)w.retryWrite=setTimeout(()=>writeReadings(w),520);
+   if(w.readings.length)planWrite(w,Math.max(80,(w.readings[0].due||0)-Date.now()));
    updateAuto();
   }
  }
@@ -200,13 +230,14 @@ async function endReadings(w){
  if(!activeRecorder(w))return;
  closeRankBadge(w);
  if(w.pending){enqueueReading(w,w.pending,w.pending.t,true);w.pending=null}
+ if(w.readings?.length&&w.readings[0].due&&!w.writer)w.readings[0].due=0;
  const until=Date.now()+3500;
  do{
   await writeReadings(w,true);
   if(!w.readings?.length||!activeRecorder(w))return;
   await new Promise(ok=>setTimeout(ok,70));
  }while(Date.now()<until);
- if(w.readings?.length)w.error='有结算还在等待写入，请暂时保留当前档案。';
+ if(w.readings?.length&&!w.error)w.error='有结算还在等待写入，请暂时保留当前档案。';
 }
 function captureFeedback(w,t,score,review,flash=false,id=w.latest){
  if(score==null)return;
@@ -216,8 +247,18 @@ function captureFeedback(w,t,score,review,flash=false,id=w.latest){
 function readEvidence(w,raw,d,t,scene=rankedScene(raw,w)){
  const prev=w.pending;
  const ev=stableEvent(w,d,t);
+ // Cross-check RP separately from the statistics column. Animation or
+ // delayed assists can change that column while explicit net RP is stable.
+ const direct=x=>x?.rp!=null&&(x.type==='rp'||x.type==='game'&&x.explicitRP);
+ const agreed=!ev&&w.pending?.t===t&&prev&&t>prev.t&&t-prev.t<=5500&&direct(d)&&direct(prev.d)&&d.rp===prev.d.rp;
+ if(agreed&&w.lastSignature!=='rp'+d.rp){
+  const keep=w.pending;
+  enqueueReading(w,{sig:'rp'+d.rp,d:{type:'rp',rp:d.rp},verified:false},t);
+  // The latest stats can still earn their own confirmation on the next frame.
+  if(d.type==='game')w.pending=keep;
+ }
  const changing=!d||d.type==='uncertain'||prev&&d.type!==prev.d.type;
- if(prev&&!ev&&changing)enqueueReading(w,prev,prev.t,true);
+ if(prev&&!ev&&!agreed&&changing)enqueueReading(w,prev,prev.t,true);
  observeRankFrame(w,scene,d,t);
  if(!d&&(w.saved||w.lastRP||prev)&&!w.round&&nextMatchVisible(raw.lines))resetRoundFence(w,t);
  if(ev)enqueueReading(w,ev,t);
@@ -226,6 +267,19 @@ function readEvidence(w,raw,d,t,scene=rankedScene(raw,w)){
 }
 async function onAutoMessage({data:e}){
  const w=watch;
+ if(e.evt==='drainCapture'){
+  let ok=false;
+  try{
+   if(e.slot===users.active){
+    if(activeRecorder(w)){
+     w.live=false;fxState();await endReadings(w);
+     if(activeRecorder(w)){w.status=w.error||'本次自动记录已停止';updateAuto()}
+    }
+    ok=!w.readings?.length&&!w.pending;
+   }
+  }finally{await api('captureDrained',{slot:e.slot,serial:e.serial,ok})}
+  return;
+ }
  if(!e.evt||e.run!==w.run||!w.live)return;
  if(e.evt==='ended'){
   w.live=false;fxState();
@@ -239,12 +293,15 @@ async function onAutoMessage({data:e}){
  try{
   if(!w.packOnly){
    const scene=rankedScene(e.data,w);
-   const d=scene.score!=null||scene.spectator||e.data.badge&&!scene.post?null:evaluateFrame(e.data,w.opts);
+   const d=scene.score!=null||scene.conflict||scene.spectator||!scene.post&&(e.data.badge||scene.jump||scene.lobby||scene.hasCounter)?null:evaluateFrame(e.data,w.opts);
    const ev=readEvidence(w,e.data,d,t,scene);
    if(e.data.lines.length){w.lastWords=t;w.withText=(w.withText||0)+1}
    if(d){w.lastResult=t;if(d.type==='uncertain')w.unmatched=(w.unmatched||0)+1}
    if(d?.rp!=null)w.scored=(w.scored||0)+1;
    if(w.clips)clipScan(w,e.data,ev,t);
+   // Capture the evidence in frame order, even when a save, dialog or pack
+   // counter is still busy. Only the eventual write is deferred.
+   if(readLobbyEvidence(w,e.data.lines,t,e.data))api('confirmNext',{run:w.run,slot:e.slot}).catch(()=>{});
    if(w.readings?.length)await writeReadings(w);
    if(!activeRecorder(w)||!w.live)return;
   }
@@ -257,8 +314,6 @@ async function onAutoMessage({data:e}){
     if(w.packOnly){w.status=w.tracker?.status||'正在停止';return}
     if(!activeRecorder(w)||!w.live)return;
    }
-   const newPoints=await rememberScreenPoints(w,e.data.lines,t,e.data);
-   if(newPoints&&activeRecorder(w)&&w.live)await api('confirmNext',{run:w.run,slot:e.slot});
   }finally{w.lock=false}
  }catch(err){w.status='未保存 · '+err.message}
  finally{if(activeRecorder(w))updateAuto()}

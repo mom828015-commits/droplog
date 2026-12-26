@@ -203,14 +203,14 @@ function ocrNearby(label,values,pattern){
  return tie?'':choice;
 }
 const ocrClean=s=>String(s||'').normalize('NFKC').replace(/[\s,:，：]/g,'').replace(/[–—−]/g,'-').replace(/[|\\]/g,'/').toUpperCase()
- .replace(/^[一·•_~《》〈〉\u201c\u201d"]{1,2}(?=死亡|DEATHS|造成伤害|造成傷害|DAMAGE)/,'').replace(/([总總])(?:讠十|言十)/g,'$1计').replace(/[总總][计計]/g,'总计').replace(/^[《〈<>~·•]+(?=总计RP)/,'').replace(/淨/g,'净').replace(/^氵[争爭]RP/,'净RP').replace(/積分/g,'积分').replace(/總共/g,'总计').replace(/ASS[1L/|]STS/g,'ASSISTS').replace(/K[1L/|]LLS/g,'KILLS');
+ .replace(/^[一·•_~《》〈〉\u201c\u201d"]{1,2}(?=死亡|DEATHS|造成伤害|造成傷害|DAMAGE)/,'').replace(/([总總])(?:讠十|言十)/g,'$1计').replace(/[总總][计計]/g,'总计').replace(/^[《〈<>~·•]+(?=总计RP)/,'').replace(/[淨凈]/g,'净').replace(/^[氵冫][争爭]RP/,'净RP').replace(/積分/g,'积分').replace(/總共/g,'总计').replace(/ASS[1L/|]STS/g,'ASSISTS').replace(/K[1L/|]LLS/g,'KILLS');
 const resultTriple=/(?:^|击倒|擊倒|KNOCKS|KNOCKDOWNS|ASSISTS|助攻)(\d{1,2})\/(\d{1,2})\/\d{1,2}(?![\/\d])/;
 const statChallenge=/(?:上赛季|上賽季|每过挑战|每過挑戰|累计|累計|(?:每日|每周|本周|本週|今日|本日|每週)(?:任务|任務|挑战|挑戰)|完成挑战|DAILYCHALLENGES|WEEKLYCHALLENGES|BATTLEPASS|LIFETIME(?:STATS|KILLS)|生涯数据|生涯數據|生涯統計|生涯统计|总击杀|總擊殺|总伤害|總傷害|TOTALKILLS|TOTALDAMAGE|好友列表|好友清單|FRIENDSLIST)/;
 // A ranked breakdown contains individual awards, costs and progress bars.
 // Read only the signed total attached to the score caption. Never reconstruct
 // the result from components, which vary with mode and season.
 const cardCaption=/^(?:RANKEDP[O0][I1L]NTSEA(?:RN|M)ED|RPEARNED|RANKEDPOINTSCHANGE|MATCHRPEARNED|(?:已?获得|已?獲得|得到|赢得|贏得|本局获得|本场获得|本場獲得)(?:的)?(?:排位|排名)(?:积分|積分|点数|點數|分數|分数|RP)|(?:排位|排名)(?:积分|積分|点数|點數|分數|分数)(?:变化|變化|变动|變動|调整|調整)|得分调整|得分調整|SCOREADJUSTMENT)$/;
-const rpComponent=/^(?:入场费|入場費|参赛费|參賽費|入场消耗|入場消耗|ENTRYCOST|COSTOFENTRY|KILLRP|PLACEMENTRP|COMBATRP|MATCHPLACEMENTRP|击杀积分|擊殺积分|战斗积分|戰鬥积分|排名积分(?!变化|變化|变动|變動|调整|調整)|排位奖励|奖励RP|击杀奖励|积分加成|淘汰积分|ASSISTRP|BONUSRP|战斗RP|戰鬥RP|排名RP|加成RP)/;
+const rpComponent=/^(?:入场费|入場費|参赛费|參賽費|入场消耗|入場消耗|ENTRY|C[O0][S5]T[O0]FENTRY|KILLRP|PLACEMENTRP|COMBATRP|MATCHPLACEMENTRP|击杀积分|擊殺积分|战斗积分|戰鬥积分|排名积分(?!变化|變化|变动|變動|调整|調整)|排位奖励|奖励RP|击杀奖励|积分加成|淘汰积分|ASSISTRP|BONUSRP|战斗RP|戰鬥RP|排名RP|加成RP)/;
 function readRankCard(lines){
  const scores=new Set(),t=lines.map(l=>l.s).join('\n');
  const context=/(?:得分[报報]告|SCOREREPORT|(?:比赛|比賽)(?:总结|總結|摘要|结算|結算)|MATCHSUMMARY|RANKED|排位|RP(?:$|\n))/.test(t);
@@ -260,6 +260,7 @@ function parseLines(lines){
   // number) must not quietly turn into the much smaller 12.
   const malformed=/\d,(?!\d{3}(?:\D|$))|\d[.·•。~?…]\d/.test(value);
   let s=ocrClean(value).replace(/^[。·•]{1,2}(?=(?:净RP|总计RP|本局RP|TOTALRP|RPCHANGE|NETRP))/,'');
+  if(t.netGlyph&&/^[浮澤]RP$/.test(s))s='净RP';
   if(t.dash)s=s.replace(/^(.*)[一·•.、](?=\d{1,4}(?:RP)?$)/,(word,label)=>
    !label||netLabel.test(label)||cardCaption.test(label)?label+'-':word);
   return {...t,s:malformed||t.clipped?s.replace(/\d/g,'?'):s};

@@ -15,6 +15,9 @@
 !/tests/guards.js
 !/tests/roundtrip.js
 !/tests/rankdraft.js
+!/tests/continuity.js
+!/tests/clarity.js
+!/tests/Stress.cs
 !/tests/replayrank.js
 !/tests/PanelGrid.cs
 !/tests/test-badges.ps1

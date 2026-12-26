@@ -11,7 +11,8 @@ function fusionConfig(c,out){
    check(['uid','flash','conflict'].includes(x.kind)&&typeof x.reason==='string'&&x.reason.length<=96);
    const {id,at,mode,legend,map,place,kills,assists,deaths,damage,rp}=validRow(x.row);
    if(x.kind==='uid')check(integer(x.final,0,10000000)&&rp!=null);
-   return {kind:x.kind,reason:x.reason,final:x.kind==='uid'?x.final:null,row:{id,at,mode,legend,map,place,kills,assists,deaths,damage,rp,tag:'',note:'',origin:'auto',review:true}};
+   const linked=x.kind==='conflict'&&typeof x.link==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(x.link)?{link:x.link}:{};
+   return {...linked,kind:x.kind,reason:x.reason,final:x.kind==='uid'?x.final:null,row:{id,at,mode,legend,map,place,kills,assists,deaths,damage,rp,tag:'',note:'',origin:'auto',review:true}};
   });
  }
  if(c.receipts!=null){
@@ -35,6 +36,7 @@ function enrich(a,b){
 function proof(r,config=db.cfg){return config.receipts?.find(i=>i.id===r.id)}
 function sourceLabel(r){
  const via=db.cfg.rankEvidence?.find(x=>x.id===r.id)?.via;
+ if(r.id.startsWith('single_')&&['total','tier'].includes(via))return via==='total'?'单帧 + 大厅总分差':'单帧 + 同段进度差';
  if(via)return {net:'结算净分',review:'手动核对',single:'结算单帧',total:'大厅总分差',tier:'同段进度差'}[via];
  if(r.id.startsWith('review_'))return '手动核对';
  if(r.id.startsWith('single_'))return '结算单帧';
@@ -43,11 +45,11 @@ function sourceLabel(r){
  const p=proof(r);
  return p?(hasStats(r)?'UID + 对局':'UID'):(r.origin==='auto'?(r.id.startsWith('check_')?'单帧 + 总分':r.id.startsWith('gap_')?'总分核对':r.id.startsWith('uid_')?'UID':hasStats(r)?'画面识别':'净分记录'):'手动');
 }
-function queueIn(cfg,row,kind,reason,final=null){
+function queueIn(cfg,row,kind,reason,final=null,link=''){
  const list=cfg.inbox||[];
- if(list.some(x=>x.row.id===row.id||kind!=='uid'&&x.kind===kind&&nearMatch(row,x.row,20000)&&compatible(row,x.row)&&hasStats(row)===hasStats(x.row)))return false;
+ if(list.some(x=>x.row.id===row.id||kind!=='uid'&&x.kind===kind&&(x.link||'')===link&&nearMatch(row,x.row,20000)&&compatible(row,x.row)&&hasStats(row)===hasStats(x.row)))return false;
  check(list.length<100,'待核对列表已满，请先处理记录。');
- cfg.inbox=[{kind,row,reason,final},...list];return true;
+ cfg.inbox=[{kind,row,reason,final,...(link?{link}:{})},...list];return true;
 }
 function consumeFlash(cfg,row,fence=0){
  if(!cfg.inbox)return;
@@ -195,7 +197,9 @@ async function storeEvent(w,ev,t){
  const pair=recent.filter(r=>r.review&&r.origin==='auto'&&complement(r,row));
  const last=recent[0];
  let target,added=false;
- const same=last&&last.id===ev.round?.link,replace=same&&last.review&&last.origin==='auto'&&ev.round.weak&&!ev.weak&&row.rp!=null&&compatible({...last,rp:null},row);
+ const same=last&&last.id===ev.round?.link;
+ const replace=same&&last.review&&last.origin==='auto'&&!proof(last)&&ev.round.weak&&!ev.weak&&row.rp!=null&&
+   !cfg.rankEvidence?.some(x=>x.id===last.id&&['review','net'].includes(x.via))&&compatible({...last,rp:null},row);
  if(replace){
   rankSourceNote(cfg,last.id,'net');
   target=enrich({...last,rp:row.rp},row);w.status='结算净分已核对';
@@ -206,10 +210,16 @@ async function storeEvent(w,ev,t){
  }else if(pair.length===1&&recent.length===1){
   target=enrich(pair[0],row);
   w.status=hasStats(row)?'已合并个人战绩和净 RP':'已补入上一局净 RP';
- }else if(pair.length||last&&(!hasStats(row)||!hasStats(last)||t-last.at<18000)){
-  if(queueIn(cfg,row,'conflict','附近有其他对局，请确认是否同一局'))await save({cfg},'',true);
-  w.status='接近上一局，已放入待核对';
-  captureFeedback(w,t,row.rp,true,false,row.id);
+ }else if(same||pair.length||last&&(!hasStats(row)||!hasStats(last)||t-last.at<18000)){
+  // A linked round stays one match even on a long summary screen.
+  const seen=same&&cfg.inbox?.some(x=>x.kind==='conflict'&&x.link===last.id&&x.row.at>=ev.round.from&&
+   x.row.mode===row.mode&&rpFields.every(k=>x.row[k]===row[k]));
+  const mismatch=['total','tier'].includes(ev.weak)?'单帧净分与大厅变化不同，请核对这局的结算分':'同一局出现不同读数，请核对分数和战绩';
+  if(!seen&&queueIn(cfg,row,'conflict',same?mismatch:'附近有其他对局，请确认是否同一局',null,same?last.id:'')){
+   await save({cfg},'',true);
+   if(!same)captureFeedback(w,t,row.rp,true,false,row.id);
+  }
+  w.status=same?'同局读数不一致 · 已保留原记录，请核对':'接近上一局，已放入待核对';
  }else{
   const near=(cfg.inbox||[]).filter(x=>x.row.at>=(ev.fence||0)&&nearMatch(x.row,row,20000));
   const partial=!recent.length&&near.length===1&&near[0].kind==='flash'&&complement(row,near[0].row);
@@ -221,7 +231,7 @@ async function storeEvent(w,ev,t){
  if(target){
   consumeFlash(cfg,target,ev.fence);
   bindRankDraft(cfg,ev,target);
-  if(ev.weak&&target.review&&target.rp!=null&&!added&&!exact.length)rankSourceNote(cfg,target.id,ev.weak);
+  if(ev.weak&&target.review&&target.rp!=null&&!added&&!exact.length&&last?.rp==null&&!proof(target))rankSourceNote(cfg,target.id,ev.weak);
   const changed=!recent.includes(target);
   if(changed||cfg.inbox!==db.cfg.inbox||cfg.rankDrafts!==db.cfg.rankDrafts)await save({rows:changed?[target]:[],cfg},'',true);
   noteRankResult(w,ev,target);
@@ -275,8 +285,28 @@ async function fillGap(key){
  await save({rows:[row]},'已核对 '+signed(g.left)+' RP');
 }
 function matchBrief(r){return fmt(r.at)+'　'+r.legend+'　'+(r.rp==null?'净分未知':signed(r.rp)+' RP')+(hasStats(r)?'　'+r.kills+' 击杀 / '+r.damage+' 伤害':'')}
+function conflictReading(current,alternate){
+ const next=enrich(current,alternate);
+ for(const k of rpFields)if(alternate[k]!=null)next[k]=alternate[k];
+ return next;
+}
+function conflictCard(title,row,source){
+ const details=[row.place!=null?'第 '+row.place+' 名':'',row.kills!=null?row.kills+' 击杀':'',
+  row.assists!=null?row.assists+' 助攻':'',row.deaths!=null?row.deaths+' 死亡':'',row.damage!=null?row.damage+' 伤害':''].filter(Boolean);
+ return `<div class="rankEvidence top"><div><b>${title}</b><small>${esc(sourceLabel(source))}${details.length?' · '+details.join(' / '):''}</small></div>
+  <strong>${row.rp==null?'净分未知':signed(row.rp)+' RP'}</strong></div>`;
+}
 function cueDialog(id){
  const x=db.cfg.inbox?.find(x=>x.row.id===id);check(x,'已处理该记录');
+ const linked=x.kind==='conflict'&&x.link&&db.rows.find(r=>r.id===x.link&&r.mode===x.row.mode);
+ if(linked){
+  const usable=linked.review&&linked.origin==='auto'&&!proof(linked);
+  const next=conflictReading(linked,x.row),scored=linked.rp!=null&&next.rp!=null&&next.rp!==linked.rp;
+  return dialog('同一局的两次读数',`<p class="hint">${fmt(linked.at)}　${usable?'选出与结算页一致的读数。这一局仍需确认后才计入统计。':'这局已有确定记录，保留原值。'}</p>
+   ${conflictCard('当前记录',linked,linked)}${conflictCard('另一读数',next,x.row)}
+   <div class="row wrap bottom">${btn('close','稍后核对','','text')}${btn('fusion-ignore',scored?'保留 '+signed(linked.rp)+' RP':'保留原记录','','soft',id)}
+   ${usable?btn('fusion-use',scored?'改用 '+signed(next.rp)+' RP':'采用另一读数','','primary',id):''}</div>`);
+ }
  const a=x.row,choices=db.rows.filter(r=>nearMatch(a,r,300000)&&compatible(a,r)&&(!proof(r)||x.kind!=='uid'));
  dialog('核对秒匹记录',`<p class="hint">${esc(x.reason)} · ${x.kind==='uid'?'UID':'画面识别'}</p><h3 class="top">${esc(matchBrief(a))}</h3>
  <p class="hint top">可合并至前后 5 分钟内数据相符的一局，只填空缺。若确实是另一局，可单独保存。</p>
@@ -286,7 +316,15 @@ function cueDialog(id){
 async function resolveCue(action,key){
  const [id,to]=key.split('|'),x=db.cfg.inbox?.find(x=>x.row.id===id);check(x,'该条已处理。');
  const cfg={...db.cfg,inbox:db.cfg.inbox.filter(i=>i!==x)},rows=[];
+ if(action==='fusion-use'){
+  const r=x.kind==='conflict'&&x.link&&db.rows.find(r=>r.id===x.link&&r.mode===x.row.mode);
+  check(r?.review&&r.origin==='auto'&&!proof(r),'这局已经处理，请重新打开记录核对。');
+  const next=conflictReading(r,x.row);
+  if(x.row.rp!=null)rankSourceNote(cfg,r.id,'review');
+  rows.push(next);
+ }
  if(action==='fusion-add'){
+  check(!x.link||!db.rows.some(r=>r.id===x.link),'这是同一局的另一条读数，请在核对页选择。');
   check(!db.rows.some(r=>r.id===id),'已有此记录');
   if(db.rows.some(r=>nearMatch(r,x.row,90000))){
    const b=$('[data-act="fusion-add"]');if(!b?.dataset.again){if(b){b.dataset.again='1';b.textContent='确认是另一局'}return}
@@ -299,7 +337,11 @@ async function resolveCue(action,key){
  }
  if(x.kind==='uid')cfg.receipts=[{at:x.row.at,id:rows[0]?.id||'',rp:x.row.rp,final:x.final},...cfg.receipts||[]].slice(0,500);
  if(rows.length)consumeFlash(cfg,rows[0]);
- await save({cfg,rows},rows.length?'已保存':'已忽略');
+ await save({cfg,rows},action==='fusion-use'?'已更新这一局，仍待核对':rows.length?'已保存':x.link?'已保留原记录':'已忽略');
+ if(action==='fusion-use'&&watch.round?.link===x.link&&x.row.rp!=null){
+  watch.round.resolved=true;watch.round.weak='';
+  captureFeedback(watch,Date.now(),x.row.rp,true,false,x.link);
+ }
 }
 function fusionAction(a,v){
  if(real)return;
@@ -310,7 +352,7 @@ function fusionAction(a,v){
  case 'fusion-gap':return gapDialog(v);
  case 'fusion-fill':return fillGap(v);
  case 'fusion-cue':return cueDialog(v);
- case 'fusion-join':case 'fusion-add':case 'fusion-ignore':return resolveCue(a,v);
+ case 'fusion-use':case 'fusion-join':case 'fusion-add':case 'fusion-ignore':return resolveCue(a,v);
  }
 }
 function fusionPane(){

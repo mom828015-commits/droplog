@@ -14,7 +14,11 @@
 - 只提交自有源码和去标识化测试。不要提交私人素材、服务密钥、SQLite 数据库、排行榜、配置、录屏、测试用户目录或二进制。
 - `node plugin/check.cjs` 校验插件。构建后运行 `node check-public.cjs` 校验资源缺失处理。原有 `src/tests.js` 包含对有授权内部资料的回归测试，不属于公开构建的必需输入。
 
-## 5.4.1 逐局 RP 测试
+## 5.4.2 逐局 RP 测试
+
+- 运行 `./tests/test-badges.ps1 -Extended`，使用固定随机种子在 16 种高度下检查 240,000 个带分数的合成面板和 24,000 个干扰项。记录读对、拒读、错读、反号和误报。图形是离线测试用笔画，不包含游戏素材。
+- 从 Windows 交互式桌面运行 `./test-profiles.ps1 -Suite continuity`，模拟结算闪现、读数冲突、存储忙、换局和关闭。该测试读写独立的 SQLite 测试档案。
+- 运行 `./test-profiles.ps1 -Suite clarity` 验证近形字、标点、漏位与入场费。系统语言包、字体和 OCR 版本会影响结果。在真实游戏里仍要核对。
 
 - `RankHud.cs` 从授权窗口的同一帧取数字，`RankLobby.cs` 复核大厅左下角的进度，`rankhud.js` 负责按档案暂存、分局和核对。`RankReplay.cs` 只在赛后处理选中的本机原片。
 - 运行 `./tests/test-badges.ps1` 检查合成数字与干扰项。该检查也在 Windows CI 中运行。请保留检测不到和读错的区别。
@@ -61,14 +65,14 @@ foreach ($suite in 'studio','showcase','gestures','pinmarks') {
 ```powershell
 ./src/build.ps1 -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.4.1
+./release.ps1 -Repository owner/droplog -Tag v5.4.2
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.4.1
-git push origin v5.4.1
+git tag v5.4.2
+git push origin v5.4.2
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

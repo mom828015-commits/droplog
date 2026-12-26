@@ -176,7 +176,7 @@ sealed partial class RankHud {
         int step=K(2),offset=K(4)*direction;
         for(int x=l;x<=r;x++){
             int v=0,ok=0,n=0;
-            for(int yy=y-K(24);yy<=y-K(4);yy+=step){
+            for(int yy=y-K(34);yy<=y-K(4);yy+=step){
                 int a=Level(x,yy),b=Level(x+offset,yy);
                 int dif=Math.Min(180,a-b);
                 v+=dif;n++;if(dif>=22&&a>=96)ok++;
@@ -296,9 +296,13 @@ sealed partial class RankHud {
         int h=high-low+1;
         if(h<=ht*.33&&h<=Math.Max(2,w*.56)&&full>=h*.50)return -1;
         if(h<ht*.36||h<.57*w||h>1.65*w||h>ht*.84||full>h*.62)return 0;
-        int stem=0;
-        for(int x=l;x<=r;x++)if(columns[x]>=h*.78&&x-l>=w*.12&&r-x>=w*.12)stem++;
-        return stem>0&&stem<=w*.58?1:0;
+        // The stem of a plus sign bisects its crossbar. Test the centre
+        // of the whole stroke; one edge of a wide 4 can be near the middle.
+        int stem=0,offset=0;
+        for(int x=l;x<=r;x++)if(columns[x]>=h*.78){
+            stem++;offset+=2*(x-l)+1-w;
+        }
+        return stem>0&&stem<=w*.58&&Math.Abs(offset)<=stem*Math.Max(1,w*.31)?1:0;
     }
     // The thinnest horizontal slice of the two outer strokes separates
     // open numerals from 8 even if the letter has been downsampled.
@@ -315,6 +319,23 @@ sealed partial class RankHud {
             lowest=Math.Min(lowest,v/t);avg+=v/t;n++;
         }
         return (lowest+.02)/(avg/n+.02);
+    }
+
+    // Compare opposite halves of the same vertical stroke. On a downsampled
+    // 9 the lower left gap can be brighter than half the surrounding text.
+    // The opposite half is a local reference for both tint and stem width.
+    double Arm(int left,int top,int w,int h,bool right,bool bottom){
+        int y0=Round((bottom?.545:.21)*h),y1=Round((bottom?.776:.455)*h);
+        int t=Math.Max(2,Round(w*.31)),lowest=span;
+        for(int y=y0;y<=y1;y++){
+            int peak=0;
+            for(int x=0;x<t;x++){
+                int ink=Value(left+(right?w-1-x:x),top+y)-baseLevel;
+                if(ink>peak)peak=ink;
+            }
+            lowest=Math.Min(lowest,peak);
+        }
+        return (lowest+1.0)/(span+1.0);
     }
 
     int Character(int l,int r,int top,int ht,int expected){
@@ -355,6 +376,26 @@ sealed partial class RankHud {
         double best=1000,next=1000;
         double a=Edge(l,top+low,w,dh,true),b=Edge(l,top+low,w,dh,false);
         int open=a<.55&&b<.58?5:a<.68&&b>.79?6:b<.71&&a>.74?9:a>=.85&&b>=.87?8:-1;
+        double ratioA=1,ratioB=1;
+        bool balanced=false;
+        if(expected<0){
+            double rt=Arm(l,top+low,w,dh,true,false),lt=Arm(l,top+low,w,dh,false,false);
+            double rb=Arm(l,top+low,w,dh,true,true),lb=Arm(l,top+low,w,dh,false,true);
+            if(lt>.50&&rb>.50){
+                ratioA=rt/rb;ratioB=lb/lt;
+                if(ratioA<.33&&ratioB<.72)open=5;
+                else if(ratioA<.81&&ratioB>.92&&b>.84)open=6;
+                else if(ratioB<.81&&ratioA>.92)open=9;
+                else if(ratioA>.94&&ratioB>.94&&a>.67&&b>(dh<=10?.89:.67)){open=8;balanced=true;}
+            }
+        }else{
+            // Only R carries a leg into the lower right of the unit label.
+            int leg=0;
+            for(int y=Round(dh*.8);y<dh;y++)
+                for(int x=Round(w*.54);x<w;x++)
+                    leg=Math.Max(leg,Value(l+x,top+low+y)-baseLevel);
+            if(expected==11&&leg>span*.60||expected==10&&leg<span*.38)return -1;
+        }
         int result=-1;
         for(int v=expected<0?0:10;v<(expected<0?10:12);v++){
             if(v==1)continue;
@@ -389,11 +430,26 @@ sealed partial class RankHud {
 #endif
         if(expected<0&&(result==6||result==8||result==9)){
             if(open<0&&next-best<(dh<=9?3.6:dh>=12&&dh<14&&result==8?4.0:6)||best>13&&next-best<4)return -1;
-            if(result==8&&(dh<12?(a<.85||b<(dh<=10&&best>8.5?.94:.90)):(a<.74||b<.82)))return -1;
-            if(dh<=10&&result==6&&(b<.86||a>.56&&best>12))return -1;
+            if(result==8&&(ratioA<.83||ratioB<.86||dh<=10&&(a<.82||b<.86)))return -1;
+            if(result==8&&!balanced&&(dh<12?(a<.85||b<(dh<=10&&best>8.5?.94:.90)):(a<.74||b<.82)))return -1;
+            if(dh<=10&&result==6&&(b<.86||a>.56&&best>12||ratioA>.90&&a>.42))return -1;
+        }
+        // A full baseline is incompatible with a 7, even at low resolution.
+        if(expected<0&&result==7){
+            int foot=0;
+            for(int x=0;x<w;x++)if(Value(l+x,top+high)>=threshold)foot++;
+            if(foot>=w*.66)return -1;
         }
         if(expected<0&&result==5&&open!=5&&dh<=11)return -1;
-        if(expected>=0)return result==expected&&best<24&&next-best>=.7?result:-1;
+        if(expected>=0){
+            if(result!=expected)return -1;
+            if(best<24&&next-best>=.7)return result;
+            // A 6 pixel R may be nearly tied with P after resampling. In
+            // addition to the leg, look for both walls of an intact bowl.
+            if(dh<=11&&best<26&&Arm(l,top+low,w,dh,true,false)>.53&&
+               Arm(l,top+low,w,dh,false,false)>.53&&Arm(l,top+low,w,dh,false,true)>.53)return result;
+            return -1;
+        }
         return best<=(result==4&&next-best>8?29:21)&&next-best>=(result==3?1.05:1.25)?result:-1;
     }
 }

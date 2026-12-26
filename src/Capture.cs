@@ -90,7 +90,8 @@ sealed class Capture : IDisposable {
     volatile bool stopped;
     readonly Stopwatch clock=Stopwatch.StartNew();
     Windows.Media.Ocr.OcrEngine engine;
-    long due,lastStart;
+    long due,lastStart,nextTransition;
+    RankHud.Reading lastBadge;
     int confirmFrame;
     readonly FrameProbe probe=new FrameProbe();
     public bool PackOnly,Ranked;
@@ -178,7 +179,7 @@ sealed class Capture : IDisposable {
                 if(IsIconic(window)||frame.ContentSize.Width<360||frame.ContentSize.Height<240)return;
                 if(frame.ContentSize.Width!=w||frame.ContentSize.Height!=h){
                     var size=frame.ContentSize;w=size.Width;h=size.Height;
-                    probe.Reset();sender.Recreate(device,Format,2,size);return;
+                    lastBadge=null;probe.Reset();sender.Recreate(device,Format,2,size);return;
                 }
                 image=await Scanner.WaitFor<SoftwareBitmap>(SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface));
             }
@@ -191,12 +192,24 @@ sealed class Capture : IDisposable {
                     SoftwareBitmap gray=null;
                     if(!useOriginal)try{gray=SoftwareBitmap.Convert(image,BitmapPixelFormat.Gray8);}catch{useOriginal=true;}
                     bool confirm=Interlocked.Exchange(ref confirmFrame,0)!=0;
-                    if(gray!=null&&!PackOnly&&!probe.Inspect(gray)&&!confirm&&now-Volatile.Read(ref lastStart)<(economy?3600:1650)){
+                    // Changing just the tiny badge can leave every motion sample
+                    // unchanged. Run the scene checks too (especially spectator).
+                    bool lost=lastBadge!=null&&rpBadge==null;
+                    bool shifted=rpBadge!=null&&(lastBadge==null||rpBadge.rp!=lastBadge.rp||
+                         rpBadge.squads>=16&&rpBadge.squads>=lastBadge.squads+3);
+                    if(gray!=null&&!PackOnly&&!probe.Inspect(gray)&&!confirm&&!shifted&&!lost&&now-Volatile.Read(ref lastStart)<(economy?3600:1650)){
                         gray.Dispose();
                         Volatile.Write(ref due,now+(economy?385:154));
                         return;
                     }
+                    lastBadge=rpBadge;
                     Volatile.Write(ref lastStart,now);
+                    // One quick look after a badge disappears can catch a very
+                    // short summary. Bound this even if the badge flickers.
+                    if(lost&&now>=nextTransition){
+                        nextTransition=now+(economy?9000:5000);
+                        Interlocked.Exchange(ref confirmFrame,1);
+                    }
                     byte[] lobbyCrop=null;
                     if(Ranked&&rpBadge==null&&searchLobby&&now>=nextLobby)
                         try{lobbyCrop=RankHud.LobbyCrop(image);}catch{}
@@ -214,6 +227,7 @@ sealed class Capture : IDisposable {
     long nextRetry,nextFocus,nextLobby,retryOCR;
     int ocrFailures;
     void BadgeOnly(RankHud.Reading badgeReading,long now){
+        lastBadge=badgeReading;
         Volatile.Write(ref lastStart,now);
         Volatile.Write(ref due,now+(economy?1160:430));
         Interlocked.Exchange(ref confirmFrame,0);

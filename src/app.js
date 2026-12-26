@@ -97,6 +97,7 @@ async function save(change,msg='保存成功',background=false){
 }
 function resetFilter(){filters={};analysis={};historyPage=0;period=0;metric=0;focusRole='';search='';onlyFav=false}
 function demo(){
+ if(watch.readings?.length)return toast('请先完成本档案的结算写入。');
  if(watch.live||sessionState.armed||intakeState.enabled||syncing||feed.active)return toast('请先停止联动、截图收件箱和同步，再切换演示。');
  if(real){db=real;real=null;return memoAfterDemo()}
  else{
@@ -141,4 +142,3 @@ function render(){
  tick();
  ladderPulse();
 }
-

@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.1")]
-[assembly: AssemblyVersion("5.4.1.0")]
-[assembly: AssemblyFileVersion("5.4.1.0")]
-[assembly: AssemblyInformationalVersion("5.4.1")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.2")]
+[assembly: AssemblyVersion("5.4.2.0")]
+[assembly: AssemblyFileVersion("5.4.2.0")]
+[assembly: AssemblyInformationalVersion("5.4.2")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -63,15 +63,42 @@ partial class Dashboard:Form {
     Budget budget;
     string ClipRoot{get{return Path.Combine(root,"Highlights");}}
     string ClipDir{get{return Path.Combine(ClipRoot,active.ToString());}}
-    bool closing,finalized;
+    bool closing,finalized,usedCapture;
+    int drainSerial;
+    TaskCompletionSource<bool> draining;
+    // Let the owner of the parsed evidence finish its current transaction
+    // before disposing WebView2. A reply belongs to this close and slot only.
+    async Task<bool> DrainCapture(){
+        if(draining!=null)return false;
+        var wait=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        draining=wait;
+        try{
+            Send(new {evt="drainCapture",slot=active,serial=++drainSerial});
+            return await Task.WhenAny(wait.Task,Task.Delay(5750))==wait.Task&&await wait.Task;
+        }catch{return false;}
+        finally{draining=null;}
+    }
     async void FinishCapture(object sender,FormClosingEventArgs e){
         if(finalized)return;
+        if(closing){e.Cancel=true;return;}
+        bool drain=usedCapture&&e.CloseReason==CloseReason.UserClosing;
         CancelCut();
         StopWatching();
-        if(ClipBuffer.Jobs==0&&cutJob==null)return;
-        e.Cancel=true;
-        if(closing)return;
-        closing=true;
+        if(!drain&&ClipBuffer.Jobs==0&&cutJob==null)return;
+        e.Cancel=true;closing=true;
+        if(drain){
+            Text="跃点 · 正在保存最后一局…";
+            if(!await DrainCapture()){
+#if !CHECK
+                if(MessageBox.Show(this,"尚未确认最后一局已保存。现在退出可能丢失待写入的分数。\n\n选择“否”可留在软件里重试。要退出吗？","跃点 · 还有记录待写入",
+                   MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+                    closing=false;Text="跃点 · 请核对最后一局";return;
+                }
+#else
+                File.AppendAllText("trace.txt","ERROR capture drain failed\r\n");
+#endif
+            }
+        }
         Text="跃点 · 正在保存最后的片段…";
         for(int i=0;i<120&&(ClipBuffer.Jobs>0||cutJob!=null);i++)await Task.Delay(200);
         finalized=true;Close();
@@ -79,7 +106,7 @@ partial class Dashboard:Form {
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     5.4.1 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.2 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
@@ -109,7 +136,7 @@ partial class Dashboard:Form {
             }catch(Exception err){
                 replayIssue=err.Message;c.Clips=null;
             }
-            c.PackOnly=packOnly;c.Ranked=ranked&&!packOnly;c.Start(key,run,economy);
+            c.PackOnly=packOnly;c.Ranked=ranked&&!packOnly;c.Start(key,run,economy);usedCapture=true;
             if(c.ReplayIssue!=null)replayIssue=c.ReplayIssue;
             if(c.Clips==null)opts=null;
             budget.Wake();Text=packOnly?"● 正在追踪礼包    /    跃点":opts==null?"● 正在识别 Apex 结算    /    跃点":"● 正在录制 Apex 片段    /    跃点";
@@ -287,7 +314,7 @@ partial class Dashboard:Form {
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     5.4.1 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.2 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -658,6 +685,10 @@ partial class Dashboard:Form {
                 case "confirmNext":
                     if(capture!=null&&capture.Run==Convert.ToInt32(req["run"])&&active==Convert.ToInt32(req["slot"]))capture.ConfirmNext();
                     break;
+                case "captureDrained":
+                    if(draining!=null&&Convert.ToInt32(req["serial"])==drainSerial&&Convert.ToInt32(req["slot"])==active)
+                        draining.TrySetResult((bool)req["ok"]);
+                    break;
                 case "unwatch":StopWatching();break;
                 case "client":result=await ClientCommand(req);break;
                 case "rememberView":result=RememberView(req);break;
@@ -729,6 +760,7 @@ partial class Dashboard:Form {
                     using(var stream=File.Create((string)req["name"]+".png"))await browser.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,stream);
                     break;
                 case "resize":ClientSize=new Size(Convert.ToInt32(req["w"]),Convert.ToInt32(req["h"]));break;
+                case "checkDrain":result=await DrainCapture();break;
                 case "finish":BeginInvoke(new Action(Close));return;
 #endif
                 default:throw new ArgumentException("未知操作");

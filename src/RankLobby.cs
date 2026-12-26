@@ -99,7 +99,8 @@ sealed partial class RankHud {
                 var rest=res.Lines.Where(l=>l.Words.Count>0&&l.Words[0].BoundingRect.X>ZoomW*.58)
                     .Select(l=>CleanLine(l.Text).Trim('·','、','.').Replace('D','0').Replace('O','0'))
                     .Select(s=>Regex.Match(s,@"^(\d{1,4})RP$")).Where(m=>m.Success).ToArray();
-                if(rest.Any(m=>int.Parse(m.Groups[1].Value)+value!=cap))return null;
+                // Preserve this veto through the full-window OCR fallback.
+                if(rest.Any(m=>int.Parse(m.Groups[1].Value)+value!=cap))return new {trusted=false,conflict=true};
             }
             return new {trusted=true,tier=tier,value=value,cap=cap};
         }
