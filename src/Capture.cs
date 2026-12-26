@@ -121,12 +121,12 @@ sealed class Capture : IDisposable {
 #endif
     bool Changed(IDirect3DSurface surface,long now){
         RankHud.Reading small;
-        bool bands=!anchored,changed;
-        if(bands&&(now>=linger||now<nextCut||cuts<=0))return false;
+        bool bands=!anchored,changed,strokes;
+        if(bands&&(now>=linger||cuts<=0))return false;
         // Time just the small read. A delayed callback or a frame waiting
         // behind OCR says nothing about the cost of copying the corner.
         long start=clock.ElapsedMilliseconds;
-        bool ok=corner.TryRead(surface,w,h,bands,out small,out changed);
+        bool ok=corner.TryRead(surface,w,h,bands,out small,out changed,out strokes);
         long end=clock.ElapsedMilliseconds,cost=end-start;
         nextPeek=end+(economy?99:48);
         if(!ok||cost>=(economy?7:10)){
@@ -144,8 +144,13 @@ sealed class Capture : IDisposable {
 #endif
         if(!ok)return false;
         if(!bands)return !corner.HasPanel||small!=null&&(lastBadge==null||small.rp!=lastBadge.rp);
-        if(!changed)return false;
-        --cuts;nextCut=now+(economy?380:215);return true;
+        // The background can move just before the text arrives. Keep two
+        // attempts for a new stroke pattern, even during the scene cooldown.
+        // The cap on full-frame recognition never increases.
+        if(!changed||((cuts<=2||now<nextCut)&&!corner.RepeatedStrokes))return false;
+        --cuts;
+        nextCut=now+(strokes?(economy?210:120):(economy?380:215));
+        return true;
     }
     public void PackSleep(bool value){
         if(!PackOnly||stopped)return;

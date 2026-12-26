@@ -92,7 +92,8 @@ sealed class QuickCorner : IDisposable {
     // usual header and totals. No colour, score or glyph is inferred here.
     static readonly int[] columns={110,233,350,413,451,470,490,507,527,561,657,780,883};
     const int Slice=3;
-    byte[] prior;
+    byte[] prior,strokeMap;
+    public bool RepeatedStrokes {get;private set;}
     int previousWidth,previousHeight;
     static int Start(int h){return h/45;}
     static int Rows(int h){return h*86/100;}
@@ -100,35 +101,56 @@ sealed class QuickCorner : IDisposable {
     public void Seed(byte[] gray,int w,int h){
         if(gray==null||w<700||h<480||h>4800||gray.Length!=(long)w*h){prior=null;return;}
         int n=Rows(h),size=columns.Length*n;
-        if(prior==null||prior.Length!=size)prior=new byte[size];
+        if(prior==null||prior.Length!=size){
+            prior=new byte[size];
+            strokeMap=new byte[columns.Length*((n+1)/2)];
+        }else Array.Clear(strokeMap,0,strokeMap.Length);
+        RepeatedStrokes=false;
         previousWidth=w;previousHeight=h;
         for(int j=0;j<columns.Length;j++){
             int i=Start(h)*w+Column(w,j);
             for(int y=0;y<n;y+=2,i+=2*w)prior[j*n+y]=gray[i+1];
         }
     }
-    bool Turned(int w,int h){
+    int Luma(int i){return (pixels[i]*29+pixels[i+1]*150+pixels[i+2]*77)>>8;}
+    // Motion on the elimination screen can persist for several seconds.
+    // A moving flat surface can change many samples without adding text.
+    // Give priority to new high-contrast strokes bounded above and below
+    // by background. This is only a scheduling hint, never a score.
+    bool Turned(int w,int h,out bool strokes){
+        strokes=RepeatedStrokes=false;
         if(prior==null||previousWidth!=w||previousHeight!=h)return false;
-        int n=Rows(h),change=0,light=0,dark=0;
+        int n=Rows(h),change=0,marks=0,across=0,overlap=0,pos=0;
+        int distance=Math.Max(3,(h+80)/166);
+        int step=distance*width*4;
         for(int j=0;j<columns.Length;j++){
-            int i=(j*Slice+1)*4;
-            for(int y=0;y<n;y+=2,i+=width*8){
-                int a=prior[j*n+y];
-                int b=(pixels[i]*29+pixels[i+1]*150+pixels[i+2]*77)>>8;
-                // A white result on a warm or light background need not
-                // cross a fixed "dark background" threshold. Measure the
-                // change itself, with headroom for the two luma conversions.
+            int i=(j*Slice+1)*4,hits=0;
+            for(int y=0;y<n;y+=2,i+=width*8,pos++){
+                int a=prior[j*n+y],b=Luma(i);
+                byte last=strokeMap[pos];
+                strokeMap[pos]=0;
                 if(Math.Abs(a-b)<53)continue;
                 change++;
-                if(b>190&&b>a)light++;
-                if(b<82&&b<a)dark++;
+                if(y<distance||y+distance>=n)continue;
+                byte side;
+                if(b>=184&&b>a&&b-Luma(i-step)>=52&&b-Luma(i+step)>=52)side=1;
+                else if(b<=86&&b<a&&Luma(i-step)-b>=52&&Luma(i+step)-b>=52)side=2;
+                else continue;
+                strokeMap[pos]=side;
+                hits++;
+                if(side==last)overlap++;
             }
+            if(hits!=0){across++;marks+=hits;}
         }
-        int key=Math.Max(4,n/130);
-        return change>=key*6||light>=key||dark>=key+2;
+        strokes=marks>=Math.Max(3,n/220)&&(across>=2||marks>=Math.Max(5,n/125));
+        // Even thin moving highlights can look like text for one sample.
+        // Use the last two attempts only for strokes in the same place on
+        // successive samples. Keep only polarity, never a second image.
+        RepeatedStrokes=strokes&&overlap>=3&&overlap*2>=marks;
+        return strokes||change>=n/4;
     }
-    public bool TryRead(IDirect3DSurface surface,int w,int h,bool bands,out RankHud.Reading sample,out bool changed){
-        sample=null;changed=false;
+    public bool TryRead(IDirect3DSurface surface,int w,int h,bool bands,out RankHud.Reading sample,out bool changed,out bool strokes){
+        sample=null;changed=false;strokes=false;
         if(!Available||w<700||h<480||h>4800)return false;
         lock(gate){
             if(!Available)return false;
@@ -164,7 +186,7 @@ sealed class QuickCorner : IDisposable {
                     if(pitch==row)Marshal.Copy(mapped.Data,pixels,0,pixels.Length);
                     else for(int y=0;y<ny;y++)Marshal.Copy(IntPtr.Add(mapped.Data,y*pitch),pixels,y*row,row);
                 }finally{context.Unmap(tile,0);}
-                if(bands)changed=Turned(w,h);
+                if(bands)changed=Turned(w,h,out strokes);
                 else sample=reader.Inspect(pixels,nx,ny,k);
                 return true;
             }catch{
@@ -179,7 +201,7 @@ sealed class QuickCorner : IDisposable {
     public void Dispose(){
         lock(gate){
             Available=false;
-            prior=null;ReleaseTile();
+            prior=strokeMap=null;ReleaseTile();
             if(context!=null){Marshal.ReleaseComObject(context);context=null;}
             if(device!=null){Marshal.ReleaseComObject(device);device=null;}
             if(nativeContext!=IntPtr.Zero){Marshal.Release(nativeContext);nativeContext=IntPtr.Zero;}

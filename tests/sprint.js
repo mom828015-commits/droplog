@@ -31,7 +31,7 @@
    await test(db.rows.length===baseCount&&!watch.pending,'ignore a signed entry cost');
    // Include touching glyphs, repeated negative scores, a thin
    // minus below NET RP, and a final transition straight to a new drop.
-   const scores=[-31,144,-61,-34,35,-44,42,-34,-52,44];
+   const scores=[-31,144,-61,-34,35,-44,42,-34,-52,economy?-30:18];
    const spans=economy?[320,395,540,700,840]:[158,208,284,390,540];
    const cases=[];
    for(let i=0;i<scores.length;i++){
@@ -41,11 +41,15 @@
     await scene('~game',i%4);
     if(!await until(()=>watch.round?.written&&watch.round.key!==old,4000))throw Error('missing round '+i);
     await wait(40+((i*113)%330));
-    if(i>=5){await scene(i%2?'SQUAD ELIMINATED':'~bad',i%4);await wait(427+i*69)}
+    if(i===9){
+     // A moving background with no badge used to spend all the fast
+     // retries just before the result appeared.
+     await scene('~gameCOVER',0);await wait(2675);
+    }else if(i>=5){await scene(i%2?'SQUAD ELIMINATED':'~bad',i%4);await wait(427+i*69)}
     const before=new Set(db.rows.map(r=>r.id)),t=performance.now(),value=signed(rp);
     const card=i%4===0?'@'+value:i%4===1?'比赛总结\n小队排名 #9\n本局 RP  '+value:
       i%4===2?'MATCH SUMMARY\nSQUAD PLACED #9\nNET RP\n'+value:'MATCH SUMMARY\nSQUAD PLACED #9\nRP CHANGE  '+value;
-    await scene(card,i%4);await wait(spans[(i*3)%spans.length]);await scene(i===scores.length-1?'~jump':'~pause');
+    await scene(card,i===9?2:i%4);await wait(i===9?(economy?340:185):spans[(i*3)%spans.length]);await scene(i===scores.length-1?'~jump':'~pause');
     const ms=Math.round(performance.now()-t);
     await until(()=>db.rows.some(r=>!before.has(r.id)),economy?1620:880);
     if(watch.writer)await watch.writer;

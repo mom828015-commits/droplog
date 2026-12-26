@@ -196,7 +196,7 @@ partial class Dashboard:Form {
             if(Stage.StartsWith("~game")){
                 int remaining=Stage.EndsWith("EARLY")?20:5;
                 if(labBadge==null)labBadge=TestBadge();
-                g.DrawImageUnscaled(labBadge,1760,0);
+                if(!Stage.Contains("COVER"))g.DrawImageUnscaled(labBadge,1760,0);
                 using(var f=new Font("Arial",24,FontStyle.Bold,GraphicsUnit.Pixel))g.DrawString(remaining+" SQUADS LEFT",f,Brushes.White,1510,42);
                 if(!Stage.Contains("IDLE")){
                     int n=(Environment.TickCount&0x7fffffff)/36%1000;
