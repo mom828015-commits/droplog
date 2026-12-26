@@ -12,6 +12,8 @@ sealed partial class RankHud {
         public int? squads {get;set;}
     }
     byte[] strip;
+    // Geometry may survive a blurred digit. It can only arm a change check.
+    internal bool PanelFound {get;private set;}
     int sw,sh;
     double scale;
     static int Round(double v){return (int)(v+.5);}
@@ -19,6 +21,7 @@ sealed partial class RankHud {
     [ComImport,Guid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IBitmapBytes { void GetBuffer(out IntPtr data,out uint size); }
     public Reading Read(SoftwareBitmap frame){
+        PanelFound=false;
         int w=frame.PixelWidth,h=frame.PixelHeight;
         if(frame.BitmapPixelFormat!=BitmapPixelFormat.Bgra8||w<700||h<480||h>4800)return null;
         double k=Math.Min(w/1440.0,h/1080.0);
@@ -90,6 +93,7 @@ sealed partial class RankHud {
     // A horizontal base and two vertical sides must surround the label.
     // Search relative to the right edge so 16:10 and ultrawide windows work.
     public Reading Inspect(byte[] bgra,int w,int h,double k){
+        PanelFound=false;
         if(w<Round(k*145)||h<Round(k*105)||k<.42||k>4.5||bgra==null||bgra.Length!=(long)w*h*4)return null;
         strip=bgra;sw=w;sh=h;scale=k;
         int gap=K(5),centre=w-K(63),tested=0;
@@ -201,7 +205,7 @@ sealed partial class RankHud {
         if(high-low<46)return null;
         baseLevel=low;span=high-low;
         int? answer=null;
-        observedSign=0;
+        observedSign=0;splitPass=false;
         for(int pass=0;pass<3;pass++){
             threshold=low+span*(pass==0?56:pass==1?66:46)/100;
             int? found=Decode(width,height);
@@ -210,10 +214,54 @@ sealed partial class RankHud {
             if(answer.HasValue&&answer!=found)return null;
             answer=found;
         }
-        if(answer.HasValue)return new Reading{rp=answer.Value};
+        if(!answer.HasValue&&scale<1.06){
+            for(int i=0;i<2;i++){
+                threshold=low+span*(i==0?61:51)/100;
+                int? found=Decode(width,height);
+                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found)return null;
+                if(found.HasValue)answer=found;
+            }
+        }
+        if(!answer.HasValue&&scale<=.88&&observedSign!=0){
+            int votes=0;
+            for(int pass=0;pass<3;pass++){
+                threshold=low+span*(pass==0?71:pass==1?76:81)/100;
+                int? found=Decode(width,height);
+                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found)return null;
+                if(found.HasValue){answer=found;votes++;}
+            }
+            if(votes<2)answer=null;
+        }
+        if(!answer.HasValue&&scale<=.88&&observedSign!=0){
+            int votes=0;splitPass=true;
+            for(int pass=0;pass<4;pass++){
+                threshold=low+span*(pass==0?56:pass==1?66:pass==2?61:51)/100;
+                int? found=Decode(width,height);
+                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found)return null;
+                if(found.HasValue){answer=found;votes++;}
+            }
+            if(votes<2)answer=null;
+        }
+        if(answer.HasValue){PanelFound=true;return new Reading{rp=answer.Value};}
         return null;
     }
 
+    // Compression can join two signed digits. Split only an impossibly
+    // wide component at a deep valley with independent strokes on both sides.
+    int Valley(int l,int r,int ht){
+        if(r-l+1<=ht*1.14||r-l+1>ht*2.04||ht>13)return -1;
+        int best=-1,cost=int.MaxValue;
+        for(int x=l+Math.Max(2,Round(ht*.25));x<=r-Math.Max(2,Round(ht*.25));x++){
+            if(x-l>ht*.98||r-x>ht*.98||columns[x]>ht*.38)continue;
+            int left=Math.Max(profile[x-1],profile[x-2]);
+            int right=Math.Max(profile[x+1],profile[x+2]);
+            if(profile[x]*10>Math.Min(left,right)*7)continue;
+            int c=profile[x]+columns[x]*span/2;
+            if(c<cost){best=x;cost=c;}
+        }
+        return best;
+    }
+    bool splitPass;
     int observedSign;
     int? Decode(int w,int h){
         int top=-1,bottom=-1;
@@ -264,6 +312,15 @@ sealed partial class RankHud {
             start=1;
         }
         if(hit[n-2]-end[n-3]<ht*.18||hit[n-2]-end[n-3]>ht*.90+1)return null;
+        if(start!=0)PanelFound=true;
+        if(splitPass&&start!=0&&n<7){
+            for(int i=start;i<n-2;i++){
+                int pos=Valley(hit[i],end[i],ht);
+                if(pos<0)continue;
+                for(int j=n;j>i;j--){hit[j]=hit[j-1];end[j]=end[j-1];}
+                end[i]=pos-1;hit[i+1]=pos+1;n++;break;
+            }
+        }
         int result=0;
         for(int i=start;i<n;i++){
             int l=hit[i],r=end[i],width=r-l+1;
@@ -338,6 +395,23 @@ sealed partial class RankHud {
         return (lowest+1.0)/(span+1.0);
     }
 
+
+    // Compare the ink mass, not just the brightest pixel. At 720p the
+    // top-right gap in a 6 can be one pixel wide, yet a bright neighbouring
+    // column can still make the peak as bright as the lower half.
+    double Bridge(int l,int top,int w,int h,bool right){
+        int n=Math.Max(2,Round(w*.34));
+        int a=int.MaxValue,b=int.MaxValue;
+        for(int y=Round(h*.18);y<=Round(h*.81);y++){
+            int ink=0;
+            for(int x=0;x<n;x++)
+                ink+=Math.Max(0,Value(l+(right?w-1-x:x),top+y)-baseLevel);
+            if(y<=Round(h*.43))a=Math.Min(a,ink);
+            if(y>=Round(h*.55))b=Math.Min(b,ink);
+        }
+        return right?(a+1.0)/(b+1.0):(b+1.0)/(a+1.0);
+    }
+
     int Character(int l,int r,int top,int ht,int expected){
         int w=r-l+1,high=-1,low=ht,total=0;
         for(int i=l;i<=r;i++){
@@ -396,6 +470,13 @@ sealed partial class RankHud {
                     leg=Math.Max(leg,Value(l+x,top+low+y)-baseLevel);
             if(expected==11&&leg>span*.60||expected==10&&leg<span*.38)return -1;
         }
+        if(expected<0&&dh<=13){
+            // A closed upper bowl needs a left stem. In a compressed 3
+            // the diagonal can otherwise masquerade as the top of a 9.
+            if(open==9&&mask[3*GX]+mask[3*GX+1]+mask[4*GX]+mask[4*GX+1]<.90)open=-1;
+            if(a<.39&&b<.79&&Bridge(l,top+low,w,dh,false)<.64&&
+               Bridge(l,top+low,w,dh,true)<.46)open=5;
+        }
         int result=-1;
         for(int v=expected<0?0:10;v<(expected<0?10:12);v++){
             if(v==1)continue;
@@ -430,8 +511,17 @@ sealed partial class RankHud {
 #endif
         if(expected<0&&(result==6||result==8||result==9)){
             if(open<0&&next-best<(dh<=9?3.6:dh>=12&&dh<14&&result==8?4.0:6)||best>13&&next-best<4)return -1;
-            if(result==8&&(ratioA<.83||ratioB<.86||dh<=10&&(a<.82||b<.86)))return -1;
-            if(result==8&&!balanced&&(dh<12?(a<.85||b<(dh<=10&&best>8.5?.94:.90)):(a<.74||b<.82)))return -1;
+            if(result==8){
+                bool safe=ratioA>=.83&&ratioB>=.86&&(dh>10||a>=.82&&b>=.86)&&
+                    (balanced||(dh<12?a>=.85&&b>=(dh<=10&&best>8.5?.94:.90):a>=.74&&b>=.82));
+                if(!safe){
+                    if(dh>11||best>15||next-best<4||ratioA<.91||ratioB<.91||a<.54||b<.54)return -1;
+                    double right=Bridge(l,top+low,w,dh,true),left=Bridge(l,top+low,w,dh,false);
+                    if(right<.95||left<.95||right>1.06||left>1.06)return -1;
+                }
+            }
+            if(result==9&&mask[3*GX]+mask[3*GX+1]+mask[4*GX]+mask[4*GX+1]<.72)return -1;
+            if(result==6&&best>12&&a>.46&&ratioB<.96&&Bridge(l,top+low,w,dh,false)<.90)return -1;
             if(dh<=10&&result==6&&(b<.86||a>.56&&best>12||ratioA>.90&&a>.42))return -1;
         }
         // A full baseline is incompatible with a 7, even at low resolution.
@@ -440,8 +530,25 @@ sealed partial class RankHud {
             for(int x=0;x<w;x++)if(Value(l+x,top+high)>=threshold)foot++;
             if(foot>=w*.66)return -1;
         }
-        if(expected<0&&result==5&&open!=5&&dh<=11)return -1;
+        if(expected<0&&result==5&&open!=5&&dh<=11){
+            if(open>=0||next-best<1.9||a>=.24||b>=.77||Bridge(l,top+low,w,dh,true)>.20||
+               Bridge(l,top+low,w,dh,false)>.82)return -1;
+        }
         if(expected>=0){
+            // At a height of 8-11 pixels, the R/P leg occupies just
+            // one or two columns. It was checked on the source pixels above.
+            // Accept a near tie only with three independently solid walls
+            // and intact top and middle bars.
+            if(dh<=11&&best<29&&(expected==result||next-best<1.4)&&
+               Arm(l,top+low,w,dh,true,false)>.56&&Arm(l,top+low,w,dh,false,false)>.61&&
+               Arm(l,top+low,w,dh,false,true)>.61){
+                double lid=0,bar=0;
+                for(int x=1;x<GX-1;x++){
+                    lid+=Math.Max(mask[x],mask[GX+x]);
+                    bar+=Math.Max(mask[6*GX+x],Math.Max(mask[7*GX+x],mask[8*GX+x]));
+                }
+                if(lid>=3.6&&bar>=3.4)return expected;
+            }
             if(result!=expected)return -1;
             if(best<24&&next-best>=.7)return result;
             // A 6 pixel R may be nearly tied with P after resampling. In

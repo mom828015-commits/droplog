@@ -61,7 +61,7 @@ static class Scanner {
         if(String.IsNullOrEmpty(t)||!Char.IsDigit(t[t.Length-1]))return false;
         return ShortScore.IsMatch(t.Replace(" ",""));
     }
-    static bool Clipped(OcrLine line,FrameProbe probe){
+    internal static bool Clipped(OcrLine line,FrameProbe probe){
         if(probe==null||!NeedsEdgeCheck(line))return false;
         var words=line.Words;
         var end=words[words.Count-1].BoundingRect;
@@ -70,9 +70,14 @@ static class Scanner {
         if(words.Count>=2){
             var left=words[words.Count-2];
             string t=left.Text;
-            if(t.Length>0&&Char.IsDigit(t[t.Length-1])){
-                var r=left.BoundingRect;
-                if(end.X-r.X-r.Width>Math.Max(r.Height,end.Height)*.5)return true;
+            if(t.Length>0){
+                char last=t[t.Length-1];
+                // A separate sign can survive even if OCR dropped the first
+                // digits. Do not silently accept the suffix as a full score.
+                if(Char.IsDigit(last)||last=='+'||last=='-'||last=='−'){
+                    var r=left.BoundingRect;
+                    if(end.X-r.X-r.Width>Math.Max(r.Height,end.Height)*.5)return true;
+                }
             }
         }
         return probe.Continues(end.X+end.Width,end.Y,end.Height);
@@ -87,11 +92,12 @@ static class Scanner {
         var total=hasRP?FrameProbe.FindTotalCaption(res):null;
         var partial=!rank&&hasRP&&res.Lines.Any(l=>l.Words.Count==2&&String.Equals(l.Words[1].Text,"RP",StringComparison.OrdinalIgnoreCase)&&l.Words[0].Text.Length>0&&Char.IsDigit(l.Words[0].Text[0]))?FrameProbe.FindPartial(res):null;
         var printed=hasRP&&!rank?FrameProbe.FindPrinted(res):null;
+        var inline=hasRP&&!rank&&total==null&&printed==null&&partial==null?FrameProbe.FindInline(res):null;
         if(probe!=null){
             probe.SkipFocus=rank||!lookForCombat||FrameProbe.HasBanner(res);
             probe.LobbyHint=probe.CheckRankLobby&&!rank&&RankHud.IsLobby(res,bmp.PixelWidth,bmp.PixelHeight);
         }
-        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||((rank||total!=null||partial!=null||printed!=null)&&probe==null)){
+        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||((rank||total!=null||partial!=null||printed!=null||inline!=null)&&probe==null)){
             try{
                 using(var gray=SoftwareBitmap.Convert(bmp,BitmapPixelFormat.Gray8)){
                     probe=new FrameProbe();
@@ -125,10 +131,18 @@ static class Scanner {
                 if(below.HasValue)total=partial.Title;
             }catch{}
         }
+        OcrLine recovered=null;
+        if(inline!=null&&probe!=null&&!card.HasValue&&!below.HasValue){
+            try{
+                inline.Dash=DashWord(inline.Line,probe,angle);
+                below=await probe.ReadInline(engine,inline,angle);
+                if(below.HasValue)recovered=total=inline.Line;
+            }catch{}
+        }
         return res.Lines.Where(l=>l.Words.Count>0).Select((l,i)=>new {
             netGlyph=l==netGlyph,card=i==0?card:null,restored=i==0&&card.HasValue&&probe!=null&&probe.RestoredCaption,below=below.HasValue&&l==total?below:null,
-            dash=DashWord(l,probe,angle),clipped=(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||(printed!=null&&printed.Clip&&l==printed.Line)||Clipped(l,probe),
-            text=l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
+            dash=DashWord(l,probe,angle),clipped=l!=recovered&&((inline!=null&&inline.Clip&&l==inline.Line)||(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||(printed!=null&&printed.Clip&&l==printed.Line)||Clipped(l,probe)),
+            text=l==recovered?inline.Label:l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
             right=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),h=l.Words.Max(w=>w.BoundingRect.Height)
         }).ToArray();
     }

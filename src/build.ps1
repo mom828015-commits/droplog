@@ -65,16 +65,9 @@ foreach($n in 0..5){
  }
 }
 if(Test-Path -LiteralPath "boards.json"){$extra+="/resource:boards.json,boards"}
-& "$f\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /win32icon:..\app.ico /win32manifest:app.manifest @extra /r:System.Web.Extensions.dll /r:Microsoft.VisualBasic.dll /r:System.Security.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.dll /r:System.Threading.Tasks.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll /r:"$m\Windows.Foundation.winmd" /r:"$m\Windows.Media.winmd" /r:"$m\Windows.Graphics.winmd" /r:"$m\Windows.Storage.winmd" /r:"$m\Windows.Globalization.winmd" /r:"$lib\Microsoft.Web.WebView2.Core.dll" /r:"$lib\Microsoft.Web.WebView2.WinForms.dll" "/resource:$lib\Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll" "/resource:$lib\Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll" "/resource:$loader,loader" "/resource:$wv\LICENSE.txt,license" "/resource:$wv\NOTICE.txt,notice" /resource:..\page.html,page App.cs PublicData.cs Watch.cs Store.cs Scanner.cs Player.cs Capture.cs Clips.cs ReplayAudio.cs Encoders.cs Overlay.cs Performance.cs Ladder.cs Center.cs Inbox.cs Accounts.cs GameClients.cs FrameProbe.cs ScoreCards.cs RankHud.cs RankLobby.cs RankReplay.cs ReplayProbe.cs Memory.cs Experience.cs Slice.cs
+& "$f\csc.exe" /nologo /utf8output /codepage:65001 /target:winexe /platform:x64 /optimize+ /win32icon:..\app.ico /win32manifest:app.manifest @extra /r:System.Web.Extensions.dll /r:Microsoft.VisualBasic.dll /r:System.Security.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Runtime.WindowsRuntime.dll /r:System.Runtime.dll /r:System.Threading.Tasks.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll /r:"$m\Windows.Foundation.winmd" /r:"$m\Windows.Media.winmd" /r:"$m\Windows.Graphics.winmd" /r:"$m\Windows.Storage.winmd" /r:"$m\Windows.Globalization.winmd" /r:"$lib\Microsoft.Web.WebView2.Core.dll" /r:"$lib\Microsoft.Web.WebView2.WinForms.dll" "/resource:$lib\Microsoft.Web.WebView2.Core.dll,Microsoft.Web.WebView2.Core.dll" "/resource:$lib\Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll" "/resource:$loader,loader" "/resource:$wv\LICENSE.txt,license" "/resource:$wv\NOTICE.txt,notice" /resource:..\page.html,page App.cs PublicData.cs Watch.cs Store.cs Scanner.cs Player.cs Capture.cs QuickCorner.cs Clips.cs ReplayAudio.cs Encoders.cs Overlay.cs Performance.cs Ladder.cs Center.cs Inbox.cs Accounts.cs GameClients.cs FrameProbe.cs ScoreCards.cs RankHud.cs RankLobby.cs RankReplay.cs ReplayProbe.cs Memory.cs Experience.cs Slice.cs
 $rc=$LASTEXITCODE
 } finally {
     Pop-Location
 }
 exit $rc
-
-
-
-
-
-
-

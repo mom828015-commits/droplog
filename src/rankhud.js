@@ -3,9 +3,9 @@
 function rankDraftConfig(c,out){
  if(c.rankEvidence!=null){
   check(Array.isArray(c.rankEvidence)&&c.rankEvidence.length<=250);
-  out.rankEvidence=c.rankEvidence.map(({id,via})=>{
+  out.rankEvidence=c.rankEvidence.map(({id,via,chain})=>{
    check(typeof id==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(id)&&['single','tier','total','net','review'].includes(via));
-   return {id,via};
+   return chain===true&&['tier','total'].includes(via)?{id,via,chain:true}:{id,via};
   });
  }
  if(c.rankDrafts==null)return;
@@ -150,6 +150,7 @@ function newRankRound(w,p,t){
  closeRankBadge(w);
  const key='round_'+p.t+'_'+crypto.getRandomValues(new Uint32Array(1))[0];
  const r={key,from:p.t,at:t,last:t,squads:null,base:w.rankBase||null};
+ followRequeue(w,r,w.round,p);
  w.round=r;w.rankBase=null;
  resetRoundFence(w,p.t);
  return r;
@@ -166,22 +167,35 @@ function observeRankFrame(w,scene,d,t){
   if(!w.lastConflict||t-w.lastConflict>=2200)api('confirmNext',{run:w.run,slot:users.active}).catch(()=>{});
   w.lastConflict=t;return;
  }
- if(spectator){w.rankProbe=null;w.spectating=t;return}
+ if(spectator){w.counterPair=null;w.rankProbe=null;w.spectating=t;return}
  if(jump){
   if(!w.jumping){
+   w.jumpAt=t;w.counterPair=null;
+   if(r)r.departed=t;else if(w.series)w.series=null;
    closeRankBadge(w,r);resetRoundFence(w,t);w.round=null;w.rankProbe=null;w.spectating=false;
   }
   w.jumping=true;return;
  }
  if(post||d&&d.type!=='uncertain'||lobby){
-  w.jumping=false;
+  w.jumping=false;w.counterPair=null;
   if(r){closeRankBadge(w,r);r.finished=true;r.closedAt??=t;if(lobby)r.lobby=true}
-  else if(!lobby)w.rankBase=null;
+  else if(!lobby){w.rankBase=null;w.series=null}
   if(post||lobby)w.spectating=false;
   w.rankProbe=null;
   return;
  }
  if(score==null){
+  // A real drop cue followed by repeated squad counts can identify the
+  // round even when the small RP digits cannot be read. There is no draft
+  // or total-difference fallback until an actual score is repeated.
+  if(!w.spectating&&integer(squads,1,20)){
+   if(!r&&w.jumping&&w.jumpAt&&t-w.jumpAt<180000){
+    const pair=w.counterPair;
+    if(pair&&t>pair.t&&t-pair.t<=5500&&pair.squads>=squads&&pair.squads-squads<=2){
+     r=newRankRound(w,pair,t);r.squads=squads;w.jumping=false;w.counterPair=null;
+    }else w.counterPair={t,squads};
+   }else if(r&&!r.finished&&r.rp==null&&squads<=r.squads){r.last=t;r.squads=squads}
+  }else w.counterPair=null;
   if(w.rankProbe&&t-w.rankProbe.t>5500)w.rankProbe=null;
   return;
  }
@@ -193,7 +207,7 @@ function observeRankFrame(w,scene,d,t){
     r.finished||t-r.last>360000||
     (squads>=16&&r.squads!=null&&squads>=r.squads+3)||
     (squads===20&&r.squads!=null&&r.squads<20&&t-r.last>15000)||
-    (squads>=18&&t-r.last>18000&&score<r.rp)));
+    (squads>=18&&r.rp!=null&&t-r.last>18000&&score<r.rp)));
  if(p&&t<=p.t)return;
  if(!p||t-p.t>5500||p.score!==score||p.boundary!==boundary){
   w.rankProbe={t,score,squads,boundary};
@@ -233,6 +247,7 @@ function noteRankResult(w,ev,target){
  r.link=target.id;
  if(target.rp!=null){
   r.resolved=true;
+  if(!ev.weak&&ev.d?.rp===target.rp&&(ev.d.type==='rp'||ev.d.explicitRP))r.net=target.rp;
   // Read the committed provenance. A matching single frame must never
   // downgrade a confirmed result or make it eligible for replacement.
   const via=db.cfg.rankEvidence?.find(x=>x.id===target.id)?.via||target.id.split('_')[0];
@@ -312,6 +327,81 @@ function witnessedDelta(w,b,r=rankRoundFor(w,b.at)){
     rankDrafts().some(x=>x.key!==r.key&&x.at>a.at&&x.at<=b.at))return null;
  return {round:r,weak:b.group,d:{type:'rp',rp:delta},verified:false,fence:r.from,buffered:true,sig:'delta_'+r.key};
 }
+// A lobby can bracket several back-to-back games. Keep references only for
+// this recording, starting at a repeated total (or a labelled division bar).
+// A gap, an unobserved game or another lobby ends the chain.
+function followRequeue(w,r,previous,p){
+ if(r.base)w.series={start:r.base,rounds:[]};
+ const chain=w.series;
+ if(!chain)return;
+ const prior=chain.rounds.at(-1);
+ if(prior){
+  const jump=prior.departed&&p.t>=prior.departed;
+  const restart=prior===previous&&prior.finished&&p.squads>=16;
+  if(!jump&&!restart||p.t<=prior.last||p.t-prior.last>180000||chain.rounds.length>=6){
+   w.series=null;return;
+  }
+ }
+ chain.rounds.push(r);
+}
+// Recover exactly one missing result. Every other game must have its own
+// repeated net score. Require the remainder to equal the missing game's
+// repeated signed badge. Never split an aggregate between several games.
+function requeueMatch(chain,b){
+ if(!chain)return null;
+ const {start:a,rounds}=chain;
+ if(rounds.length<2||rounds.length>6||!sameAnchor(a,b)||b.at<=a.at||b.at-a.at>5400000||
+    a.at>rounds[0].from||rounds[0].from-a.at>600000||crossesReset(db.cfg,a.at,b.at)||
+    b.group==='total'&&(!a.score||!b.score))return null;
+ let missing=null,sum=0,score=a.score;
+ const ids=new Set(),during=at=>at>a.at&&at<=b.at;
+ for(const r of rounds){
+  if(r.ignored||r.checkedLobby||!r.written||!during(r.at)||r.last<r.at||r.last-r.from>2400000||
+     r.rp==null||r.weak||r.ambiguous)return null;
+  const row=r.link&&db.rows.find(x=>x.id===r.link);
+  if(r.link){
+   if(!row||row.origin!=='auto'||row.mode!==modes[0]||!during(row.at)||ids.has(row.id)||proof(row)||
+      db.cfg.rankEvidence?.some(x=>x.id===row.id&&x.via!=='net'))return null;
+   ids.add(row.id);
+  }
+  if(r.resolved){
+   if(!row||r.net==null||r.net!==row.rp||Math.abs(row.rp)>1500)return null;
+   sum+=row.rp;score+=row.rp;
+  }else{
+   if(missing||row&&(!row.review||row.rp!=null)||Math.abs(r.rp)>1500)return null;
+   missing={r,row};score+=r.rp;
+  }
+  if(b.group==='tier'&&(score<0||score>=b.cap))return null;
+ }
+ if(!missing||b.score-a.score-sum!==missing.r.rp||score!==b.score||
+    db.rows.some(row=>row.mode===modes[0]&&during(row.at)&&!ids.has(row.id))||
+    db.cfg.inbox?.some(x=>x.row.mode===modes[0]&&during(x.row.at)))return null;
+ const drafts=rankDrafts().filter(x=>during(x.at));
+ if(drafts.length!==1||drafts[0].key!==missing.r.key||drafts[0].rp!==missing.r.rp||
+    (drafts[0].link||'')!==(missing.r.link||''))return null;
+ return missing;
+}
+async function settleRequeue(w,chain,b){
+ const match=requeueMatch(chain,b);
+ if(!match)return;
+ const {r,row}=match;
+ const at=r.closedAt||r.last,ev={round:r,weak:b.group};
+ const target=row?{...row,rp:r.rp,review:true}:captureRow({type:'rp',rp:r.rp},w.opts,at);
+ if(!row)target.id='chain'+target.id.slice(4);
+ target.review=true;
+ const cfg={...db.cfg};
+ rankSourceNote(cfg,target.id,b.group);
+ cfg.rankEvidence[0].chain=true;
+ bindRankDraft(cfg,ev,target);
+ await save({rows:[target],cfg},'',true);
+ if(!activeRecorder(w))return;
+ r.checkedLobby=true;noteRankResult(w,ev,target);
+ if(!row){w.saved++;w.lastSave=b.at}
+ w.reconciled=(w.reconciled||0)+1;
+ // A recovered earlier game must not replace the current game's HUD result.
+ if(w.round===r){w.latest=target.id;captureFeedback(w,b.at,target.rp,true)}
+ w.status='连排核对补回 '+signed(target.rp)+' RP · 待核对';
+}
 function readLobbyEvidence(w,lines,now,raw){
  const reading=lobbyReading(lines,raw);
  if(!reading){w.screenRP=null;return false}
@@ -323,11 +413,12 @@ function readLobbyEvidence(w,lines,now,raw){
  if(r){
   closeRankBadge(w,r);r.finished=true;r.closedAt??=now;r.lobby=true;
  }
- if(ranksActive(w))w.rankBase=b;
- if(group!=='total'&&(!r||r.checkedLobby||r.resolved&&r.weak!=='single'))return false;
+ const chain=r&&w.series?.rounds.at(-1)===r&&w.series.rounds.length>1?w.series:null;
+ if(ranksActive(w)){w.rankBase=b;w.series=null}
+ if(!chain&&group!=='total'&&(!r||r.checkedLobby||r.resolved&&r.weak!=='single'))return false;
  const sig=['lobby',r?.key,group,b.tier,b.cap,score].join('_');
  if(w.lastLobby?.sig===sig&&now-w.lastLobby.t<30000||w.readings?.some(x=>x.event.sig===sig))return false;
- if(pushReading(w,{point:b,event:{sig,round:r},t:now}))w.lastLobby={sig,t:now};
+ if(pushReading(w,{point:b,event:{sig,round:r,chain},t:now}))w.lastLobby={sig,t:now};
  return false;
 }
 async function rememberScreenPoints(w,lines,now,raw){
@@ -337,7 +428,9 @@ async function rememberScreenPoints(w,lines,now,raw){
 }
 async function storeLobbyReading(w,{point:b,event}){
  const {score,group,at:now}=b;
- const ev=witnessedDelta(w,b,event.round);
+ if(event.chain)await settleRequeue(w,event.chain,b);
+ if(!activeRecorder(w))return;
+ const ev=event.chain?null:witnessedDelta(w,b,event.round);
  if(ev){
   const r=event.round,prior=r.weak==='single'&&r.link?db.rows.find(v=>v.id===r.link):null;
   if(prior){
@@ -370,8 +463,12 @@ function rankAttention(){
 function visibleRankValues(){
  const records=db.rows.filter(r=>r.mode===modes[0]&&r.review&&r.rp!=null).slice(0,8);
  const flashes=(db.cfg.inbox||[]).filter(x=>x.row.mode===modes[0]&&x.row.rp!=null).slice(0,8);
- return [...records.map(r=>({at:r.at,rp:r.rp,key:r.id,kind:'desk-digest',label:'待核对'})),
-   ...flashes.map(x=>({at:x.row.at,rp:x.row.rp,key:x.row.id,kind:'fusion-cue',label:x.link?'同局分歧':x.kind==='flash'?'单帧':'待核对'}))];
+ return [...records.map(r=>{
+   const source=sourceLabel(r);
+   const label=source.startsWith('连排核对')?'连排补回':source==='结算单帧'?'单帧':source==='净分记录'||source==='结算净分'?'结算':'待核对';
+   return {at:r.at,rp:r.rp,key:r.id,kind:'desk-digest',label};
+  }),
+   ...flashes.map(x=>({at:x.row.at,rp:x.row.rp,key:x.row.id,kind:'fusion-cue',label:x.link?'同局分歧':x.kind==='conflict'?'读数分歧':x.kind==='flash'?'单帧':'待核对'}))];
 }
 function rankStrip(withNet=false,drafts=rankDrafts()){
  const finals=withNet?visibleRankValues():[];

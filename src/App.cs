@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.2")]
-[assembly: AssemblyVersion("5.4.2.0")]
-[assembly: AssemblyFileVersion("5.4.2.0")]
-[assembly: AssemblyInformationalVersion("5.4.2")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.3")]
+[assembly: AssemblyVersion("5.4.3.0")]
+[assembly: AssemblyFileVersion("5.4.3.0")]
+[assembly: AssemblyInformationalVersion("5.4.3")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -83,12 +83,13 @@ partial class Dashboard:Form {
         if(closing){e.Cancel=true;return;}
         bool drain=usedCapture&&e.CloseReason==CloseReason.UserClosing;
         CancelCut();
-        StopWatching();
+        if(!drain)StopWatching();
         if(!drain&&ClipBuffer.Jobs==0&&cutJob==null)return;
         e.Cancel=true;closing=true;
         if(drain){
             Text="跃点 · 正在保存最后一局…";
-            if(!await DrainCapture()){
+            bool finishedFrames=await FinishWatching();
+            if(!await DrainCapture()||!finishedFrames){
 #if !CHECK
                 if(MessageBox.Show(this,"尚未确认最后一局已保存。现在退出可能丢失待写入的分数。\n\n选择“否”可留在软件里重试。要退出吗？","跃点 · 还有记录待写入",
                    MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
@@ -103,10 +104,18 @@ partial class Dashboard:Form {
         for(int i=0;i<120&&(ClipBuffer.Jobs>0||cutJob!=null);i++)await Task.Delay(200);
         finalized=true;Close();
     }
+    async Task<bool> FinishWatching(){
+        var current=capture;
+        if(current==null)return true;
+        bool ok=false;
+        try{ok=await current.CompleteFrames();}
+        finally{if(current==capture)StopWatching();}
+        return ok;
+    }
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     5.4.2 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.3 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
@@ -120,8 +129,12 @@ partial class Dashboard:Form {
         Capture c=null;
         c=new Capture(data=>OnUI(()=>{
             if(capture==c&&active==slot)Send(new {evt="frame",slot=slot,run=run,data=data});
-        }),reason=>OnUI(()=>{
-            if(capture==c){StopWatching();Send(new {evt="ended",run=run,reason=reason});}
+        }),reason=>OnUI(async ()=>{
+            if(capture!=c||closing)return;
+            try{
+                bool ok=await FinishWatching();
+                if(!closing&&capture==null&&active==slot)Send(new {evt="ended",run=run,reason=ok?reason:reason+" 最后一帧未能及时读完，请核对。"});
+            }catch{if(capture==c)StopWatching();}
         }));
         capture=c;
         string replayIssue=null;
@@ -151,12 +164,63 @@ partial class Dashboard:Form {
         public string PackText;
         public string Stage;
         public int Band;
+        // CHECK fixture. All elements including the number are test geometry.
+        Bitmap labBadge;
+        static Bitmap TestBadge(){
+            // A fixed -48 RP written in independent line segments.
+            var image=new Bitmap(160,150);
+            using(var g=Graphics.FromImage(image))
+            using(var pen=new Pen(Color.White,2.18f))
+            using(var edge=new Pen(Color.FromArgb(204,204,204),2)){
+                g.Clear(Color.FromArgb(21,18,34));
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.DrawLines(edge,new[]{new Point(59,82),new Point(59,131),new Point(135,131),new Point(135,82)});
+                pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Square;
+                pen.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;
+                g.TranslateTransform(69.5f,109);
+                g.DrawLine(pen,1,7,5,7);
+                g.TranslateTransform(8,0);
+                g.DrawLines(pen,new[]{new Point(7,12),new Point(7,1),new Point(6,1),new Point(1,9),new Point(9,9)});
+                g.TranslateTransform(12,0);
+                g.DrawLines(pen,new[]{new Point(1,6),new Point(1,1),new Point(8,1),new Point(8,12),new Point(1,12),new Point(1,6),new Point(8,6)});
+                g.TranslateTransform(15,0);
+                for(int i=0;i<2;i++){
+                    g.DrawLines(pen,new[]{new Point(1,12),new Point(1,1),new Point(8,1),new Point(8,8),new Point(1,8)});
+                    if(i==0)g.DrawLine(pen,5,8,8,12);
+                    g.TranslateTransform(11,0);
+                }
+            }
+            return image;
+        }
+        void PaintQuick(Graphics g){
+            if(Stage.StartsWith("~game")){
+                int remaining=Stage.EndsWith("EARLY")?20:5;
+                if(labBadge==null)labBadge=TestBadge();
+                g.DrawImageUnscaled(labBadge,1760,0);
+                using(var f=new Font("Arial",24,FontStyle.Bold,GraphicsUnit.Pixel))g.DrawString(remaining+" SQUADS LEFT",f,Brushes.White,1510,42);
+                if(!Stage.Contains("IDLE")){
+                    int n=(Environment.TickCount&0x7fffffff)/36%1000;
+                    using(var b=new SolidBrush(Color.FromArgb(148,96,38)))g.FillRectangle(b,200+(n*23)%1200,302,110,76);
+                }
+            }else if(Stage.StartsWith("~pause")){
+                using(var font=new Font("Arial",34,FontStyle.Bold,GraphicsUnit.Pixel))g.DrawString("FINDING MATCH",font,Brushes.White,700,575);
+            }else if(Stage.StartsWith("~jump")){
+                using(var font=new Font("Arial",34,FontStyle.Bold,GraphicsUnit.Pixel))g.DrawString("YOU ARE THE JUMPMASTER",font,Brushes.White,670,475);
+            }else if(Stage.StartsWith("~bad")){
+                using(var font=new Font("Arial",30,FontStyle.Bold,GraphicsUnit.Pixel)){
+                    g.DrawString("MATCH SUMMARY",font,Brushes.White,120,50);
+                    g.DrawString("ENTRY COST",font,Brushes.White,500,550);
+                    g.DrawString("-48 RP",font,Brushes.White,500,630);
+                }
+            }
+        }
         void ShowStage(Graphics g){
             // Synthetic, local CHECK fixture. The color band lets the replay
             // test verify what actually reached the encoded file at each mark.
             Color[] colors={Color.FromArgb(28,34,50),Color.DarkRed,Color.Teal,Color.DarkGoldenrod,Color.FromArgb(54,16,73)};
             g.Clear(colors[Band]);
             g.FillRectangle(Brushes.White,Math.Abs(Environment.TickCount%200),2,5,5);
+            if(Stage.StartsWith("~")){PaintQuick(g);return;}
             if(Stage.StartsWith("@")){
                 using(var f=new Font("Arial",23,FontStyle.Bold,GraphicsUnit.Pixel))
                 using(var n=new Font("Arial",36,FontStyle.Bold,GraphicsUnit.Pixel)){
@@ -193,8 +257,8 @@ partial class Dashboard:Form {
             ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;
             Location=new Point(0,0);Opacity=0.01;DoubleBuffered=true;
             var animate=new Timer(){Interval=33};
-            animate.Tick+=(s,e)=>Invalidate(new Rectangle(0,0,230,14));
-            FormClosed+=(s,e)=>{animate.Dispose();if(Scene!=null)Scene.Dispose();};
+            animate.Tick+=(s,e)=>{Invalidate(new Rectangle(0,0,230,14));if(Stage!=null&&Stage.StartsWith("~game")&&!Stage.Contains("IDLE"))Invalidate(new Rectangle(0,300,1800,90));};
+            FormClosed+=(s,e)=>{animate.Dispose();if(labBadge!=null)labBadge.Dispose();if(Scene!=null)Scene.Dispose();};
             animate.Start();
             Size=new Size(1920,1080);
             BackColor=Color.FromArgb(21,29,43);
@@ -314,7 +378,7 @@ partial class Dashboard:Form {
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     5.4.2 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.3 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -683,13 +747,13 @@ partial class Dashboard:Form {
                     if(capture!=null&&capture.PackOnly&&capture.Run==Convert.ToInt32(req["run"])&&active==Convert.ToInt32(req["slot"]))capture.PackSleep((bool)req["sleep"]);
                     break;
                 case "confirmNext":
-                    if(capture!=null&&capture.Run==Convert.ToInt32(req["run"])&&active==Convert.ToInt32(req["slot"]))capture.ConfirmNext();
+                    if(capture!=null&&capture.Run==Convert.ToInt32(req["run"])&&active==Convert.ToInt32(req["slot"]))capture.ConfirmNext(req.ContainsKey("summary")&&true.Equals(req["summary"]));
                     break;
                 case "captureDrained":
                     if(draining!=null&&Convert.ToInt32(req["serial"])==drainSerial&&Convert.ToInt32(req["slot"])==active)
                         draining.TrySetResult((bool)req["ok"]);
                     break;
-                case "unwatch":StopWatching();break;
+                case "unwatch":result=await FinishWatching();break;
                 case "client":result=await ClientCommand(req);break;
                 case "rememberView":result=RememberView(req);break;
                 case "accountMeta":result=EditLocalAccount(req);break;

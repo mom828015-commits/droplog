@@ -16,6 +16,9 @@
 !/tests/roundtrip.js
 !/tests/rankdraft.js
 !/tests/continuity.js
+!/tests/requeue.js
+!/tests/sprint.js
+!/tests/inline.js
 !/tests/clarity.js
 !/tests/Stress.cs
 !/tests/replayrank.js

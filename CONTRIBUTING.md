@@ -14,7 +14,14 @@
 - 只提交自有源码和去标识化测试。不要提交私人素材、服务密钥、SQLite 数据库、排行榜、配置、录屏、测试用户目录或二进制。
 - `node plugin/check.cjs` 校验插件。构建后运行 `node check-public.cjs` 校验资源缺失处理。原有 `src/tests.js` 包含对有授权内部资料的回归测试，不属于公开构建的必需输入。
 
-## 5.4.2 逐局 RP 测试
+## 5.4.3 逐局 RP 测试
+
+以下用例在 Windows 交互式桌面运行。关闭游戏，使用隔离的 CHECK 构建即可，无需登录。
+
+- `./test-profiles.ps1 -Suite sprint` 使用程序生成的测试窗口，实测两种性能模式下的快速切页。`SPRINT` 报告逐局写入数和其中的单帧数。调度延迟、显示器刷新率及 Windows OCR 版本都会影响结果。
+- `./test-profiles.ps1 -Suite requeue` 检查相同分数分局、局中读数与大厅对账、单帧冲突、保存顺序、分段与多局缺分。
+- `./test-profiles.ps1 -Suite inline` 生成净分与标签同一行的图片，并检查无符号数、标点、入场费和战斗分等干扰项。
+- `QuickCorner.cs` 只比较同一捕获会话送达的小块画面。它不能写入战绩。`Capture.cs` 只在变化时请求额外识别，`recorder.js` 按采样时间处理证据。
 
 - 运行 `./tests/test-badges.ps1 -Extended`，使用固定随机种子在 16 种高度下检查 240,000 个带分数的合成面板和 24,000 个干扰项。记录读对、拒读、错读、反号和误报。图形是离线测试用笔画，不包含游戏素材。
 - 从 Windows 交互式桌面运行 `./test-profiles.ps1 -Suite continuity`，模拟结算闪现、读数冲突、存储忙、换局和关闭。该测试读写独立的 SQLite 测试档案。
@@ -65,14 +72,14 @@ foreach ($suite in 'studio','showcase','gestures','pinmarks') {
 ```powershell
 ./src/build.ps1 -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.4.2
+./release.ps1 -Repository owner/droplog -Tag v5.4.3
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.4.2
-git push origin v5.4.2
+git tag v5.4.3
+git push origin v5.4.3
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

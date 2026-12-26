@@ -13,6 +13,7 @@ sealed partial class FrameProbe {
     public bool LobbyHint,CheckRankLobby;
     public bool Still {get;private set;}
     public void Reset(){previous=null;Still=false;}
+    public void SeedCorner(QuickCorner corner){corner.Seed(pixels,width,height);}
     public bool Inspect(SoftwareBitmap gray) {
         Still=false;
         if(unavailable||gray.BitmapPixelFormat!=BitmapPixelFormat.Gray8)return true;

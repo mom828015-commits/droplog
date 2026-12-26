@@ -57,7 +57,8 @@ sealed class Capture : IDisposable {
         },IntPtr.Zero);
         return items;
     }
-    static IDirect3DDevice MakeDevice() {
+    readonly QuickCorner corner=new QuickCorner();
+    IDirect3DDevice MakeDevice() {
         IntPtr raw=IntPtr.Zero,context=IntPtr.Zero,dxgi=IntPtr.Zero,dev=IntPtr.Zero;
         uint level;
         try{
@@ -65,6 +66,7 @@ sealed class Capture : IDisposable {
             var iid=new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
             Marshal.ThrowExceptionForHR(Marshal.QueryInterface(raw,ref iid,out dxgi));
             Marshal.ThrowExceptionForHR(CreateDirect3D11DeviceFromDXGIDevice(dxgi,out dev));
+            if(Ranked&&!PackOnly)corner.Open(raw,context);
             return (IDirect3DDevice)Marshal.GetObjectForIUnknown(dev);
         }finally{
             if(dev!=IntPtr.Zero)Marshal.Release(dev);
@@ -87,7 +89,7 @@ sealed class Capture : IDisposable {
     Timer windowCheck;
     IntPtr window;
     int working,failures;
-    volatile bool stopped;
+    volatile bool stopped,ending;
     readonly Stopwatch clock=Stopwatch.StartNew();
     Windows.Media.Ocr.OcrEngine engine;
     long due,lastStart,nextTransition;
@@ -98,7 +100,53 @@ sealed class Capture : IDisposable {
     readonly RankHud badge=new RankHud();
     volatile bool searchLobby;
     volatile bool sleep;
-    int Cadence{get{return PackOnly?(sleep?1950:economy?650:320):(economy?285:120);}}
+    volatile bool watching;
+    bool anchored;
+    int requestBand;
+    long nextPeek,restUntil,linger,nextCut,resetCuts,lastStall=-15000;
+    int slowProbes,cuts;
+    volatile bool pressured;
+    int Cadence{get{return PackOnly?(sleep?1950:economy?650:320):
+        watching?(economy?114:58):(economy?285:120);}}
+    void WatchCorner(bool on){
+        on=on&&corner.Available&&!stopped&&!pressured;
+        if(watching==on)return;
+        watching=on;
+        try{session.MinUpdateInterval=TimeSpan.FromMilliseconds(Cadence);}catch{}
+    }
+#if CHECK
+    int peeks,whole,triggered,held;
+    long spent;
+    object Counters(){return new {peeks=peeks,whole=whole,triggered=triggered,held=held,spent=spent,available=corner.Available};}
+#endif
+    bool Changed(IDirect3DSurface surface,long now){
+        RankHud.Reading small;
+        bool bands=!anchored,changed;
+        if(bands&&(now>=linger||now<nextCut||cuts<=0))return false;
+        // Time just the small read. A delayed callback or a frame waiting
+        // behind OCR says nothing about the cost of copying the corner.
+        long start=clock.ElapsedMilliseconds;
+        bool ok=corner.TryRead(surface,w,h,bands,out small,out changed);
+        long end=clock.ElapsedMilliseconds,cost=end-start;
+        nextPeek=end+(economy?99:48);
+        if(!ok||cost>=(economy?7:10)){
+            // A single scheduler hitch used to disable transition sampling
+            // for the next 15 seconds. Ease off for one interval, then check
+            // again. Repeated stalls and severe sustained load still back off.
+            bool stall=cost>=35,repeat=stall&&start-lastStall<5000;
+            if(stall)lastStall=end;
+            if(!ok||++slowProbes>=3||repeat||cost>=180){
+                slowProbes=0;restUntil=end+15000;WatchCorner(false);
+            }else nextPeek=end+(economy?190:98);
+        }else if(slowProbes>0)slowProbes--;
+#if CHECK
+        peeks++;spent+=cost;
+#endif
+        if(!ok)return false;
+        if(!bands)return !corner.HasPanel||small!=null&&(lastBadge==null||small.rp!=lastBadge.rp);
+        if(!changed)return false;
+        --cuts;nextCut=now+(economy?380:215);return true;
+    }
     public void PackSleep(bool value){
         if(!PackOnly||stopped)return;
         sleep=value;
@@ -108,6 +156,8 @@ sealed class Capture : IDisposable {
     bool configured;
     volatile bool economy;
     public void Conserve(bool protect){
+        pressured=protect;
+        if(protect&&watching)WatchCorner(false);
         bool next=protect||configured;
         if(next==economy||stopped)return;
         economy=next;
@@ -122,10 +172,11 @@ sealed class Capture : IDisposable {
     bool useOriginal;
     public int Run {get;private set;}
     // The parser requests just one fresh confirmation frame after a candidate.
-    public void ConfirmNext(){
+    public void ConfirmNext(bool summary=false){
+        if(summary&&Ranked&&!PackOnly)Interlocked.Exchange(ref requestBand,1);
         long previous=Volatile.Read(ref due);
         Interlocked.Exchange(ref confirmFrame,1);
-        long earlier=Volatile.Read(ref lastStart)+(PackOnly?(economy?340:215):(economy?258:112));
+        long earlier=Volatile.Read(ref lastStart)+(PackOnly?(economy?340:215):watching?(economy?102:50):(economy?258:112));
         if(earlier<previous)Interlocked.CompareExchange(ref due,earlier,previous);
     }
     int w,h;
@@ -156,69 +207,141 @@ sealed class Capture : IDisposable {
         }
         // Closed can arrive late after the compositor has stopped sending frames.
         windowCheck=new Timer(_=>{
-            if(!stopped&&(!IsWindow(window)||!Eligible(Title(window))))finished("游戏窗口已关闭或发生变化，自动记录已停止。");
+            if(!stopped&&!ending&&(!IsWindow(window)||!Eligible(Title(window))))finished("游戏窗口已关闭或发生变化，自动记录已停止。");
         },null,400,400);
     }
-    void OnClosed(GraphicsCaptureItem sender,object args){if(!stopped)finished("游戏窗口已关闭，自动记录已停止。");}
+    void OnClosed(GraphicsCaptureItem sender,object args){if(!stopped&&!ending)finished("游戏窗口已关闭，自动记录已停止。");}
+    // WGC owns its frame only inside Frame(). An abrupt change can arrive
+    // while the previous OCR job is still pending. Hold at most one changed
+    // bitmap in memory, never a stream of frames and never a file on disk.
+    sealed class Shot {
+        public SoftwareBitmap image;
+        public long at;
+        public bool quick;
+    }
+    readonly object passGate=new object();
+    Shot queued;
     async void Frame(Direct3D11CaptureFramePool sender,object args){
-        if(stopped)return;
+        if(stopped||ending)return;
         if(Interlocked.CompareExchange(ref working,1,0)!=0){
-            // Discard stale frames while the previous OCR job is still pending.
             try{using(var ignored=sender.TryGetNextFrame()){} }catch{}
             return;
         }
+        SoftwareBitmap image=null;
         try{
-            SoftwareBitmap image;
-            bool ocr;
+            bool quick=false;
             long now=clock.ElapsedMilliseconds;
             using(var frame=sender.TryGetNextFrame()){
                 if(stopped||frame==null)return;
-                ocr=now>=Volatile.Read(ref due)&&Volatile.Read(ref reading)==0;
-                if(!ocr)return;
-                if(!Eligible(Title(window))){finished("窗口标题已变化，已停止识别。");return;}
-                if(IsIconic(window)||frame.ContentSize.Width<360||frame.ContentSize.Height<240)return;
-                if(frame.ContentSize.Width!=w||frame.ContentSize.Height!=h){
-                    var size=frame.ContentSize;w=size.Width;h=size.Height;
-                    lastBadge=null;probe.Reset();sender.Recreate(device,Format,2,size);return;
+                lock(passGate){
+                    if(stopped||queued!=null)return;
+                    bool busy=reading!=0;
+                    bool regular=!busy&&now>=Volatile.Read(ref due);
+                    if(!regular&&(!watching||pressured||now<nextPeek))return;
+                    if(busy&&(long)w*h>4200000)return;
+                    if(!Eligible(Title(window))){finished("窗口标题已变化，已停止识别。");return;}
+                    if(IsIconic(window)||frame.ContentSize.Width<360||frame.ContentSize.Height<240)return;
+                    if(frame.ContentSize.Width!=w||frame.ContentSize.Height!=h){
+                        if(busy)return;
+                        var size=frame.ContentSize;w=size.Width;h=size.Height;
+                        lastBadge=null;anchored=false;linger=0;WatchCorner(false);probe.Reset();sender.Recreate(device,Format,2,size);return;
+                    }
+                    if(!regular){
+                        if(!Changed(frame.Surface,now))return;
+                        quick=true;
+                    }
+#if CHECK
+                    whole++;if(quick)triggered++;
+#endif
                 }
                 image=await Scanner.WaitFor<SoftwareBitmap>(SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface));
             }
-            try{
-                if(ocr&&!stopped){
-                    Volatile.Write(ref due,now+(economy?1250:430));
-                    RankHud.Reading rpBadge=null;
-                    if(Ranked)try{rpBadge=badge.Read(image);}catch{/* Retain window OCR on unavailable bitmap planes. */}
-                    if(Ranked&&now<Volatile.Read(ref retryOCR)){BadgeOnly(rpBadge,now);return;}
-                    SoftwareBitmap gray=null;
-                    if(!useOriginal)try{gray=SoftwareBitmap.Convert(image,BitmapPixelFormat.Gray8);}catch{useOriginal=true;}
-                    bool confirm=Interlocked.Exchange(ref confirmFrame,0)!=0;
-                    // Changing just the tiny badge can leave every motion sample
-                    // unchanged. Run the scene checks too (especially spectator).
-                    bool lost=lastBadge!=null&&rpBadge==null;
-                    bool shifted=rpBadge!=null&&(lastBadge==null||rpBadge.rp!=lastBadge.rp||
-                         rpBadge.squads>=16&&rpBadge.squads>=lastBadge.squads+3);
-                    if(gray!=null&&!PackOnly&&!probe.Inspect(gray)&&!confirm&&!shifted&&!lost&&now-Volatile.Read(ref lastStart)<(economy?3600:1650)){
-                        gray.Dispose();
-                        Volatile.Write(ref due,now+(economy?385:154));
-                        return;
-                    }
-                    lastBadge=rpBadge;
-                    Volatile.Write(ref lastStart,now);
-                    // One quick look after a badge disappears can catch a very
-                    // short summary. Bound this even if the badge flickers.
-                    if(lost&&now>=nextTransition){
-                        nextTransition=now+(economy?9000:5000);
-                        Interlocked.Exchange(ref confirmFrame,1);
-                    }
-                    byte[] lobbyCrop=null;
-                    if(Ranked&&rpBadge==null&&searchLobby&&now>=nextLobby)
-                        try{lobbyCrop=RankHud.LobbyCrop(image);}catch{}
-                    if(gray!=null)Read(gray,now,rpBadge,lobbyCrop);
-                    else{Read(image,now,rpBadge,lobbyCrop);image=null;}
+            Shot shot;
+            lock(passGate){
+                if(stopped||image==null||queued!=null)return;
+                shot=new Shot{image=image,at=now,quick=quick};
+                image=null;
+                if(reading!=0){
+                    queued=shot;
+#if CHECK
+                    held++;
+#endif
+                    return;
                 }
-            }finally{if(image!=null)image.Dispose();}
+                reading=1;
+            }
+            RunPasses(shot);
         }catch(Exception e){Failure(e);}
-        finally{Interlocked.Exchange(ref working,0);}
+        finally{if(image!=null)image.Dispose();Interlocked.Exchange(ref working,0);}
+    }
+    async void RunPasses(Shot shot){
+        while(shot!=null){
+            try{
+                Task work;
+                lock(passGate){work=Inspect(shot);}
+                if(work!=null)await work;
+            }catch(Exception e){Failure(e);}
+            finally{
+                lock(passGate){
+                    shot=queued;queued=null;
+                    if(shot==null)reading=0;
+                }
+            }
+        }
+    }
+    Task Inspect(Shot shot){
+        var image=shot.image;
+        long now=shot.at;
+        bool quick=shot.quick;
+        try{
+            if(stopped||clock.ElapsedMilliseconds-now>2000)return null;
+            Volatile.Write(ref due,now+(economy?1250:430));
+            RankHud.Reading rpBadge=null;
+            if(Ranked)try{rpBadge=badge.Read(image);}catch{/* Retain window OCR on unavailable bitmap planes. */}
+            if(Ranked&&now<Volatile.Read(ref retryOCR)){BadgeOnly(rpBadge,now);return null;}
+            SoftwareBitmap gray=null;
+            if(!useOriginal)try{gray=SoftwareBitmap.Convert(image,BitmapPixelFormat.Gray8);}catch{useOriginal=true;}
+            bool confirm=Interlocked.Exchange(ref confirmFrame,0)!=0;
+            // Changing just the tiny badge can leave every motion sample
+            // unchanged. Run the scene checks too (especially spectator).
+            bool panel=Ranked&&(rpBadge!=null||badge.PanelFound);
+            bool lost=anchored&&!panel;
+            anchored=panel;
+            bool shifted=rpBadge!=null&&(lastBadge==null||rpBadge.rp!=lastBadge.rp||
+                 rpBadge.squads>=16&&rpBadge.squads>=lastBadge.squads+3);
+            if(Ranked){
+                if(lost||Interlocked.Exchange(ref requestBand,0)!=0){
+                    linger=now+(economy?8500:11200);
+                    if(now>=resetCuts){
+                        cuts=economy?4:6;
+                        resetCuts=now+(economy?5600:3900);
+                    }
+                }
+                nextPeek=now+(economy?99:48);
+                WatchCorner(now>=restUntil&&(panel||now<linger&&cuts>0));
+            }
+            bool same=gray!=null&&!PackOnly&&!probe.Inspect(gray);
+            if(watching&&!panel&&gray!=null)probe.SeedCorner(corner);
+            if(same&&!confirm&&!shifted&&!lost&&!quick&&now-Volatile.Read(ref lastStart)<(economy?3600:1650)){
+                gray.Dispose();
+                Volatile.Write(ref due,now+(watching&&Clips==null?(economy?965:453):(economy?385:154)));
+                return null;
+            }
+            lastBadge=rpBadge;
+            Volatile.Write(ref lastStart,now);
+            // One quick look after a badge disappears can catch a very
+            // short summary. Bound this even if the badge flickers.
+            if(lost&&now>=nextTransition){
+                nextTransition=now+(economy?9000:5000);
+                Interlocked.Exchange(ref confirmFrame,1);
+            }
+            byte[] lobbyCrop=null;
+            if(Ranked&&rpBadge==null&&searchLobby&&now>=nextLobby)
+                try{lobbyCrop=RankHud.LobbyCrop(image);}catch{}
+            if(gray!=null)return Read(gray,now,rpBadge,lobbyCrop,quick);
+            var original=image;image=null;
+            return Read(original,now,rpBadge,lobbyCrop,quick);
+        }finally{if(image!=null)image.Dispose();}
     }
     void Failure(Exception e){
         if(!stopped&&Interlocked.Increment(ref failures)>=3)finished("窗口识别中断。"+e.Message);
@@ -227,14 +350,13 @@ sealed class Capture : IDisposable {
     long nextRetry,nextFocus,nextLobby,retryOCR;
     int ocrFailures;
     void BadgeOnly(RankHud.Reading badgeReading,long now){
-        lastBadge=badgeReading;
+        lastBadge=badgeReading;anchored=false;WatchCorner(false);
         Volatile.Write(ref lastStart,now);
         Volatile.Write(ref due,now+(economy?1160:430));
         Interlocked.Exchange(ref confirmFrame,0);
-        if(!stopped)callback(new {width=w,height=h,lines=new object[0],lag=clock.ElapsedMilliseconds-now,badge=badgeReading,badgeOnly=true});
+        if(!stopped)callback(new {width=w,height=h,lines=new object[0],lag=clock.ElapsedMilliseconds-now,sampled=now,badge=badgeReading,badgeOnly=true});
     }
-    async void Read(SoftwareBitmap image,long now,RankHud.Reading rpBadge,byte[] lobbyCrop){
-        Interlocked.Exchange(ref reading,1);
+    async Task Read(SoftwareBitmap image,long now,RankHud.Reading rpBadge,byte[] lobbyCrop,bool quick){
         try{
             using(image){
                 if(stopped)return;
@@ -277,11 +399,18 @@ sealed class Capture : IDisposable {
                 else {
                     bool quiet=passes++==0||probe.Still;
                     interval=economy?Math.Max(quiet?420:1210,Math.Min(2450,5*cost)):Math.Max(quiet?172:425,Math.Min(1450,3*cost));
+                    // Reserve the extra work for the small probes. Stable
+                    // gameplay needs no increase in full-frame OCR frequency.
+                    if(watching&&rpBadge!=null&&Clips==null&&!quiet)interval=Math.Max(interval,economy?1460:571);
                 }
                 Volatile.Write(ref due,now+Math.Max(interval,cost+75));
                 failures=ocrFailures=0;
-                if(requestLobby)ConfirmNext();
-                if(!stopped)callback(new {width=image.PixelWidth,height=image.PixelHeight,lines=lines,lag=cost,focus=focus,badge=rpBadge,lobby=lobby});
+                if(requestLobby||Volatile.Read(ref confirmFrame)!=0)ConfirmNext();
+                if(!stopped)callback(new {width=image.PixelWidth,height=image.PixelHeight,lines=lines,lag=cost,sampled=now,focus=focus,badge=rpBadge,lobby=lobby,quick=quick
+#if CHECK
+                    ,costs=Counters()
+#endif
+                });
             }
         }catch(Exception e){
             engine=null;probe.Reset();searchLobby=false;
@@ -292,7 +421,21 @@ sealed class Capture : IDisposable {
                 Volatile.Write(ref retryOCR,now+(n<=1?1000:n==2?5000:20000));
                 BadgeOnly(rpBadge,now);
             }else{useOriginal=true;Failure(e);}
-        }finally{if(lobbyCrop!=null)Array.Clear(lobbyCrop,0,lobbyCrop.Length);Interlocked.Exchange(ref reading,0);}
+        }finally{if(lobbyCrop!=null)Array.Clear(lobbyCrop,0,lobbyCrop.Length);}
+    }
+    // A normal stop has a short, bounded drain. Access revocation and
+    // account changes still dispose immediately and discard pending pixels.
+    public async Task<bool> CompleteFrames(){
+        if(stopped)return true;
+        ending=true;
+        long limit=clock.ElapsedMilliseconds+1450;
+        while(!stopped&&(Volatile.Read(ref working)!=0||Volatile.Read(ref reading)!=0)){
+            if(clock.ElapsedMilliseconds>=limit)return false;
+            await Task.Delay(12);
+        }
+        // Let the UI process the frame callback before the stop response.
+        await Task.Yield();
+        return true;
     }
     public void Dispose(){
         if(stopped)return;stopped=true;
@@ -300,8 +443,12 @@ sealed class Capture : IDisposable {
         if(Clips!=null)Clips.Dispose();
         if(item!=null)item.Closed-=OnClosed;
         if(pool!=null)pool.FrameArrived-=Frame;
+        lock(passGate){
+            if(queued!=null){queued.image.Dispose();queued=null;}
+        }
         if(session!=null)session.Dispose();
         if(pool!=null)pool.Dispose();
+        corner.Dispose();
         if(device!=null)device.Dispose();
     }
 }

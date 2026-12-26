@@ -199,6 +199,7 @@ async function writeReadings(w,finish=false){
    try{
     if(item.draft)await storeRankDraft(w,item);
     else if(item.point)await storeLobbyReading(w,item);
+    else if(flash&&event.other!=null)await disputedFrame(w,event,t);
     else if(flash&&event.round)await storeEvent(w,{...event,weak:event.d.rp!=null?'single':'',verified:false},t);
     else if(flash)await missedFrame(w,event,true);
     else await storeEvent(w,event,t);
@@ -257,13 +258,31 @@ function readEvidence(w,raw,d,t,scene=rankedScene(raw,w)){
   // The latest stats can still earn their own confirmation on the next frame.
   if(d.type==='game')w.pending=keep;
  }
- const changing=!d||d.type==='uncertain'||prev&&d.type!==prev.d.type;
- if(prev&&!ev&&!agreed&&changing)enqueueReading(w,prev,prev.t,true);
+ // A transition may remove just the RP field while the same stats stay
+ // visible. Conversely, two different unconfirmed totals must not win by
+ // arrival order. Keep the discrepancy for review unless a value repeats.
+ if(!ev&&!agreed&&prev&&w.pending?.t===t&&t-prev.t<5500&&direct(prev.d)&&direct(d)&&prev.d.rp!==d.rp){
+  w.pending.other=prev.d.rp;
+ }
+ const changing=!d||d.type==='uncertain'||prev&&(d.type!==prev.d.type||prev.d.rp!=null&&d.rp==null);
+ if(prev&&!ev&&!agreed&&changing&&w.pending?.other==null)enqueueReading(w,prev,prev.t,true);
  observeRankFrame(w,scene,d,t);
  if(!d&&(w.saved||w.lastRP||prev)&&!w.round&&nextMatchVisible(raw.lines))resetRoundFence(w,t);
  if(ev)enqueueReading(w,ev,t);
- if(!ev&&w.pending&&w.pending.t===t)api('confirmNext',{run:w.run,slot:users.active}).catch(()=>{});
+ const needCheck=ranksActive(w)&&scene.post&&!scene.spectator&&d?.rp==null;
+ const reveal=needCheck&&(!w.postAt||t-w.postAt>3000);
+ w.postAt=needCheck?t:0;
+ if(reveal||!ev&&w.pending&&w.pending.t===t)api('confirmNext',{run:w.run,slot:users.active,summary:reveal}).catch(()=>{});
  return ev;
+}
+// WebView can batch several callbacks into a single millisecond. Retain
+// capture order and the actual spacing between samples for RP matching.
+function sampleTime(w,data,now){
+ if(!Number.isSafeInteger(data.sampled)||data.sampled<0)return now;
+ if(w.lastSample!=null&&data.sampled<=w.lastSample)return null;
+ w.lastSample=data.sampled;
+ w.sampleStart??=now-data.sampled-Math.max(0,Math.min(5000,data.lag||0));
+ return Math.min(now,w.sampleStart+data.sampled);
 }
 async function onAutoMessage({data:e}){
  const w=watch;
@@ -288,8 +307,10 @@ async function onAutoMessage({data:e}){
   w.status=w.error||e.reason;updateAuto();if(tab===11)clipsPage();return
  }
  if(e.evt!=='frame'||e.slot!==users.active||!activeRecorder(w))return;
- const t=Date.now();
- w.frames++;w.lastSeen=t;w.badgeOnly=!!e.data.badgeOnly;
+ const delivered=Date.now(),t=sampleTime(w,e.data,delivered);
+ if(t==null)return;
+ if(e.data.quick)w.quick=(w.quick||0)+1;
+ w.frames++;w.lastSeen=delivered;w.badgeOnly=!!e.data.badgeOnly;
  try{
   if(!w.packOnly){
    const scene=rankedScene(e.data,w);
@@ -298,7 +319,7 @@ async function onAutoMessage({data:e}){
    if(e.data.lines.length){w.lastWords=t;w.withText=(w.withText||0)+1}
    if(d){w.lastResult=t;if(d.type==='uncertain')w.unmatched=(w.unmatched||0)+1}
    if(d?.rp!=null)w.scored=(w.scored||0)+1;
-   if(w.clips)clipScan(w,e.data,ev,t);
+   if(w.clips)clipScan(w,e.data,ev,delivered);
    // Capture the evidence in frame order, even when a save, dialog or pack
    // counter is still busy. Only the eventual write is deferred.
    if(readLobbyEvidence(w,e.data.lines,t,e.data))api('confirmNext',{run:w.run,slot:e.slot}).catch(()=>{});
@@ -341,7 +362,11 @@ async function startWatch(key,options,clips=null,packOnly=false){
 }
 async function stopWatch(){
  const w=watch;
- if(w.live){await api('unwatch');w.live=false;fxState();await endReadings(w);w.status=w.error||'本次自动记录已停止'}
+ if(w.live){
+  const done=await api('unwatch');
+  w.live=false;fxState();await endReadings(w);
+  w.status=w.error||(done===false?'最后一帧未能及时读完，请核对这局分数。':'本次自动记录已停止');
+ }
  if(sessionState.oneShot){sessionState.ended=Date.now();await api('liveAccess',{enabled:false})}
  if(tab===7)autoPage();if(tab===11)clipsPage();syncUiPulse();updateAuto();
 }

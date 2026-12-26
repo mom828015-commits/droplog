@@ -305,7 +305,9 @@ function parseLines(lines){
   for(const [key,re] of [['kills',/(?:击杀|擊殺|KILLS|消灭|淘汰)(\d{1,2})(?![\d.?/%]|[A-Z](?!SSISTS))/],['assists',/(?:助攻|ASSISTS)(\d{1,2})(?![\d.?/%]|[A-Z](?!AMAGE|EATHS|NOCK))/],['damage',/(?:伤害|傷害|DAMAGE(?:DEALT)?)(\d{1,5})(?=$|死亡|击杀|擊殺|助攻|DEATHS|KILLS|ASSISTS|NETRP|TOTALRP)/]]){
    const match=s2.match(re);if(match)set(key,match[1],0,key==='damage'?99999:99);
   }
-  const rp=s.match(/([+-]\d{1,4})RP|(?:RP|排位分|积分|積分)([+-]\d{1,4})(?!\d)/);
+  // Require a complete field. A corrupted digit inside "+1厶1" must
+  // never turn into an apparently valid "+1" from the fallback parser.
+  const rp=s.match(/(?:([+-]\d{1,4})RP|(?:RP|排位分|积分|積分)([+-]\d{1,4}))(?=$|死亡|击杀|擊殺|助攻|DEATHS|KILLS|ASSISTS|DAMAGE|造成伤害|造成傷害)/);
   if(rp)set('rp',rp[1]||rp[2],-9999,9999);
  }
  if(card.active&&!explicit.size)netMissing=true;

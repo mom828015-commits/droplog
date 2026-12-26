@@ -35,7 +35,9 @@ function enrich(a,b){
 }
 function proof(r,config=db.cfg){return config.receipts?.find(i=>i.id===r.id)}
 function sourceLabel(r){
- const via=db.cfg.rankEvidence?.find(x=>x.id===r.id)?.via;
+ const evidence=db.cfg.rankEvidence?.find(x=>x.id===r.id),via=evidence?.via;
+ if(evidence?.chain)return '连排核对 · '+(via==='tier'?'同段进度':'大厅总分');
+ if(!via&&r.id.startsWith('chain_')&&!proof(r))return '连排核对';
  if(r.id.startsWith('single_')&&['total','tier'].includes(via))return via==='total'?'单帧 + 大厅总分差':'单帧 + 同段进度差';
  if(via)return {net:'结算净分',review:'手动核对',single:'结算单帧',total:'大厅总分差',tier:'同段进度差'}[via];
  if(r.id.startsWith('review_'))return '手动核对';
@@ -161,6 +163,15 @@ function complement(a,b){
  return compatible(a,b)&&((hasStats(a)!==hasStats(b)&&(a.rp!=null||b.rp!=null))||
    hasStats(a)&&hasStats(b)&&a.rp==null&&b.rp!=null);
 }
+async function disputedFrame(w,ev,t){
+ const row=captureRow(ev.d,w.opts,t),cfg={...db.cfg};
+ if(ev.round)ev.round.ambiguous=true;
+ const label='结算先后出现 '+signed(ev.other)+' 和 '+signed(row.rp)+' RP，请核对最终数字';
+ if(queueIn(cfg,row,'conflict',label,null,ev.round?.link||'')){
+  await save({cfg},'',true);
+  w.status='短暂结算出现不同分数，已放入待核对';
+ }
+}
 async function missedFrame(w,ev,ready=false){
  if(!ev||busy||!ready&&editingRecords()||!w.opts||ev.d.type==='uncertain')return;
  const row=captureRow(ev.d,w.opts,ev.t);
@@ -212,6 +223,7 @@ async function storeEvent(w,ev,t){
   w.status=hasStats(row)?'已合并个人战绩和净 RP':'已补入上一局净 RP';
  }else if(same||pair.length||last&&(!hasStats(row)||!hasStats(last)||t-last.at<18000)){
   // A linked round stays one match even on a long summary screen.
+  if(ev.round)ev.round.ambiguous=true;
   const seen=same&&cfg.inbox?.some(x=>x.kind==='conflict'&&x.link===last.id&&x.row.at>=ev.round.from&&
    x.row.mode===row.mode&&rpFields.every(k=>x.row[k]===row[k]));
   const mismatch=['total','tier'].includes(ev.weak)?'单帧净分与大厅变化不同，请核对这局的结算分':'同一局出现不同读数，请核对分数和战绩';
@@ -358,7 +370,7 @@ function fusionAction(a,v){
 function fusionPane(){
  const q=db.cfg.inbox||[],gaps=intervalGaps(),als=rankService==='als',ready=currentUser()?.kind==='uid'&&rankService==='abt';
  return `<div class="between wrap"><h2>${icon('refresh')}秒匹补录</h2><div class="row wrap">${feed.active?'<span class="pill positive">'+(feed.totals?'ID 核对中':'UID 同步中')+'</span>'+btn('fusion-stop','停止同步','','warn sm'):als?btn('fusion-start','开启 ID 总分核对','refresh','soft sm'):ready?btn('fusion-start','开启 UID 补录','refresh','soft sm'):currentUser()?.kind==='uid'?btn('auto-key','配置同步服务','lock','soft sm'):(currentUser()?btn('auto-key','配置 ID 同步','lock','soft sm'):'')+btn('go',currentUser()?'切换数字 UID':'创建 ID 或 UID 档案','profile','soft sm',6)}</div></div>
- <p class="hint top">${feed.active?esc(feed.message)+(feed.pending?'':' · 下次检查 '+hour(feed.next)):'本地可单独保存净 RP，单帧留待核对。ALS 密钥可每 4 分钟查 ID 总分，ABT 付费密钥可每 2 分钟按 UID 补录逐局分数。仅用接口时无需捕获画面。'}</p>
+ <p class="hint top">${feed.active?esc(feed.message)+(feed.pending?'':' · 下次检查 '+hour(feed.next)):'排位记录会自动补读短结算。连排后回大厅，若仅缺一局且差额与该局暂存一致，会补入待核对。无需录像。也可用 ALS 每 4 分钟核对总分，或用 ABT 付费密钥每 2 分钟按 UID 补录。'}</p>
  ${q.length?`<div class="between wrap top"><b>待核对 · ${q.length} 条</b><small class="muted">未计入统计</small></div><div class="scroll" style="max-height:200px">${q.map(x=>`<div class="between wrap top"><div>${esc(matchBrief(x.row))}<div class="hint">${x.kind==='uid'?'UID':'画面'} · ${esc(x.reason)}</div></div>${btn('fusion-cue','核对','edit','soft sm',x.row.id)}</div>`).join('')}</div>`:''}
  ${gaps.length?`<div class="between wrap top"><b>总分差额</b><small class="muted">近 24 小时 · 同来源 · 不自动分摊</small></div>${gaps.map(g=>`<div class="between wrap top"><div>${fmt(g.a.at)} – ${hour(g.b.at)}　${nfmt(g.a.rp)} → ${nfmt(g.b.rp)} RP　已记 ${amount(g.known)}　未分配 ${amount(g.left)}</div>${btn('fusion-gap','核对差额','','soft sm',g.b.at)}</div>`).join('')}`:''}`;
 }

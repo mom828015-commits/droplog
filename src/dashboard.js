@@ -88,7 +88,7 @@ function watchDetails(w){
   else if(w.frames>=3&&t-Math.max(w.lastBadge||0,w.lastWords||w.started)>6700)status='已连接，但没读到文字。请检查画面和系统 OCR 语言包。';
   else if(w.lastMiss&&t-w.lastMiss<10000&&!w.pending&&w.lastMiss>(w.lastSave||0))status='未找到本人战绩栏，可核对昵称或手动指定列。';
  }
- return [w.error||status,w.readings?.length?'待写入 '+w.readings.length+' 条':'',score,w.live?'已识别 '+w.frames+' 帧':'',w.badgeReads?'读到局中 '+w.badgeReads+' 帧':'',w.disagreements?'已跳过 '+w.disagreements+' 帧冲突读数':'',w.live&&w.replayError?'录像已暂停':'',w.packOnly?'':w.saved?'已保存 '+w.saved+' 局':w.drafted?'已暂存局中读数':'等待读取结算'].filter(Boolean).join(' · ');
+ return [w.error||status,w.readings?.length?'待写入 '+w.readings.length+' 条':'',score,w.live?'已识别 '+w.frames+' 帧':'',w.badgeReads?'读到局中 '+w.badgeReads+' 帧':'',w.quick?'快速补读 '+w.quick+' 帧':'',w.reconciled?'连排补回 '+w.reconciled+' 局':'',w.disagreements?'已跳过 '+w.disagreements+' 帧冲突读数':'',w.live&&w.replayError?'录像已暂停':'',w.packOnly?'':w.saved?'已保存 '+w.saved+' 局':w.drafted?'已暂存局中读数':'等待读取结算'].filter(Boolean).join(' · ');
 }
 function watchStatus(){
  return `<div class="between wrap"><h2 class="row">${icon('photo',20)}自动识别结算</h2><span class="pill ${watch.live?'positive':''}">${watch.live?'运行中':'未运行'}</span></div>

@@ -1,5 +1,5 @@
 # PowerShell 7, Windows x64, interactive desktop. No Steam or EA sign-in required.
-param([ValidateSet('continuity','clarity','rankdraft','replayrank','accounts','guards','memory','combat','roundtrip','blindrp','rankgrid','rankplus','stroke','split','split-live','experience','touch','quiet','trial','netcards','signfield','studio','showcase','gestures','pinmarks')][string]$Suite='accounts',
+param([ValidateSet('requeue','sprint','inline','continuity','clarity','rankdraft','replayrank','accounts','guards','memory','combat','roundtrip','blindrp','rankgrid','rankplus','stroke','split','split-live','experience','touch','quiet','trial','netcards','signfield','studio','showcase','gestures','pinmarks')][string]$Suite='accounts',
  [string]$FfmpegPath='',[string]$SamplePath='')
 $ErrorActionPreference='Stop'
 $run=Join-Path $PSScriptRoot ('check/profiles-'+$Suite+'-'+[Guid]::NewGuid().ToString('N'))
