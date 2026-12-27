@@ -148,7 +148,7 @@ function autoPage(){
  <div class="panel" id="fusionPane">${fusionPane()}</div>
  <div class="split"><div id="rankSync" class="panel">${syncCard()}</div>
  <div class="panel"><h2>${icon('lock')}隐私与范围</h2><p class="hint top">只捕获所选游戏窗口，不读游戏内存或网络流量。录像保存在本机。可在「设置与更新」随时停止联动。</p>
- <details class="howItWorks"><summary>哪些对局会自动入库？</summary><p class="hint">净分或战绩连续两次一致即入库。开启本人结算自动计入时，还要认出昵称、真实地图、传奇和成绩，排位还需明确净 RP。单帧净分与前后总分相符时可补录，其余在上方核对。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div></div>`;
+ <details class="howItWorks"><summary>哪些对局会自动入库？</summary><p class="hint">净分或战绩连续两次一致即入库。开启本人结算自动计入时，还要认出昵称、真实地图、传奇和成绩，排位还需明确净 RP。负号读成点或「一」时，须在两张结算画面上看清负号笔画和数字，且与本局右上角连续两次的扣分一致。其他读数可到「待核对」确认。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div></div>`;
  if(!live)windowsList();paintSession();syncUiPulse();
 }
 async function autoAction(a,v,el){

@@ -92,6 +92,43 @@
   const a=sampleTime(clock,{sampled:520,lag:207},stamp),b=sampleTime(clock,{sampled:660,lag:67},stamp);
   await test(b-a===140&&sampleTime(clock,{sampled:560,lag:7},stamp)===null,'batched frame ordering and rejection of stale frames');
   await test(!parseLines(make('TOTAL RP +1厶1').lines).data.rp,'a corrupted number cannot yield a shorter result');
+  // Two physical HUD reads and two complete personal summaries can
+  // corroborate an OCR minus. Simulate captured timestamps, not keystrokes.
+  const dashTotal=(label='本局 RP',sign='．')=>{
+   const z=structuredClone(game);
+   z.lines.push({...line(label+' '+sign+' 48',9),dash:true});
+   return z;
+  };
+  const variants=['match','english','mismatch','spectator','another round','wrong name','one badge','one summary','option off','stale','conflicting HUD','text only','entry fee','unconfirmed sign','inline repair','other label','duplicate frame','earlier total','zero badge'];
+  for(const reason of variants){
+   await pause(12);start();
+   w.opts={...opts,verify:reason!=='option off'};
+   const before=new Set(db.rows.map(r=>r.id)),ok=reason==='match'||reason==='english';
+   let stamp=0;
+   const show=async(z,advance=52)=>{stamp+=advance;await send({...z,sampled:stamp})};
+   await show(jump);
+   const corner=badge(reason==='mismatch'?-49:reason==='zero badge'?0:-48);
+   await show(corner);
+   if(reason!=='one badge')await show(corner,reason==='duplicate frame'?0:52);
+   if(reason==='stale'&&w.lossBadge)w.lossBadge.at-=13000;
+   if(reason==='spectator')await show(make('SPECTATING PLAYER'));
+   if(reason==='another round')await show(jump);
+   if(reason==='earlier total')await show(card(-31));
+   if(reason==='conflicting HUD'){
+    const both=badge(-48);both.lines.push({...line('-45 RP',2,1750,20,95),y:107});await show(both);
+   }
+   const screen=reason==='english'?dashTotal('NET RP','一'):dashTotal();
+   if(reason==='wrong name')screen.lines[1].text='AnotherPilot';
+   if(reason==='text only')screen.lines=screen.lines.slice(0,2).concat(screen.lines.at(-1));
+   if(reason==='entry fee')screen.lines.push(line('Cost of Entry -48 RP',10));
+   if(reason==='unconfirmed sign')screen.lines.at(-1).dash=false;
+   if(reason==='inline repair')screen.lines[9]={...line('本局 RP',9),below:-48};
+   await show(screen);
+   if(reason!=='one summary')await show(reason==='other label'?dashTotal('净 RP'):screen);
+   await stop();
+   const disk=await saved(),found=disk.rows.filter(r=>!before.has(r.id));
+   await test(ok?found.length===1&&!found[0].review&&found[0].rp===-48&&found[0].damage===1095:!found.some(r=>!r.review),'localized loss check / '+reason);
+  }
   await trace('PASS');
  }catch(e){await trace('ERROR '+e+' '+e.stack+' '+JSON.stringify({status:w?.status,error:w?.error,queue:w?.readings?.length,rows:db.rows.map(r=>r.rp),drafts:rankDrafts().map(d=>d.rp),inbox:db.cfg.inbox?.length,series:w?.series,reconciled:w?.reconciled}))}
  finally{api=host;await host('finish')}

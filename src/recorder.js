@@ -84,7 +84,45 @@ function screenPoints(lines){
  }
  return found.size===1?[...found][0]:null;
 }
-function stableEvent(w,d,t){
+// A Chinese OCR engine can return a dot or the character for one in
+// place of a minus. Keep explicitRP strict. A restored sign qualifies
+// only with two independent badge samples from this exact round and
+// two matching full personal summaries, never with a cost or draft alone.
+function lossWitness(w,raw,scene,d,t){
+ if(!w.live||!w.opts?.verify||w.opts.position!=='auto'||!ranksActive(w)||
+    !Number.isSafeInteger(raw.sampled)||raw.sampled<0||scene.jump||scene.lobby||scene.spectator||scene.conflict||w.spectating){
+  w.lossBadge=null;return '';
+ }
+ const prior=w.lossBadge;
+ if(scene.score!=null){
+  const rp=scene.score;
+  if(rp>=0||rp!==raw.badge?.rp){w.lossBadge=null;return ''}
+  if(prior&&prior.rp===rp&&t>prior.at&&t-prior.at<=5500){
+   prior.previous=prior.at;prior.at=t;
+  }else w.lossBadge={rp,at:t,previous:null};
+  return '';
+ }
+ if(!prior)return '';
+ if(t-prior.at>12000||d?.type==='uncertain'||d?.type==='game'&&!d.identified||d?.rp!=null&&d.rp!==prior.rp){
+  w.lossBadge=null;return '';
+ }
+ if(prior.previous==null||!scene.post||d?.type!=='game'||!d.identified||d.explicitRP||
+    d.rp!==prior.rp||t<=prior.at||raw.badge||raw.lobby)return '';
+ const r=rankRoundFor(w,t);
+ if(!r||!r.written||r.resolved||r.ambiguous||r.link||r.lobby||r.departed||r.rp!==d.rp||
+    prior.previous<r.from||r.last!==prior.at||r.closedAt&&t-r.closedAt>3000)return '';
+ let key='';
+ for(const line of raw.lines){
+  const s=ocrClean(line.text);
+  if(line.card!=null||line.below!=null||line.netGlyph||line.restored||statChallenge.test(s)||rpComponent.test(s)||cardCaption.test(s))return '';
+  if(!line.dash)continue;
+  const hit=s.match(/^(.+?)[一·•.、]([1-9]\d{0,3})(?:RP)?$/);
+  if(key||line.clipped||!hit||!netLabel.test(hit[1])||-Number(hit[2])!==d.rp)return '';
+  key=r.key+'_'+prior.at+'_'+hit[1];
+ }
+ return key;
+}
+function stableEvent(w,d,t,loss=''){
  if(!d||d.type==='uncertain'){
   w.pending=null;
   if(t-w.seenAt>20000)w.lastSignature='';
@@ -96,11 +134,12 @@ function stableEvent(w,d,t){
  w.seenAt=t;
  if(w.lastSignature===sig){w.pending=null;return null}
  if(w.pending?.sig!==sig||t-w.pending.t>11000){
-  w.pending={sig,t,d};w.status=d.rp==null?'检测到结算，等待下一帧确认':'读到 '+signed(d.rp)+' RP · 正在复核';return null;
+  w.pending={sig,t,d,loss};w.status=d.rp==null?'检测到结算，等待下一帧确认':'读到 '+signed(d.rp)+' RP · 正在复核';return null;
  }
  if(t<=w.pending.t)return null;
  const prior=w.pending.d;
- const verified=verifiedMatch(prior,d,w.opts);
+ const pairedLoss=!!loss&&loss===w.pending.loss&&t-w.pending.t<=2500&&w.pending.other==null;
+ const verified=verifiedMatch(prior,d,w.opts,pairedLoss);
  if(d.type==='game'){
   for(const k of ['deaths','rp','legend','map'])if(prior[k]!==d[k])d[k]=null;
  }
@@ -122,13 +161,14 @@ function scoreChecks(r){
  if(r?.deaths>=5)keys.push('deaths');
  return keys;
 }
-function verifiedMatch(first,second,options){
+function verifiedMatch(first,second,options,pairedLoss=false){
  if(scoreChecks(first).length||scoreChecks(second).length)return false;
  if(!options?.verify||options.position!=='auto'||compactText(options.nickname).length<2||
     first?.type!=='game'||second?.type!=='game'||!first.identified||!second.identified)return false;
  if(!names.includes(second.legend)||!modeMaps(modes.indexOf(options.mode)).includes(second.map))return false;
  const ranked=options.mode===modes[0];
- if(ranked&&(!first.explicitRP||!second.explicitRP||second.rp==null)||!ranked&&second.rp!=null)return false;
+ const signedResult=first.explicitRP&&second.explicitRP||pairedLoss&&second.rp<0;
+ if(ranked?second.rp==null||!signedResult:second.rp!=null)return false;
  const required=['map','legend','kills','place','damage','assists'];
  return required.every(k=>second[k]!=null&&second[k]===first[k])&&first.rp===second.rp&&first.deaths===second.deaths;
 }
@@ -247,7 +287,7 @@ function captureFeedback(w,t,score,review,flash=false,id=w.latest){
 }
 function readEvidence(w,raw,d,t,scene=rankedScene(raw,w)){
  const prev=w.pending;
- const ev=stableEvent(w,d,t);
+ const ev=stableEvent(w,d,t,lossWitness(w,raw,scene,d,t));
  // Cross-check RP separately from the statistics column. Animation or
  // delayed assists can change that column while explicit net RP is stable.
  const direct=x=>x?.rp!=null&&(x.type==='rp'||x.type==='game'&&x.explicitRP);
