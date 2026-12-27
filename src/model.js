@@ -252,7 +252,7 @@ function readRankCard(lines){
  }
  return {active,scores,blocked};
 }
-const netLabel=/^(?:净(?:排位分|积分|RP)|总计RP|本局(?:RP|得分|排位分)|TOTALRP|NETRP|RPCHANGE|TOTALRPEARNED|RPNETCHANGE|MATCHRP)$/;
+const netLabel=/^(?:净(?:排位分|积分|RP)|总计RP|本局(?:RP|得分|排位分)|TOTALRP|NETRP|RPCHANGE|TOTALRPEARNED|RPNETCHANGE|MATCHRP|TOTALRPCHANGE|NETRPEARNED|MATCHRPTOTAL|RPNETGAIN|本局净RP|RP[变變][化動]|本局排位积分|本局积分[变變]化)$/;
 function parseLines(lines){
  const list=lines.map(t=>{
   const value=String(t.text||'').normalize('NFKC').replace(/\s+/g,'');
@@ -265,7 +265,9 @@ function parseLines(lines){
    !label||netLabel.test(label)||cardCaption.test(label)?label+'-':word);
   return {...t,s:malformed||t.clipped?s.replace(/\d/g,'?'):s};
  }).filter(t=>t.s);
+ const recovered=adjacentTotal(list)||regroupTotals(list),disputed=list.some(l=>l.disputed);
  const numbers=list.filter(t=>/^[#\d+\-]/.test(t.s));
+ const netNumbers=numbers.filter(t=>!/^0(?:RP)?$/.test(t.s)||!list.some(n=>/^[+-]$/.test(n.s)&&t.h>0&&Math.abs(n.y-t.y)<=t.h&&t.x-n.right>=-.2*t.h&&t.x-n.right<1.3*t.h));
  const card=readRankCard(list),explicit=new Set(card.scores);
  let breakdown=card.active||card.blocked,netMissing=false,directNet=false;
  const data={},ambiguous=new Set(),set=(k,v,min,max)=>{
@@ -284,7 +286,7 @@ function parseLines(lines){
   const label=s.replace(/(?:([+-]\d{1,4}|0)(?:RP)?)$/,'');
   if(netLabel.test(label)||/^总计(?:[+\-]\d{1,4}|0)RP$/.test(s)){
    const direct=s.match(/([+\-]\d{1,4}|0)(?:RP)?$/)?.[1];
-   const signedVal=direct||ocrNearby(l,numbers,/^(?:[+\-]\d{1,4}|0)(?:RP)?$/).replace(/RP$/,'');
+   const signedVal=direct||ocrNearby(l,netNumbers,/^(?:[+\-]\d{1,4}|0)(?:RP)?$/).replace(/RP$/,'');
    if(direct&&!l.dash)directNet=true;
    const native=Number.isInteger(l.below)&&Math.abs(l.below)<=2500&&netLabel.test(s)&&!l.clipped;
    if(native)explicit.add(l.below);
@@ -315,5 +317,59 @@ function parseLines(lines){
  if(explicit.size===1&&!netMissing&&!card.blocked){data.rp=[...explicit][0];ambiguous.delete('rp')}
  else if(breakdown||netMissing||explicit.size>1)ambiguous.add('rp');
  for(const k of ambiguous)delete data[k];
- return {data,multi:!card.active&&multi,rankCard:card.active,labelledRP:!card.blocked&&!netMissing&&explicit.size===1&&data.rp!=null,needsNet:netMissing&&explicit.size===0,explicitRP:directNet&&!card.active&&!card.blocked&&explicit.size===1&&!netMissing,conflicts:[...ambiguous]};
+ if(disputed){delete data.rp;ambiguous.add('rp')}
+ return {data,recovered,multi:!card.active&&multi,rankCard:card.active,labelledRP:!card.blocked&&!netMissing&&explicit.size===1&&data.rp!=null,needsNet:netMissing&&explicit.size===0,explicitRP:directNet&&!disputed&&!recovered&&!card.active&&!card.blocked&&explicit.size===1&&!netMissing,conflicts:[...ambiguous]};
+}
+// Repair spacing only, never a missing sign or unknown digit. Keep all
+// recovery out of automatic filing, including agreement on a single capture.
+function regroupTotals(list){
+ const safe=list.filter(l=>!l.clipped&&l.h>0&&l.right>l.x&&Number.isFinite(l.y)),
+       header=safe.filter(l=>netLabel.test(l.s));
+ if(header.length!==1||list.some(l=>statChallenge.test(l.s)||cardCaption.test(l.s)||rpComponent.test(l.s)||
+  /^(?:商店|STORE|挑战|挑戰|正在匹配|READY|大厅|大廳|靶场|FIRINGRANGE|XP|MATCHMAKING|SPECTATING)$/.test(l.s)))return false;
+ const head=header[0],h=head.h;
+ if(head.below!=null||safe.some(l=>l.card!=null))return false;
+ if(!safe.some(l=>/^(?:比赛总结|比賽總結|比赛摘要|比賽摘要|战局结算|小[队隊]排名|SQUADPLACED|SQUADSUMMARY|MATCHSUMMARY|排位[赛賽]?|RANKED|RANKEDLEAGUES)/.test(l.s)))return false;
+ const signs=safe.filter(l=>/^[+-]$/.test(l.s)&&l.right-l.x>=h*.12&&l.right-l.x<=h*1.32&&l.h<=h*1.52);
+ if(signs.length!==1)return false;
+ const sign=signs[0];
+ const digits=safe.filter(l=>/^[1-9]\d{0,3}(?:RP)?$/.test(l.s)&&l.h>=h*.65&&l.h<=h*2.4&&
+  l.x-sign.right>=-l.h*.1&&l.x-sign.right<=l.h*.61&&Math.abs((l.y+l.h*.5)-(sign.y+sign.h*.5))<=l.h*.26&&
+  (l.right-l.x)/l.h>=.18);
+ if(digits.length!==1)return false;
+ const num=digits[0];
+ const amount=Number(sign.s+num.s.replace(/RP$/,''));
+ if(Math.abs(amount)>2500)return false;
+ const side=Math.abs(num.y+num.h*.5-head.y-head.h*.5)<h*.55&&(sign.x-head.right)/h>=-.15&&(sign.x-head.right)/h<=3.2;
+ const under=(num.y-head.y-head.h)/h>=-.12&&(num.y-head.y-head.h)/h<=2.25&&
+  Math.min(Math.abs(sign.x-head.x),Math.abs(num.right-head.right),Math.abs((sign.x+num.right-head.x-head.right)*.5))<h*1.28;
+ if(!under&&!side)return false;
+ if(list.some(l=>l!==head&&l!==sign&&l!==num&&(l.clipped||/\d|[+\-]/.test(l.s))&&Math.abs(l.y-num.y)<num.h*.78&&l.x<num.right+num.h*1.5&&l.right>sign.x-num.h))return false;
+ if(list.some(l=>l!==head&&l!==num&&l!==sign&&/^[+\-]\d{1,4}(?:RP)?$/.test(l.s)))return false;
+ head.below=amount;head.joined=true;
+ return true;
+}
+function adjacentTotal(list){
+ if(!list.some(l=>l.alt))return false;
+ let restored=false;
+ for(const row of list){
+  if(row.clipped||row.card!=null||row.below!=null||!row.alt)continue;
+  const a=row.s.match(/^(.+?)([+\-]\d{1,4}|0)(?:RP)?$/),b=ocrClean(row.alt).match(/^(.+?)([+\-]\d{1,4}|0)(?:RP)?$/);
+  if(!b||!netLabel.test(b[1])||Math.abs(+b[2])>2500)continue;
+  if(a&&netLabel.test(a[1])){
+   if(a[1]===b[1]&&a[2]!==b[2])row.disputed=true;
+   continue;
+  }
+  if(row.s.startsWith(b[1])&&row.s.length>b[1].length){
+   const suffix=row.s.slice(b[1].length).replace(/RP$/,'');
+   // The original image must already contain the same sign and the same
+   // count of character positions, with at least one legible digit.
+   if(!/^[+-](?=[0-9OIL?]{1,4}$)(?=.*\d)[0-9OIL?]+$/.test(suffix)||suffix.length!==b[2].length||suffix[0]!==b[2][0])continue;
+   if([...suffix].some((c,i)=>/\d/.test(c)&&c!==b[2][i]))continue;
+   if(!list.some(l=>/^(?:MATCHSUMMARY|比赛总结|比賽總結|小[队隊]排名|SQUADPLACED|RANKED|排位[赛賽])/.test(l.s)))continue;
+   if(list.some(l=>statChallenge.test(l.s)||rpComponent.test(l.s)))continue;
+   row.s=b[1];row.below=+b[2];row.joined=true;restored=true;
+  }
+ }
+ return restored;
 }

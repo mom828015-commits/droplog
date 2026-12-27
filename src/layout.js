@@ -59,6 +59,7 @@ const routes=()=>{
   ['社区插件','tools',communityDialog,'插件 清单 指南 训练 AI 扩展 JSON'],
   ['内测反馈','chat',feedbackDialog,'建议 问题 诊断 beta'],
   ['自定义常用工具','edit',pickPins,'快捷方式 首页 收藏'],
+  ['脉场 · 手柄练枪','target',()=>betaAction('beta-trainer'),'训练 摇杆 准星 练枪 开镜 ALC 跟枪 压枪 手柄 Pulse Range'],
   ['识别截图','photo',()=>deskAction('desk-open'),'智能 导入 地图 礼包 复盘 截图'],
   ['截图收件箱','tray',intakePanel,'截图 智能 自动 图片 文件夹 导入 历史 批量'],
   ['本次小结','trend',sessionReport,'下机 总结 对局 时间轴 高光 复盘'],

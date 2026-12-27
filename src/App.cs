@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.3")]
-[assembly: AssemblyVersion("5.4.3.0")]
-[assembly: AssemblyFileVersion("5.4.3.0")]
-[assembly: AssemblyInformationalVersion("5.4.3")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.4")]
+[assembly: AssemblyVersion("5.4.4.0")]
+[assembly: AssemblyFileVersion("5.4.4.0")]
+[assembly: AssemblyInformationalVersion("5.4.4")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -115,7 +115,7 @@ partial class Dashboard:Form {
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     5.4.3 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.4 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
@@ -378,7 +378,7 @@ partial class Dashboard:Form {
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     5.4.3 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.4 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -488,6 +488,27 @@ partial class Dashboard:Form {
             browser.Focus();
         }catch(Exception e){Entry.Error(e);Close();}
     }
+    bool OpenPractice(){
+#if CHECK
+        throw new InvalidOperationException("离线检查不会启动其他软件。");
+#else
+        if(capture!=null||RefreshPresence())throw new InvalidOperationException("请先退出游戏并停止录制，再启动手柄训练。");
+        string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"PulseRange.exe");
+        if(!File.Exists(path)||!Assembly.GetExecutingAssembly().GetManifestResourceNames().Contains("practiceDigest"))
+            throw new FileNotFoundException("请使用包含脉场的完整压缩包，或单独打开脉场 PulseRange.exe。");
+        if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("训练程序必须是原目录中的普通文件。");
+        // Refuse arbitrary paths or arguments. Hold the file read-only until
+        // the OS has created the exact process image we just verified.
+        using(var input=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+        using(var hash=System.Security.Cryptography.SHA256.Create()){
+            if(input.Length<200000||input.Length>10485760||!String.Equals(Entry.Html("practiceDigest"),BitConverter.ToString(hash.ComputeHash(input)).Replace("-",""),StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("训练程序与当前版本不匹配。请重新解压同一版本的完整包。");
+            using(var target=Process.Start(new ProcessStartInfo(path){WorkingDirectory=Path.GetDirectoryName(path),UseShellExecute=false})){
+                return target!=null;
+            }
+        }
+#endif
+    }
     async void Message(object sender,CoreWebView2WebMessageReceivedEventArgs e) {
 #if CHECK
         if(e.Source!="about:blank")File.AppendAllText("trace.txt","source "+e.Source.Substring(0,Math.Min(60,e.Source.Length))+"\r\n");
@@ -507,6 +528,7 @@ partial class Dashboard:Form {
                     result=await Task.Run(()=>RecordingSetup(place));break;
                 }
                 case "gamePresent":result=RefreshPresence();break;
+                case "openPractice":result=OpenPractice();break;
                 case "trayMinimize":HideToTray();result=true;break;
                 case "clipStars":result=ClipStars(req);break;
                 case "clipPins":{

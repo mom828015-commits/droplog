@@ -50,6 +50,7 @@ async function loadImage(file,seed=null){
  if(fromFile)$('#at').value=datetime(time);
  const options=chosenOptions(),d=seed.fields;
  if(seed.reading.data.rp!=null)$('#playMode').value=modes[0];
+ else if(modes.includes(d?.mode)&&!d.modeConflict)$('#playMode').value=d.mode;
  else if(modes.includes(options.mode))$('#playMode').value=options.mode;
  changeMode();
  if(d?.map&&modeMaps(modes.indexOf(get('playMode'))).includes(d.map))$('#playMap').value=d.map;
@@ -69,6 +70,13 @@ async function recognize(area=[0,0,1,1]){
   const answer=await readScorePhoto(img,active,{x,y,w,h});
   if(!active()||!answer)return;
   out.textContent=answer.lines.map(l=>l.text).join('\n')||'未读取到文字';out.hidden=false;
+  const labels=answer.classification?.fields;
+  if(!wasCropped(area)&&labels?.type==='game'&&document.querySelector('#playMode')){
+   const target=answer.reading.data.rp!=null?modes[0]:!labels.modeConflict&&labels.mode;
+   if(modes.includes(target)&&get('playMode')!==target){$('#playMode').value=target;changeMode()}
+   if(names.includes(labels.legend)&&!labels.legendConflict)$('#legend').value=labels.legend;
+   if(modeMaps(modes.indexOf(get('playMode'))).includes(labels.map))$('#playMap').value=labels.map;
+  }
   fillRecognition(answer.reading,status);
  }catch(err){if(turn===scanId)status.textContent='识别失败，可手填。'+err.message}
 }

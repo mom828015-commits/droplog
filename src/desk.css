@@ -219,3 +219,6 @@ button.deskCard:hover{border-color:#515361;background:var(--hover)}
 }
 @media(max-height:600px){.local{display:none}#utility{padding-top:3px;margin-top:5px;gap:1px}.brand{height:44px}.deskTop{min-height:170px}.deskRoot{gap:11px}#deskLive p{margin-bottom:12px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+#actions .openPractice{flex-shrink:0;white-space:nowrap}
+@media(max-width:1130px){#actions .openPractice{display:none}}

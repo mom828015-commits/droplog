@@ -14,7 +14,13 @@
 - 只提交自有源码和去标识化测试。不要提交私人素材、服务密钥、SQLite 数据库、排行榜、配置、录屏、测试用户目录或二进制。
 - `node plugin/check.cjs` 校验插件。构建后运行 `node check-public.cjs` 校验资源缺失处理。原有 `src/tests.js` 包含对有授权内部资料的回归测试，不属于公开构建的必需输入。
 
-## 5.4.3 逐局 RP 测试
+## 训练器与对局识别
+
+`trainer/` 是独立程序。`verify.mjs` 包括输入、跨帧短按、死区、曲线、训练项目、子弹和成绩测试。`test-window.ps1` 使用独立临时目录和合成手柄。窗口验收需要 Windows 交互桌面。详见[调校和构建方法](trainer/README.md)。
+
+`tests/requeue.js` 覆盖中英文和繁体标签、开场个人栏、单局换模式、干扰项、跨局边界和分行净分。在添加别名时保留队友、挑战和昵称冲突的反例。
+
+## 5.4.4 逐局 RP 测试
 
 以下用例在 Windows 交互式桌面运行。关闭游戏，使用隔离的 CHECK 构建即可，无需登录。
 
@@ -70,16 +76,18 @@ foreach ($suite in 'studio','showcase','gestures','pinmarks') {
 2. 在有推送权限的 GitHub 仓库下，以实际仓库名替换下列命令中的 owner/droplog。先运行本地构建验证。
 
 ```powershell
-./src/build.ps1 -Repository owner/droplog
+node --test ./trainer/verify.mjs
+./trainer/build.ps1 -Output .
+./src/build.ps1 -WithTrainer -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.4.3
+./release.ps1 -Repository owner/droplog -Tag v5.4.4
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.4.3
-git push origin v5.4.3
+git tag v5.4.4
+git push origin v5.4.4
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

@@ -106,6 +106,14 @@ static class Scanner {
                 }
             }catch{probe=null;}
         }
+        if(photo&&!rank&&res.Lines.Count>=3&&res.Lines.Count<=65&&res.Lines.Any(l=>System.Text.RegularExpressions.Regex.IsMatch(l.Text.ToUpperInvariant().Replace(" ",""),@"^(?:比赛总结|比賽總結|比赛摘要|MATCHSUMMARY|SQUADSUMMARY|小[队隊]排名|SQUADPLACED|你的小[队隊]|YOURSQUAD)"))){
+            try{
+                if(probe==null)using(var gray=SoftwareBitmap.Convert(bmp,BitmapPixelFormat.Gray8)){
+                    probe=new FrameProbe();probe.Inspect(gray);
+                }
+                probe.InspectLabels=true;
+            }catch{}
+        }
         OcrLine netGlyph=null;
         if(total!=null&&FrameProbe.UncertainNet(total.Text.ToUpperInvariant().Replace(" ","").TrimEnd(':','：').TrimStart('，',',','。','·','•'))){
             try{if(probe!=null&&probe.ConfirmNet(total,res.TextAngle??0))netGlyph=total;}catch{}
@@ -145,7 +153,15 @@ static class Scanner {
                 if(below.HasValue)recovered=total=inline.Line;
             }catch{}
         }
+        if(probe!=null)probe.ExtraLabels=null;
+        System.Collections.Generic.Dictionary<OcrLine,string> second=null;
+        if(probe!=null&&probe.InspectLabels&&!rank&&recovered==null&&!below.HasValue&&!card.HasValue){
+            try{second=await probe.InspectSmallLabels(engine,res);}catch{}
+            try{await probe.TryVacantRows(engine,res);}catch{}
+        }
         return res.Lines.Where(l=>l.Words.Count>0).Select((l,i)=>new {
+            labels=i==0&&probe!=null?probe.ExtraLabels:null,
+            alt=second!=null&&second.ContainsKey(l)?second[l]:null,
             netGlyph=l==netGlyph,card=i==0?card:null,restored=i==0&&card.HasValue&&probe!=null&&probe.RestoredCaption,below=below.HasValue&&l==total?below:null,
             dash=DashWord(l,probe,angle),clipped=l!=recovered&&((inline!=null&&inline.Clip&&l==inline.Line)||(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||(printed!=null&&printed.Clip&&l==printed.Line)||Clipped(l,probe)),
             text=l==recovered?inline.Label:l==damaged&&l==total&&below.HasValue?"净RP":l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),

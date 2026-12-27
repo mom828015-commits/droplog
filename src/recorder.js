@@ -16,7 +16,7 @@ function estimateColumn(lines,full,options,width){
  const stats=lines.filter(l=>/伤害|傷害|DAMAGE/.test(compactText(l.text)));
  let markers=(triples.length>=2?triples:stats).map(ctr).sort((a,b)=>a-b);
  const nick=compactText(options.nickname);
- const hits=nick?lines.filter(l=>{const t=compactText(l.text).replace(/^\[[^\]]{1,6}\]/,'');return t===nick}):[];
+ const hits=nick?lines.filter(l=>!l.clipped&&!l.experimental&&nameIs(l.text,nick)):[];
  const manual=options.position!=='auto';
  if(!full.multi&&markers.length<2&&hits.length<=1){
   if(!manual){
@@ -45,32 +45,60 @@ function estimateColumn(lines,full,options,width){
  const chosen=lines.filter(l=>ctr(l)>=lo&&ctr(l)<hi);
  return {lines:chosen,identified:!manual};
 }
+function resultColumns(lines,options){
+ // Windows OCR can split 伤 into 亻 + 方. Repair the complete damage caption
+ // before counting player columns, never the number or the player's name.
+ if(!lines.some(l=>l.text?.includes('亻'))||!lines.some(l=>/^(?:比赛总结|小队排名|比赛结算|MATCHSUMMARY|SQUADSUMMARY|SQUADPLACED)/.test(ocrClean(l.text))))return lines;
+ return lines.map(l=>{
+  if(l.clipped||l.experimental||nameIs(l.text,options.nickname)||!l.text?.includes('亻'))return l;
+  const match=ocrClean(l.text).match(/^造成亻方害(\d{1,5})$/);
+  if(!match||+match[1]>30000)return l;
+  return {...l,text:'造成伤害'+match[1],splitColumn:true};
+ });
+}
 function evaluateFrame(raw,options){
- const lines=raw.lines;
+ const lines=resultColumns(raw.lines,options);
  const text=lines.map(l=>ocrClean(l.text)).join('\n');
  const full=parseLines(lines);
  const rp=full.data.rp,explicitRP=full.explicitRP;
  if(statChallenge.test(text)&&!/(?:小队排名|小隊排名|SQUADPLACED|比赛总结|MATCHSUMMARY|结算详情)/.test(text))return null;
  const rankScreen=full.rankCard||/(?:排名得分|排位积分|排位分|排位赛战报|积分明细|RANKED(?:LEAGUES|SCORE|POINTS|BREAKDOWN)|RPBREAKDOWN|总计RP|TOTALRP)/.test(text);
- const result=/(?:小队排名|小隊排名|队伍排名|小队名次|小隊名次|SQUADPLACED|SQUADPLACEMENT|比赛总结|比赛摘要|比赛结算|战绩总结|比賽摘要|MATCHSUMMARY|SQUADSUMMARY|比赛结果|小队战绩|结算详情|(?:击杀|擊殺|KILLS)\/(?:助攻|ASSISTS)\/)/.test(text);
- const separateRP=result&&options.mode===modes[0]&&lines.some(l=>/^(?:[+\-]\d{1,4}|0)RP$/.test(ocrClean(l.text)));
- const rankOnly=(rankScreen||explicitRP||separateRP||full.labelledRP&&options.mode===modes[0])&&rp!=null&&Math.abs(rp)<=2500?{type:'rp',rp}:null;
+ const result=/(?:小队排名|小隊排名|队伍排名|小队名次|小隊名次|SQUADPLACED|SQUADPLACEMENT|比赛总结|比赛摘要|比赛结算|战绩总结|比賽摘要|比賽總結|戰績總結|對戰結算|MATCHSUMMARY|MATCHRESULTS|YOURRESULTS|SQUADSUMMARY|比赛结果|小队战绩|结算详情|(?:击杀|擊殺|KILLS)\/(?:助攻|ASSISTS)\/)/.test(text);
+ const separateRP=result&&(options.mode===modes[0]||readModeBanner(lines,options.nickname).mode===modes[0])&&lines.some(l=>/^(?:[+\-]\d{1,4}|0)RP$/.test(ocrClean(l.text)));
+ const rankOnly=(rankScreen||explicitRP||separateRP||full.labelledRP)&&rp!=null&&Math.abs(rp)<=2500?{type:'rp',rp}:null;
  if(!result||full.rankCard)return rankOnly;
  const sel=estimateColumn(lines,full,options,raw.width);
  if(!sel)return rankOnly||{type:'uncertain'};
- const own=parseLines(sel.lines);
+ const own=personalStats(sel.lines,parseLines(sel.lines),sel);
  if(own.multi)return rankOnly||{type:'uncertain'};
  const a=own.data;
- if(a.kills==null||a.kills>80||a.damage==null||a.damage>30000||a.assists>80||a.deaths>25)return rankOnly;
+ if(a.kills>80||a.damage>30000||a.assists>80||a.deaths>25)return rankOnly;
+ const partial=a.kills==null||a.damage==null;
+ if(partial&&(!sel.identified||full.data.place==null||a.damage==null&&a.kills==null||own.conflicts.some(k=>['kills','damage'].includes(k))))return rankOnly;
  if(full.data.place==null&&a.assists==null)return rankOnly;
- const strings=sel.lines.map(l=>compactText(l.text));
- const hero=legends.filter(([cn,en])=>strings.some(t=>[compactText(cn),compactText(en)].includes(t.replace(/^(?:传奇|LEGEND)[:：]?/,''))));
- const legend=hero.length===1?hero[0][0]:null;
- const mapText=text.replace(/['\u2019\-]/g,'').replaceAll('風暴點','风暴点').replaceAll('電力區域','电力区域').replaceAll('殘月','残月').replaceAll('世界盡頭','世界尽头').replaceAll('奧林匹斯','奥林匹斯').replaceAll('諸王峽谷','诸王峡谷');
- const map=maps.filter((m,i)=>mapText.includes(m)||mapText.includes(compactText(english[i]).replace(/['\u2019\-]/g,'')));
- return {type:'game',identified:sel.identified,explicitRP:explicitRP,legend,map:map.length===1?map[0]:null,
-  place:full.data.place??null,kills:a.kills,assists:a.assists??null,deaths:a.deaths??null,
-  damage:a.damage,rp:rp!=null&&Math.abs(rp)<=2500?rp:null};
+ const extra=Array.isArray(lines[0]?.labels)?lines[0].labels:[];
+ const anchor=sel.lines.find(l=>nameIs(l.text,options.nickname));
+ const ownExtra=anchor&&sel.identified?extra.filter(l=>Math.abs(l.x+l.right-anchor.x-anchor.right)<raw.width*.17):[];
+ const primary=ownLegend(sel.lines,options),detected=readModeBanner(lines,options.nickname);
+ const labels=primary.legend||primary.legendConflict?primary:ownLegend(ownExtra,options);
+ // Map and mode often flank the placement on a single header row. Only
+ // consider a recovered label away from the player's column on that row.
+ const headline=extra.length&&anchor&&sel.identified?lines.find(l=>!l.clipped&&l.y+l.h<anchor.y&&/^(?:小[队隊]排名|SQUADPLACED|SQUADPLACEMENT)[#＃]?\d{1,2}$/.test(ocrClean(l.text))):null;
+ const modeExtra=headline?[...new Set([...ownExtra,...extra.filter(l=>l.orphan&&l.y+l.h<anchor.y&&Math.abs(headline.y-l.y)<=Math.max(l.h,headline.h)*.72)])]:ownExtra;
+ const mark=detected.mode||detected.modeConflict?detected:readModeBanner(modeExtra,options.nickname);
+ if(labels!==primary&&labels.legend)labels.enhanced=true;
+ if(mark!==detected&&mark.mode)mark.modeRepair=true;
+ const legend=labels.legend;
+ if(rp!=null&&!mark.mode&&!mark.modeConflict)mark.mode=modes[0];
+ if(partial&&(!legend||labels.legendConflict||!mark.mode||mark.modeConflict))return rankOnly;
+ const onBoard=playlistMap(lines,mark);
+ const mapText=mapKey(text);
+ const mapsSeen=maps.filter((m,i)=>mapText.includes(m)||mapText.includes(mapKey(english[i])));
+ const map=onBoard||(mapsSeen.length===1?mapsSeen[0]:null);
+ return {type:'game',identified:sel.identified,explicitRP:explicitRP,legend,map,...mark,legendConflict:labels.legendConflict,
+  partial,recovered:partial||lines.some(l=>l.splitColumn)||!!full.recovered||!!raw.reviewDigits||labels.enhanced||!!own.restoredStat||!!mark.modeRepair,
+  place:full.data.place??null,kills:a.kills??null,assists:a.assists??null,deaths:a.deaths??null,
+  damage:a.damage??null,rp:rp!=null&&Math.abs(rp)<=2500?rp:null};
 }
 function screenPoints(lines){
  const found=new Set();
@@ -96,7 +124,7 @@ function lossWitness(w,raw,scene,d,t){
  const prior=w.lossBadge;
  if(scene.score!=null){
   const rp=scene.score;
-  if(rp>=0||rp!==raw.badge?.rp){w.lossBadge=null;return ''}
+  if(raw.badge?.resampled||rp>=0||rp!==raw.badge?.rp){w.lossBadge=null;return ''}
   if(prior&&prior.rp===rp&&t>prior.at&&t-prior.at<=5500){
    prior.previous=prior.at;prior.at=t;
   }else w.lossBadge={rp,at:t,previous:null};
@@ -141,7 +169,17 @@ function stableEvent(w,d,t,loss=''){
  const pairedLoss=!!loss&&loss===w.pending.loss&&t-w.pending.t<=2500&&w.pending.other==null;
  const verified=verifiedMatch(prior,d,w.opts,pairedLoss);
  if(d.type==='game'){
-  for(const k of ['deaths','rp','legend','map'])if(prior[k]!==d[k])d[k]=null;
+  const trustedColumn=prior.identified&&d.identified&&prior.map&&prior.map===d.map&&
+   ![prior,d].some(x=>x.intro||x.legendConflict||x.modeConflict||x.changedIdentity||x.partial)&&!w.lineup?.changedIdentity;
+  if(trustedColumn&&prior.mode&&!d.mode&&modes.includes(prior.mode)&&prior.legend&&prior.legend===d.legend){
+   d.mode=prior.mode;d.reviewContext=true;
+  }
+  if(trustedColumn&&prior.mode&&prior.mode===d.mode&&!!prior.legend!==!!d.legend&&names.includes(prior.legend||d.legend)){
+   d.legend=prior.legend||d.legend;d.reviewContext=true;
+  }else if(prior.legend!==d.legend)d.legend=null;
+  for(const k of ['deaths','rp','map'])if(prior[k]!==d[k])d[k]=null;
+  if(prior.mode&&d.mode&&prior.mode!==d.mode){d.mode=null;d.modeConflict=true}
+  if(prior.legendConflict)d.legendConflict=true;
  }
  // Only the original, independently repeated fields can qualify for automatic filing.
  return {sig,d,verified};
@@ -165,20 +203,27 @@ function verifiedMatch(first,second,options,pairedLoss=false){
  if(scoreChecks(first).length||scoreChecks(second).length)return false;
  if(!options?.verify||options.position!=='auto'||compactText(options.nickname).length<2||
     first?.type!=='game'||second?.type!=='game'||!first.identified||!second.identified)return false;
- if(!names.includes(second.legend)||!modeMaps(modes.indexOf(options.mode)).includes(second.map))return false;
- const ranked=options.mode===modes[0];
+ if([first,second].some(d=>d.reviewContext||d.modeConflict||d.legendConflict||d.recovered))return false;
+ // A fallback preference is a draft hint, never confirmation of the playlist.
+ const resolved=d=>d.rp!=null?modes[0]:d.mode;
+ const actual=resolved(second);
+ if(resolved(first)!==actual||first.mode!==second.mode||!modes.includes(actual))return false;
+ if(first.intro!==second.intro)return false;
+ if(!names.includes(second.legend)||!modeMaps(modes.indexOf(actual)).includes(second.map))return false;
+ const ranked=actual===modes[0];
  const signedResult=first.explicitRP&&second.explicitRP||pairedLoss&&second.rp<0;
  if(ranked?second.rp==null||!signedResult:second.rp!=null)return false;
  const required=['map','legend','kills','place','damage','assists'];
  return required.every(k=>second[k]!=null&&second[k]===first[k])&&first.rp===second.rp&&first.deaths===second.deaths;
 }
 function buildMatch(d,opt,t){
- const ranked=d.rp!=null||opt.mode==='排位',mi=ranked?0:Math.max(1,modes.indexOf(opt.mode)),s=slot(db.cfg,mi,t);
+ const preferred=!d.modeConflict&&modes.includes(d.mode)?d.mode:opt.mode;
+ const ranked=d.rp!=null||preferred===modes[0],mi=ranked?0:Math.max(1,modes.indexOf(preferred)),s=slot(db.cfg,mi,t);
  const map=[d.map,s.map].find(x=>modeMaps(mi).includes(x))||'待确认';
  return validRow({id:'auto_'+t+'_'+Array.from(crypto.getRandomValues(new Uint32Array(2))).join('_'),
-  at:t,mode:modes[mi],map,legend:d.legend||opt.legend||'待确认',
+  at:t,mode:modes[mi],map,legend:d.legendConflict?'待确认':d.legend||opt.legend||'待确认',
   place:d.place,kills:d.kills,assists:d.assists,deaths:d.deaths,damage:d.damage,rp:ranked?d.rp:null,
-  tag:'',note:'',origin:'auto',review:true});
+  tag:'',note:d.type==='game'&&d.rp==null&&(!d.mode||d.modeConflict)?'自动记录时没读清模式，暂用预设「'+modes[mi]+'」。请核对。':'',origin:'auto',review:true});
 }
 function editingRecords(){return modal.open&&!!modal.querySelector('form,#deskInbox,#sessionPanel,#communityRoot')}
 // Keep capture independent of the WebView, a settings dialog or a slow save.
@@ -286,6 +331,7 @@ function captureFeedback(w,t,score,review,flash=false,id=w.latest){
  if(w===watch&&w.live)api('hudResult',{slot:users.active,run:w.run,rp:score,review,flash}).catch(()=>{});
 }
 function readEvidence(w,raw,d,t,scene=rankedScene(raw,w)){
+ markLineup(w,raw,scene,d,t);
  const prev=w.pending;
  const ev=stableEvent(w,d,t,lossWitness(w,raw,scene,d,t));
  // Cross-check RP separately from the statistics column. Animation or
@@ -309,6 +355,9 @@ function readEvidence(w,raw,d,t,scene=rankedScene(raw,w)){
  observeRankFrame(w,scene,d,t);
  if(!d&&(w.saved||w.lastRP||prev)&&!w.round&&nextMatchVisible(raw.lines))resetRoundFence(w,t);
  if(ev)enqueueReading(w,ev,t);
+ if(!w.opts?.economy&&w.lineup?.phase==='start'&&!w.lineup?.introOK&&(!w.lineup.poke||t-w.lineup.poke>1400)){
+  w.lineup.poke=t;api('confirmNext',{run:w.run,slot:users.active}).catch(()=>{});
+ }
  const needCheck=ranksActive(w)&&scene.post&&!scene.spectator&&d?.rp==null;
  const reveal=needCheck&&(!w.postAt||t-w.postAt>3000);
  w.postAt=needCheck?t:0;
@@ -389,9 +438,9 @@ async function startWatch(key,options,clips=null,packOnly=false){
  const cfg=validCfg({...db.cfg,...(packOnly?{}:{capture:options}),...(clips?{clipPrefs:clips}:{})});
  await save({cfg},'',true);
  const s=rankService,m=rankMessage;resetAuto(s);rankMessage=m;
- const w=watch;w.profile=db;w.slot=users.active;w.packOnly=packOnly;w.tracker=packOnly||cfg.packLog?.follow?newPackTracker():null;w.opts=packOnly?options:cfg.capture;w.live=true;fxState();w.key=key;w.clips=clips;w.status='正在连接游戏窗口';w.started=Date.now();
+ const w=watch;w.profile=db;w.slot=users.active;w.packOnly=packOnly;w.detectAll=!packOnly;w.tracker=packOnly||cfg.packLog?.follow?newPackTracker():null;w.opts=packOnly?options:cfg.capture;w.live=true;fxState();w.key=key;w.clips=clips;w.status='正在连接游戏窗口';w.started=Date.now();
  try{
-  const problem=await api('watch',{slot:users.active,key,run:w.run,economy:!!w.opts.economy,clips,packOnly,ranked:!packOnly&&w.opts.mode===modes[0]});
+  const problem=await api('watch',{slot:users.active,key,run:w.run,economy:!!w.opts.economy,clips,packOnly,ranked:!packOnly});
   if(w!==watch||!w.live)return;
   if(problem){w.clips=null;w.replayError='录像未启动，战绩继续记录。'+problem}
   w.status=packOnly?w.tracker.status:'等待战绩结算画面';
@@ -430,4 +479,249 @@ async function syncRank(provider,token,fixture){
   if(tab===6&&!modal.open)playerPage();
  }catch(e){rankMessage=e.message;if(provider)toast(e.message)}
  finally{syncing=false;updateAuto()}
+}
+
+// Only normalized labels and timestamps can cross a capture boundary. Never keep
+// a player list, a window image or a transcript in the round context.
+const heroTable=(()=>{
+ const m=new Map(),alts={
+  '班加罗尔':'班加羅爾 邦加羅爾 邦加罗尔','暴雷':'轟哥 轰哥','亡灵':'亡靈',
+  '疯玛吉':'瘋瑪吉 瘋狂瑪吉 疯狂玛吉','弹道':'彈道','艾克赛尔':'艾克賽爾 艾瑟兒',
+  '动力小子':'動力小子 辛烷','恶灵':'惡靈','艾许':'艾許','地平线':'地平線 天際線 天际线',
+  '变幻':'變幻','寻血猎犬':'尋血獵犬 尋血犬 寻血犬','密客':'暗碼士 暗码士',
+  '瓦尔基里':'瓦爾基里','希尔':'希爾 席爾','万蒂奇':'萬蒂奇 萬塔捷','琉雀':'雀影',
+  '直布罗陀':'直布羅陀','命脉':'命脈 生命線 生命线','罗芭':'羅芭','纽卡斯尔':'紐卡斯爾 紐卡索',
+  '导线管':'導線管 導管','侵蚀':'侵蝕 腐蝕','沃特森':'華森 华森','兰伯特':'蘭伯特 蕾帕特','卡特莉丝':'卡特莉絲 摧化姬'
+ };
+ for(const [cn,en] of legends)for(const word of [cn,en,...(alts[cn]||'').split(' ')])if(word)m.set(compactText(word),cn);
+ return m;
+})();
+const heroTitle=/^(?:本局(?:使用的?)?|已[选選][择擇]?|[选選]用|使用(?:的)?|你的|您的|所用)?(?:[传傳]奇|英雄)[:：\-]?|^(?:PLAYEDAS|YOURLEGEND|LEGENDPLAYED|LEGEND|YOUSELECTED|YOUAREPLAYINGAS)[:：\-]?/;
+const stripClub=s=>compactText(s).replace(/^\[[^\]]{1,8}\]/,'');
+const nameIs=(s,nick)=>!!nick&&stripClub(s)===stripClub(nick);
+const readHero=s=>heroTable.get(compactText(s).replace(heroTitle,''));
+function ownLegend(lines,options,onlyTagged=false){
+ const result=new Set();let enhanced=false;
+ for(const l of lines){
+  if(l.clipped||l.experimental)continue;
+  const name=compactText(l.text);
+  if(nameIs(name,options.nickname)||onlyTagged&&!heroTitle.test(name))continue;
+  const hero=readHero(name);
+  if(hero)result.add(hero);
+  else if(!onlyTagged){
+   const fixed=readDamagedHero(l,name,options);
+   if(fixed){result.add(fixed);enhanced=true}
+  }
+  const alternate=l.alt&&compactText(l.alt);
+  const other=alternate&&readHero(alternate);
+  if(other&&!nameIs(alternate,options.nickname)&&(hero||heroTitle.test(name)&&heroTitle.test(alternate))){
+   const a=name.replace(heroTitle,''),b=alternate.replace(heroTitle,'');
+   if(hero||a.length===b.length&&b.length>=3&&[...a].filter((v,i)=>v!==b[i]).length===1){result.add(other);if(!hero)enhanced=true}
+  }
+ }
+ return {legend:result.size===1?[...result][0]:null,legendConflict:result.size>1,enhanced};
+}
+const matchModePatterns=[
+ /^(?:排位(?:[赛賽]|[联聯]盟|模式)?|[积積]分[赛賽]|排位[联聯][赛賽]|排位[赛賽]模式|[积積]分[联聯][赛賽]|RANKED(?:LEAGUES?|BR|BATTLEROYALE|MATCH|PLAY)?)$/,
+ /^(?:非排位(?:[赛賽]|模式)?|(?:一般|普通)(?:模式|[赛賽])|普通匹配|休[闲閒]模式|[双雙三四]排(?:模式)?|[双雙三四]人(?:小[队隊]|[组組])|TRIOS|DUOS|QUADS|UNRANKED(?:BR|BATTLEROYALE)?|PUBS)$/,
+ /^(?:外卡(?:模式|[赛賽])?|WILDCARD(?:MODE)?)$/,
+ /^(?:混合模式|混合[轮輪][换換]|MIXTAPE|[团團][队隊]死[斗鬥]|TEAMDEATHMATCH|TDM|武器[竞競][赛賽]|[枪槍][枝械][竞競][赛賽]|GUNRUN|控制模式|CONTROL)$/,
+ /^(?:(?:[进進]化版)?(?:[机機]器人|人[机機])(?:大逃[杀殺]|模式|[对對][战戰]|[练練][习習])?(?:[进進]化版)?|BOTROYALE(?:EVOLVED)?|BOTMATCH)$/
+];
+const nameModeTag=/^(?:本局模式|[游遊][戏戲]模式|[对對]局模式|模式|比赛模式|比賽模式|PLAYLIST|GAMEMODE|MODE)[:：]?/;
+function readModeBanner(lines,blockedName){
+ const seen=new Set(),pure=[];let modeRepair=false;
+ let mixType=null;
+ for(const item of lines){
+  if(item.clipped||item.experimental||nameIs(item.text,blockedName))continue;
+  const s=compactText(item.text).replace(/[|｜•·]/g,'/').replace(/^[>\[【]+|[<\]】]+$/g,'');
+  if(s.length>56||statChallenge.test(s))continue;
+  let field=s.replace(nameModeTag,'');
+  const named=field.split(/[-－—]/);
+  if(named.length===2&&named.some(part=>isMapLabel(part)))field=named.join('/');
+  // Only split delimiters around a map or a squad-size suffix. Menu lists
+  // containing several unrelated playlists must never elect the first one.
+  const parts=field.split(/[\/:：]/).filter(Boolean);
+  if(parts.length>3)continue;
+  const hasMap=parts.some(a=>isMapLabel(a));
+  if(parts.length>=2&&!hasMap&&!parts.slice(1).every(a=>/^(?:TRIOS|DUOS|三排|双排|雙排|[三双雙]人小[队隊])$/.test(a)))continue;
+  if(parts.length===1&&!matchModePatterns.some(p=>p.test(parts[0]))){
+   const more=readDamagedMode(item);
+   if(more){seen.add(more);modeRepair=true;continue}
+  }
+  for(const [idx,token] of parts.entries()){
+   if(idx>0&&/^(?:TRIOS|DUOS|三排|双排|雙排|[三双雙]人小[队隊])$/.test(token)&&!isMapLabel(parts[0]))continue;
+   const token2=token.replace(/^(?:大逃[杀殺]|BATTLEROYALE)[-－]/,'').replace(/[-－](?:TRIOS|DUOS|三排|双排|雙排|三人小[队隊])$/,'');
+   const mi=token2==='控制'&&(field!==s||hasMap)?3:token2==='匹配'&&(nameModeTag.test(s)||hasMap)?1:matchModePatterns.findIndex(p=>p.test(token2));
+   if(mi===-1||/^(?:CONTROL|控制)$/.test(token2)&&!nameModeTag.test(s)&&!hasMap)continue;
+   if(mi===3){
+    if(/TDM|DEATHMATCH|死[斗鬥]/.test(token2))mixType='团队死斗';
+    if(/GUNRUN|[竞競][赛賽]/.test(token2))mixType='武器竞赛';
+    if(/CONTROL|控制/.test(token2))mixType='控制';
+   }
+   seen.add(modes[mi]);pure.push(token2);
+  }
+ }
+ // A secondary team-size badge is not evidence of unranked play next to a more specific title.
+ if(seen.size>1&&!pure.some(s=>/非排位|UNRANKED|一般|普通|匹配|PUBS/.test(s)))seen.delete(modes[1]);
+ return {mode:seen.size===1?[...seen][0]:null,modeConflict:seen.size>1,mixType,modeRepair};
+}
+function mapKey(s){return compactText(s).replace(/['’\-.:：]/g,'').replaceAll('風暴點','风暴点').replaceAll('電力區域','电力区域').replaceAll('殘月','残月').replaceAll('世界盡頭','世界尽头').replaceAll('奧林匹斯','奥林匹斯').replaceAll('諸王峽谷','诸王峡谷')}
+const mapNames=new Map([...maps.flatMap((name,i)=>[[name,name],[mapKey(english[i]),name]]),['電力區','电力区域'],['电力区','电力区域'],['國王峽谷','诸王峡谷'],['王者峽谷','诸王峡谷']]);
+const isMapLabel=s=>mapNames.has(mapKey(s))||mixItems.some(a=>s===a[0]||mapKey(s)===mapKey(a[3].split(' - ')[0]));
+function playlistMap(lines,detected){
+ const choices=new Set();
+ for(const l of lines){
+  if(l.clipped||l.experimental)continue;
+  for(const piece of compactText(l.text).replace(/^(?:当前地图|地图|地圖|MAP)[:：]?/,'').split(/[|｜•·/:：\-－—]/)){
+   const k=mapKey(piece);
+   if(mapNames.has(k))choices.add(mapNames.get(k));
+   if(detected?.mixType)for(const [cn,type,,en] of mixItems)
+    if(type===detected.mixType&&(piece===cn||k===mapKey(en.split(' - ')[0])))choices.add(cn+' · '+type);
+  }
+ }
+ return choices.size===1?[...choices][0]:null;
+}
+function scanSquadHero(raw,opts,isSquad){
+ if(opts.position!=='auto'||compactText(opts.nickname).length<2||!raw.width)return null;
+ const ls=raw.lines.filter(l=>!l.clipped&&!l.experimental),mine=ls.filter(l=>nameIs(l.text,opts.nickname));
+ if(mine.length!==1)return null;
+ const mid=l=>(l.x+l.right)*.5,d=mine[0],cx=mid(d);
+ if(!Number.isFinite(cx))return null;
+ const fit=ls.filter(l=>{const y=Math.abs(l.y-d.y);return Math.abs(mid(l)-cx)<=raw.width*.083&&y<=Math.min((raw.height||raw.width*.5625)*.24,Math.max(d.h,l.h)*6.5)&&y>=Math.min(d.h,l.h)*.66});
+ const chosen=ownLegend(fit,opts,!isSquad);return chosen.enhanced?null:chosen.legend;
+}
+function roundVote(c,key,value,t){
+ if(!value)return;
+ const old=c[key];
+ if(c[key+'OK']&&c[key+'OK']!==value){
+  c[key+'OK']=null;
+  if(key==='intro'||key==='mode')c.changedIdentity=true;
+ }
+ if(!old||old.value!==value||t-old.time>6000){
+  c[key]={value,time:t,seen:1};
+  return;
+ }
+ if(t>old.time){old.seen=Math.min(old.seen+1,4);old.time=t}
+ if(old.seen>=2)c[key+'OK']=value;
+}
+function markLineup(w,raw,scene,d,t){
+ const opts=w.opts;
+ if(!opts||w.packOnly||!Array.isArray(raw?.lines))return;
+ const ls=raw.lines;
+ const lineup=!!scene.introduction&&!scene.post&&!scene.spectator&&!scene.lobby;
+ const launch=scene.jump||lineup;
+ const end=scene.post||d?.type==='game'||d?.type==='rp';
+ const active=scene.hasCounter||scene.score!=null;
+ const prev=w.lineup;
+ if(scene.spectator||w.spectating&&!launch&&!end&&!scene.lobby)return;
+ const field=scene.lobby?'lobby':launch?'start':end?'finish':active?'play':'';
+ if(!field)return;
+ const fresh=!prev||t<prev.t||t-prev.t>240000||t-prev.from>2700000||
+  field==='lobby'&&prev.phase!=='lobby'||field==='start'&&prev.phase!=='start'||
+  field==='play'&&prev.phase==='finish'||field==='finish'&&prev.phase==='lobby'||
+  field==='finish'&&prev.phase==='finish'&&t-prev.t>90000||
+  field==='play'&&prev.phase==='play'&&scene.squads>=16&&prev.squads!=null&&scene.squads>=prev.squads+3;
+ const c=fresh?(w.lineup={from:t}):prev;
+ if(fresh){w.detectedMode=w.detectedHero=w.detectedMap=null;w.currentNet=null;w.contextReview=false}
+ if(fresh&&field==='start'&&prev?.phase==='lobby'&&prev.modeOK&&t-prev.t<60000){
+  c.queueHint=prev.modeOK;c.queueMap=prev.mapOK;
+ }
+ c.phase=field;c.t=t;
+ if(field==='play'&&scene.squads!=null)c.squads=scene.squads;
+ if(field==='play'&&scene.score!=null)roundVote(c,'mode',modes[0],t);
+ if(field==='lobby'||field==='start'||field==='finish'){
+  const mark=d?.type==='game'?d:readModeBanner(ls,opts.nickname);
+  const picked=mark.mode;
+  const detectedMap=d?.map||playlistMap(ls,mark);
+  if(!mark.modeConflict&&picked&&!mark.modeRepair)roundVote(c,'mode',picked,t);
+  if(detectedMap)roundVote(c,'map',detectedMap,t);
+  if(launch){
+   const hero=lineup&&scanSquadHero(raw,opts,true);
+   if(hero&&lineup)roundVote(c,'intro',hero,t);
+  }
+  if(d?.type==='game'&&d.identified&&!d.legendConflict&&!d.recovered&&d.legend)roundVote(c,'hero',d.legend,t);
+ }
+ if(end&&(!d||d.type==='rp')&&opts.position==='auto'&&!ls.some(l=>statChallenge.test(ocrClean(l.text)))){
+  const partial=scanSquadHero(raw,opts,false);
+  if(partial)roundVote(c,'hero',partial,t);
+ }
+ if(!d||!end||d.type==='uncertain')return;
+ // Unconfirmed lobby labels and hover cards are never sufficient to file a game.
+ const scoreRank=d.rp!=null,ranked=scoreRank||w.round?.written&&!w.round?.departed&&!w.round?.resolved&&!w.round?.lobby;
+ if(scoreRank)roundVote(c,'mode',modes[0],t);
+ if(c.modeOK&&d.mode&&c.modeOK!==d.mode||ranked&&(d.mode||c.modeOK)&&(d.mode||c.modeOK)!==modes[0])d.modeConflict=true;
+ if(!d.modeConflict){
+  if(ranked)d.mode=modes[0];
+  else if(!d.mode)d.mode=c.modeOK||null;
+ }
+ if(c.changedIdentity||d.modeConflict||d.legendConflict||d.recovered)d.reviewContext=true;
+ if(d.type==='game'&&d.rp!=null&&w.round?.written&&w.round.rp!==d.rp&&!w.round.departed&&t-w.round.last<=8000){
+  d.reviewContext=true;
+ }
+ if(!d.mode&&!d.modeConflict&&!scoreRank&&c.queueHint&&!c.changedIdentity){d.mode=c.queueHint;d.reviewContext=true}
+ if(!d.legendConflict&&c.introOK&&d.legend&&c.introOK!==d.legend)d.reviewContext=true;
+ if(!d.legend&&!d.legendConflict&&(c.introOK||d.type==='rp'&&c.heroOK)&&(d.identified||d.type==='rp')){
+  d.legend=c.introOK||c.heroOK;d.intro=true;
+ }
+ if(!d.map&&c.mapOK&&modeMaps(modes.indexOf(d.mode||opts.mode)).includes(c.mapOK))d.map=c.mapOK;
+ if(d.map&&c.mapOK&&d.map!==c.mapOK)d.reviewContext=true;
+ if(d.mode&&!d.modeConflict)w.detectedMode=d.mode;
+ if(d.legend&&!d.legendConflict)w.detectedHero=d.legend;
+ if(d.map)w.detectedMap=d.map;
+ if(d.reviewContext)w.contextReview=true;
+ if(d.rp!=null)w.currentNet=d.rp;
+}
+function readingBanner(w){
+ const c=w.lineup||{};
+ const done=c.phase==='finish',mode=done&&w.detectedMode||c.modeOK,hero=done&&w.detectedHero||c.heroOK||c.introOK;
+ const map=done&&w.detectedMap||c.mapOK;
+ const items=[mode||'等待模式',hero||'等待本人传奇',map,done&&w.currentNet!=null?signed(w.currentNet)+' RP':''].filter(Boolean);
+ return (c.phase==='lobby'?'大厅预选':done?'结算识别':'本局识别')+'　'+items.join(' · ')+(done&&w.contextReview?'　请核对':'');
+}
+// Ambiguous Latin ligatures are only interpreted inside a personal table.
+// A repaired heading may populate a pending row but cannot verify a game.
+function personalStats(lines,parsed,selected){
+ if(!selected.identified||parsed.multi||parsed.data.damage==null||parsed.conflicts.some(k=>['kills','assists','damage'].includes(k)))return parsed;
+ const read=lines.filter(l=>!l.clipped&&l.h>0).map(l=>({...l,text:ocrClean(l.text)}));
+ const hit=p=>{const f=read.filter(k=>p.test(k.text));return f.length===1?f[0]:null};
+ const a=hit(/^(?:KILLS|(?:°C|°С)LLS)\d{1,2}$/);
+ const b=hit(/^ASS(?:I|[《〈«])STS\d{1,2}$/);
+ const c=hit(/^DAMAGE(?:DEALT)?\d{1,5}$/);
+ if(!a||!b||!c||parsed.data.kills!=null&&parsed.data.assists!=null)return parsed;
+ const center=l=>(l.x+l.right)*.5,step=(u,v)=>v.y-u.y>=u.h*.8&&v.y-u.y<=u.h*5&&Math.abs(center(u)-center(v))<=4*Math.max(u.h,v.h);
+ if(!step(a,b)||!step(b,c))return parsed;
+ const kills=+a.text.match(/\d+$/)[0],assists=+b.text.match(/\d+$/)[0];
+ if(parsed.data.kills!=null&&parsed.data.kills!==kills||parsed.data.assists!=null&&parsed.data.assists!==assists)return parsed;
+ return {...parsed,restoredStat:true,data:{...parsed.data,kills,assists}};
+}
+const fragileNames=new Map(Object.entries({
+ '生命綿':'命脉','生命腺':'命脉','天際綿':'地平线','天际綿':'地平线',
+ '邦加爾':'班加罗尔','狂瑪吉':'疯玛吉'
+}));
+function readDamagedHero(l,name,opts){
+ if(l.clipped||l.experimental||nameIs(name,opts.nickname))return null;
+ const title=heroTitle.test(name),base=name.replace(heroTitle,'');
+ const other=compactText(l.alt||'').replace(/^(?:LEGEND[.:：]?|传[奇竒]?|傳[奇竒]?|英雄)/,'');
+ const normalized=base.replace(/°C/g,'IC').replace(/凵/g,'LI').replace(/^([A-Z]+)[《》〈〉«»]([A-Z]+)$/,'$1I$2');
+ // A damaged prefix alone is insufficient. Require an independent, intact
+ // label from the same printed line and keep this card pending.
+ if(/^亻专[丁奇]/.test(name)&&/^[传傳]奇/.test(compactText(l.alt||''))&&heroTable.has(other)&&!nameIs(other,opts.nickname))return heroTable.get(other);
+ if(title&&normalized!==base&&normalized.length>=5&&heroTable.has(normalized))return heroTable.get(normalized);
+ if(other&&heroTable.has(other)&&name.length>=3&&
+    (title||/^[传傳]/.test(name))&&(name.endsWith(other)||base===other.slice(1)||normalized===other))return heroTable.get(other);
+ if(title&&base.length>2&&fragileNames.has(base))return fragileNames.get(base);
+ return null;
+}
+function readDamagedMode(l){
+ const raw=compactText(l.text);
+ if(l.clipped||l.experimental||raw.length>21)return null;
+ const alt=compactText(l.alt||'');
+ const family=matchModePatterns.findIndex(p=>p.test(alt));
+ if(family>=0&&alt.length>=3&&alt.length===raw.length&&[...alt].filter((c,i)=>raw[i]!==c).length<=1)return modes[family];
+ if(raw==='夕卜卡'&&(!alt||alt==='外卡'))return modes[2];
+ if(/^(?:丬乍位|菲排位)$/.test(raw)&&(!alt||alt==='非排位'))return modes[1];
+ if(/^[进進]化版[机機]器人大逃[汞杀殺]$/.test(raw))return modes[4];
+ if(/^团阝人死斗$/.test(raw))return modes[3];
+ return null;
 }

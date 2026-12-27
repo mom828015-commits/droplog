@@ -1,2 +1,4 @@
 * text=auto eol=lf
 third_party/** -text
+trainer/three.*.min.js -text
+trainer/THREE-LICENSE.txt -text

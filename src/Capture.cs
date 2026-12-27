@@ -100,24 +100,84 @@ sealed class Capture : IDisposable {
     readonly RankHud badge=new RankHud();
     volatile bool searchLobby;
     volatile bool sleep;
-    volatile bool watching;
+    volatile bool watching,transition;
+    long fastUntil,nextTransitionRefresh;
+    bool ShortWindow(long now){return !anchored&&now<fastUntil&&!pressured&&!PackOnly;}
     bool anchored;
     int requestBand;
-    long nextPeek,restUntil,linger,nextCut,resetCuts,lastStall=-15000;
-    int slowProbes,cuts;
+    // Separate small, recoverable bursts from sustained readback pressure.
+    // This scheduler cannot request a frame; it only delays existing probes.
+    sealed class CornerSchedule {
+        public long ResumeAt, Earliest;
+        long priorStall=-15000,expire;
+        int slow,clusters;
+        public void Observe(bool ok,long start,long end,bool economy){
+            long cost=end-start;
+            bool stall=cost>=35,repeat=stall&&start-priorStall<5000;
+            if(stall)priorStall=end;
+            if(!ok||cost>=180||repeat){
+                ResumeAt=end+15000;slow=clusters=0;
+                return;
+            }
+            if(cost<(economy?7:10)){
+                if(slow>0)--slow;
+                return;
+            }
+            Earliest=end+(economy?190:98);
+            if(++slow<3)return;
+            slow=0;
+            if(end>=expire)clusters=0;
+            expire=end+12000;
+            ++clusters;
+            // Three 7 ms copies during a scene cut should not suppress
+            // the only scorecard for 15 seconds. Require repeated clusters.
+            if(clusters==1)Earliest=end+(economy?245:155);
+            else ResumeAt=end+(clusters==2?1800:15000);
+        }
+#if CHECK
+        public static void Validate(){
+            foreach(bool eco in new[]{false,true}){
+                var c=new CornerSchedule();
+                int limit=eco?7:10;
+                for(int i=0;i<18;i++)c.Observe(true,i*100,i*100+limit-1,eco);
+                if(c.Earliest!=0||c.ResumeAt!=0)throw new Exception("Unexpected throttle under budget");
+                for(int i=0;i<3;i++)c.Observe(true,2000+i*220,2000+i*220+limit,eco);
+                if(c.Earliest<=2440+limit||c.Earliest>2700||c.ResumeAt!=0)throw new Exception("Short hitch recovery");
+                for(int i=0;i<3;i++)c.Observe(true,2800+i*220,2800+i*220+limit,eco);
+                if(c.ResumeAt!=3240+limit+1800)throw new Exception("Repeated hitch throttle");
+                for(int i=0;i<3;i++)c.Observe(true,5200+i*220,5200+i*220+limit,eco);
+                if(c.ResumeAt!=5640+limit+15000)throw new Exception("Sustained load fallback");
+                c=new CornerSchedule();
+                c.Observe(true,0,36,eco);c.Observe(true,4700,4736,eco);
+                if(c.ResumeAt!=19736)throw new Exception("Repeated stall fallback");
+                c=new CornerSchedule();c.Observe(true,0,180,eco);
+                if(c.ResumeAt!=15180)throw new Exception("Long stall fallback");
+                c=new CornerSchedule();c.Observe(false,0,0,eco);
+                if(c.ResumeAt!=15000)throw new Exception("Unsupported device fallback");
+                c=new CornerSchedule();
+                for(int j=0;j<2;j++)for(int i=0;i<3;i++)c.Observe(true,j*15000+i*240,j*15000+i*240+limit,eco);
+                if(c.ResumeAt!=0)throw new Exception("Expired load should not throttle new match");
+            }
+        }
+#endif
+    }
+    readonly CornerSchedule schedule=new CornerSchedule();
+    long nextPeek,linger,nextCut,resetCuts;
+    int cuts;
     volatile bool pressured;
     int Cadence{get{return PackOnly?(sleep?1950:economy?650:320):
-        watching?(economy?114:58):(economy?285:120);}}
+        watching?(transition?(economy?72:42):(economy?114:58)):(economy?285:120);}}
     void WatchCorner(bool on){
         on=on&&corner.Available&&!stopped&&!pressured;
-        if(watching==on)return;
-        watching=on;
+        bool fast=on&&ShortWindow(clock.ElapsedMilliseconds);
+        if(watching==on&&transition==fast)return;
+        transition=fast;watching=on;
         try{session.MinUpdateInterval=TimeSpan.FromMilliseconds(Cadence);}catch{}
     }
 #if CHECK
     int peeks,whole,triggered,held;
     long spent;
-    object Counters(){return new {peeks=peeks,whole=whole,triggered=triggered,held=held,spent=spent,available=corner.Available};}
+    object Counters(){return new {peeks=peeks,whole=whole,triggered=triggered,held=held,spent=spent,available=corner.Available,resumeAt=schedule.ResumeAt,earliest=schedule.Earliest};}
 #endif
     bool Changed(IDirect3DSurface surface,long now){
         RankHud.Reading small;
@@ -127,29 +187,21 @@ sealed class Capture : IDisposable {
         // behind OCR says nothing about the cost of copying the corner.
         long start=clock.ElapsedMilliseconds;
         bool ok=corner.TryRead(surface,w,h,bands,out small,out changed,out strokes);
-        long end=clock.ElapsedMilliseconds,cost=end-start;
-        nextPeek=end+(economy?99:48);
-        if(!ok||cost>=(economy?7:10)){
-            // A single scheduler hitch used to disable transition sampling
-            // for the next 15 seconds. Ease off for one interval, then check
-            // again. Repeated stalls and severe sustained load still back off.
-            bool stall=cost>=35,repeat=stall&&start-lastStall<5000;
-            if(stall)lastStall=end;
-            if(!ok||++slowProbes>=3||repeat||cost>=180){
-                slowProbes=0;restUntil=end+15000;WatchCorner(false);
-            }else nextPeek=end+(economy?190:98);
-        }else if(slowProbes>0)slowProbes--;
+        long end=clock.ElapsedMilliseconds;
+        nextPeek=end+(transition?(economy?60:32):(economy?99:48));
+        schedule.Observe(ok,start,end,economy);
+        if(end<schedule.ResumeAt)WatchCorner(false);
 #if CHECK
-        peeks++;spent+=cost;
+        peeks++;spent+=end-start;
 #endif
         if(!ok)return false;
         if(!bands)return !corner.HasPanel||small!=null&&(lastBadge==null||small.rp!=lastBadge.rp);
         // The background can move just before the text arrives. Keep two
         // attempts for a new stroke pattern, even during the scene cooldown.
-        // The cap on full-frame recognition never increases.
-        if(!changed||((cuts<=2||now<nextCut)&&!corner.RepeatedStrokes))return false;
+        // A short transition budget is replenished only after cooldown.
+        if(!changed||((cuts<=2||now<nextCut)&&!corner.RepeatedStrokes&&!(transition&&strokes&&cuts>=2&&now>=nextCut)))return false;
         --cuts;
-        nextCut=now+(strokes?(economy?210:120):(economy?380:215));
+        nextCut=now+(transition?(strokes?(economy?135:78):(economy?225:138)):(strokes?(economy?210:120):(economy?380:215)));
         return true;
     }
     public void PackSleep(bool value){
@@ -190,6 +242,9 @@ sealed class Capture : IDisposable {
     const DirectXPixelFormat Format=DirectXPixelFormat.B8G8R8A8UIntNormalized;
     public Capture(Action<object> callback,Action<string> finished){this.callback=callback;this.finished=finished;}
     public void Start(string key,int run,bool lowPower){
+#if CHECK
+        CornerSchedule.Validate();
+#endif
         Run=run;configured=economy=lowPower;
         window=new IntPtr(long.Parse(key));
         if(!IsWindowVisible(window)||!Eligible(Title(window)))throw new Exception("未找到所选的 Apex 窗口，请启动游戏后刷新列表。");
@@ -242,14 +297,14 @@ sealed class Capture : IDisposable {
                     if(stopped||queued!=null)return;
                     bool busy=reading!=0;
                     bool regular=!busy&&now>=Volatile.Read(ref due);
-                    if(!regular&&(!watching||pressured||now<nextPeek))return;
+                    if(!regular&&(!watching||pressured||now<nextPeek||now<schedule.Earliest||now<schedule.ResumeAt))return;
                     if(busy&&(long)w*h>4200000)return;
                     if(!Eligible(Title(window))){finished("窗口标题已变化，已停止识别。");return;}
                     if(IsIconic(window)||frame.ContentSize.Width<360||frame.ContentSize.Height<240)return;
                     if(frame.ContentSize.Width!=w||frame.ContentSize.Height!=h){
                         if(busy)return;
                         var size=frame.ContentSize;w=size.Width;h=size.Height;
-                        lastBadge=null;anchored=false;linger=0;WatchCorner(false);probe.Reset();sender.Recreate(device,Format,2,size);return;
+                        lastBadge=null;anchored=false;linger=fastUntil=0;WatchCorner(false);probe.Reset();sender.Recreate(device,Format,2,size);return;
                     }
                     if(!regular){
                         if(!Changed(frame.Surface,now))return;
@@ -315,21 +370,28 @@ sealed class Capture : IDisposable {
             bool shifted=rpBadge!=null&&(lastBadge==null||rpBadge.rp!=lastBadge.rp||
                  rpBadge.squads>=16&&rpBadge.squads>=lastBadge.squads+3);
             if(Ranked){
-                if(lost||Interlocked.Exchange(ref requestBand,0)!=0){
+                bool requested=Interlocked.Exchange(ref requestBand,0)!=0;
+                if(lost||requested){
                     linger=now+(economy?8500:11200);
                     if(now>=resetCuts){
-                        cuts=economy?4:6;
+                        cuts=economy?6:8;
+                        // A late total often appears after the elimination card and its animation.
+                        // Never boost regular play, the pressure fallback, or the pack observer.
+                        if(!pressured&&now>=nextTransitionRefresh){
+                            fastUntil=now+(economy?3550:4850);
+                            nextTransitionRefresh=now+(economy?7900:6700);
+                        }
                         resetCuts=now+(economy?5600:3900);
                     }
                 }
-                nextPeek=now+(economy?99:48);
-                WatchCorner(now>=restUntil&&(panel||now<linger&&cuts>0));
+                nextPeek=now+(ShortWindow(now)?(economy?60:32):(economy?99:48));
+                WatchCorner(now>=schedule.ResumeAt&&(panel||now<linger&&cuts>0));
             }
             bool same=gray!=null&&!PackOnly&&!probe.Inspect(gray);
             if(watching&&!panel&&gray!=null)probe.SeedCorner(corner);
             if(same&&!confirm&&!shifted&&!lost&&!quick&&now-Volatile.Read(ref lastStart)<(economy?3600:1650)){
                 gray.Dispose();
-                Volatile.Write(ref due,now+(watching&&Clips==null?(economy?965:453):(economy?385:154)));
+                Volatile.Write(ref due,now+(ShortWindow(now)?(economy?227:125):watching&&Clips==null?(economy?965:453):(economy?385:154)));
                 return null;
             }
             lastBadge=rpBadge;
@@ -352,7 +414,7 @@ sealed class Capture : IDisposable {
         if(!stopped&&Interlocked.Increment(ref failures)>=3)finished("窗口识别中断。"+e.Message);
     }
     int passes;
-    long nextRetry,nextFocus,nextLobby,retryOCR;
+    long nextRetry,nextFocus,nextLobby,retryOCR,nextLabels;
     int ocrFailures;
     void BadgeOnly(RankHud.Reading badgeReading,long now){
         lastBadge=badgeReading;anchored=false;WatchCorner(false);
@@ -370,7 +432,11 @@ sealed class Capture : IDisposable {
                 bool look=gray&&!economy&&Clips!=null&&Clips.AutoCues&&now>=nextFocus;
                 probe.LobbyHint=false;
                 probe.CheckRankLobby=Ranked&&rpBadge==null;
+                probe.UsedLabels=false;
+                probe.InspectLabels=gray&&!economy&&!PackOnly&&rpBadge==null&&!quick&&now>=nextLabels;
                 var lines=await Scanner.Lines(image,engine,gray?probe:null,false,look);
+                if(probe.UsedLabels)nextLabels=now+(clock.ElapsedMilliseconds-now>190?1600:380);
+                probe.InspectLabels=false;
                 object lobby=null;
                 bool requestLobby=false;
                 if(Ranked&&rpBadge==null){
@@ -404,6 +470,10 @@ sealed class Capture : IDisposable {
                 else {
                     bool quiet=passes++==0||probe.Still;
                     interval=economy?Math.Max(quiet?420:1210,Math.Min(2450,5*cost)):Math.Max(quiet?172:425,Math.Min(1450,3*cost));
+                    // Backstop a caption that appeared between narrow sample columns.
+                    // Only after the panel is gone. Slow OCR and battery pressure take priority.
+                    if(rpBadge==null&&ShortWindow(now)&&cost<(economy?97:110))
+                        interval=Math.Min(interval,Math.Max(economy?300:164,3*cost));
                     // Reserve the extra work for the small probes. Stable
                     // gameplay needs no increase in full-frame OCR frequency.
                     if(watching&&rpBadge!=null&&Clips==null&&!quiet)interval=Math.Max(interval,economy?1460:571);

@@ -9,6 +9,7 @@ using Windows.Graphics.Imaging;
 sealed partial class RankHud {
     public sealed class Reading {
         public int rp {get;set;}
+        public bool resampled {get;set;}
         public int? squads {get;set;}
     }
     byte[] strip;
@@ -88,7 +89,7 @@ sealed partial class RankHud {
     }
     static readonly double[][] Glyphs=MakeGlyphs();
     int x0,y0,threshold,baseLevel,span;
-    int Value(int x,int y){return compact?Tone(x+x0,y+y0):Level(x+x0,y+y0);}
+    int Value(int x,int y){return compact||plane!=null?Tone(x+x0,y+y0):Level(x+x0,y+y0);}
     int K(double n){return Math.Max(1,Round(scale*n));}
     // A horizontal base and two vertical sides must surround the label.
     // Search relative to the right edge so 16:10 and ultrawide windows work.
@@ -113,6 +114,7 @@ sealed partial class RankHud {
             if(a<0||b-a<K(53)||b-a>K(123))continue;
             if(++tested>10)break;
             var result=Inside(a,b,y);
+            if(result==null&&scale<.92)result=Recover(a,b,y);
             if(result!=null){result.squads=SquadCount(y);return result;}
         }
         return null;
@@ -138,30 +140,37 @@ sealed partial class RankHud {
                 c=256-a-b-d;
             }
         }
-        const int W=178,H=167;
-        readonly RankHud target=new RankHud{sw=W,sh=H,scale=10.0/9,compact=true,plane=new byte[W*H]};
-        readonly Tap[] xx=new Tap[W],yy=new Tap[H];
-        readonly byte[] row=new byte[W];
-        readonly int[] temp=new int[W*H];
+        readonly int W,H;
+        readonly RankHud target;
+        readonly Tap[] xx,yy;
+        byte[] row;
+        int[] temp;
         int width,height;
+        public Enlarged(double scale=10.0/9){
+            W=Round(160*scale);H=Round(150*scale);
+            target=new RankHud{sw=W,sh=H,scale=scale,compact=true,plane=new byte[W*H]};
+            xx=new Tap[W];yy=new Tap[H];
+        }
         public Reading Try(RankHud source,int a,int b,int bottom){
             int w=source.K(160),h=source.K(150);
             if(width!=w||height!=h){
                 width=w;height=h;
+                row=new byte[w];temp=new int[W*h];
                 for(int i=0;i<W;i++)xx[i]=new Tap((i+.5)*w/W-.5);
                 for(int j=0;j<H;j++)yy[j]=new Tap((j+.5)*h/H-.5);
             }
             int shift=source.sw-w;
             int left=Round((a-shift+.5)*W/w-.5),right=Round((b-shift+.5)*W/w-.5);
             int y=Round((bottom+.5)*H/h-.5);
-            int y1=y-target.K(20),y2=y1+target.K(17)-1;
+            target.compact=source.compact;
+            int y1=y-target.K(source.compact?20:27),y2=y1+target.K(source.compact?17:23)-1;
             if(left<2||right>=W-2||left>=right||y1<2||y2>=H-2)return null;
             int x1=xx[left].start,x2=xx[right].start+3;
             int r1=yy[y1].start,r2=yy[y2].start+3;
-            if(x1<0||x2>=Math.Min(w,W)||shift+x1<0||r1<0||r2>=Math.Min(source.sh,H))return null;
+            if(x1<0||x2>=w||shift+x1<0||r1<0||r2>=Math.Min(source.sh,h))return null;
             try{
                 for(int j=r1;j<=r2;j++){
-                    for(int x=x1;x<=x2;x++)row[x]=(byte)source.Tone(shift+x,j);
+                    for(int x=x1;x<=x2;x++)row[x]=source.compact?(byte)source.Tone(shift+x,j):(byte)Math.Min(255,Math.Max(0,source.Level(shift+x,j)));
                     for(int i=left;i<=right;i++){
                         var q=xx[i];int p=q.start;
                         temp[j*W+i]=row[p]*q.a+row[p+1]*q.b+row[p+2]*q.c+row[p+3]*q.d;
@@ -177,16 +186,43 @@ sealed partial class RankHud {
                 }
                 target.PanelFound=false;
                 var score=target.Inside(left,right,y);
+                if(target.ambiguous)source.ambiguous=true;
                 if(target.PanelFound)source.PanelFound=true;
                 return score;
             }finally{
                 Array.Clear(target.plane,y1*W,(y2-y1+1)*W);
                 Array.Clear(temp,r1*W,(r2-r1+1)*W);
-                Array.Clear(row,0,W);
+                Array.Clear(row,0,w);
             }
         }
     }
     Enlarged larger;
+    // Retry a blank only inside a verified frame with sufficient contrast.
+    // Separate sampling grids must agree. A conflicting sign or value vetoes it.
+    static readonly double[] retryScales={1.2,1.33,1.55};
+    Enlarged[] retry;
+    Reading Recover(int a,int b,int bottom){
+        if(!readable||ambiguous||scale<.6||scale>2.08||observedSign==2)return null;
+        if(retry==null)retry=new Enlarged[retryScales.Length];
+        Reading answer=null;int votes=0;
+        for(int i=0;i<retry.Length;i++){
+            if(retry[i]==null)retry[i]=new Enlarged(retryScales[i]);
+            var v=retry[i].Try(this,a,b,bottom);
+            if(ambiguous)return null;
+            if(v==null)continue;
+            if((observedSign!=0&&Math.Sign(v.rp)!=observedSign)||(answer!=null&&answer.rp!=v.rp))return null;
+            // Upscaling can close the opening in 6 or 9. Refuse ambiguous looped digits.
+            if(!compact){
+                int temp=Math.Abs(v.rp);
+                if(temp==0)return null;
+                while(temp!=0){int d=temp%10;if(d==8||d==0||d==6||d==9)return null;temp/=10;}
+            }
+            votes++;answer=v;
+        }
+        if(votes<2)return null;
+        answer.resampled=true;
+        return answer;
+    }
     byte[] plane;
 
     int Tone(int x,int y){
@@ -238,6 +274,7 @@ sealed partial class RankHud {
                 if(larger==null)larger=new Enlarged();
                 score=larger.Try(this,a,b,best);
             }
+            if(score==null)score=Recover(a,b,best);
             if(score!=null){compact=false;score.squads=SquadCount(best);}
             return score;
         }finally{compact=false;}
@@ -317,7 +354,9 @@ sealed partial class RankHud {
         }
         return best;
     }
+    bool ambiguous,readable;
     Reading Inside(int a,int b,int y){
+        ambiguous=false;readable=false;observedSign=0;
         x0=a+K(3.6);y0=y-K(compact?20:27);
         int width=b-K(3.6)-x0+1,height=K(compact?17:23);
         if(y0<0||width<16||width>640||height>rows.Length||y0+height>sh)return null;
@@ -331,23 +370,23 @@ sealed partial class RankHud {
             if(count*100>=width*height*95){high=i;break;}
         }
         if(high-low<46)return null;
-        baseLevel=low;span=high-low;
+        baseLevel=low;span=high-low;readable=true;
         if(compact)return CompactDigits(width,height);
         int? answer=null;
         observedSign=0;splitPass=false;
         for(int pass=0;pass<3;pass++){
             threshold=low+span*(pass==0?56:pass==1?66:46)/100;
             int? found=Decode(width,height);
-            if(observedSign==2)return null;
+            if(observedSign==2){ambiguous=true;return null;}
             if(!found.HasValue)continue;
-            if(answer.HasValue&&answer!=found)return null;
+            if(answer.HasValue&&answer!=found){ambiguous=true;return null;}
             answer=found;
         }
         if(!answer.HasValue&&scale<1.06){
             for(int i=0;i<2;i++){
                 threshold=low+span*(i==0?61:51)/100;
                 int? found=Decode(width,height);
-                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found)return null;
+                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found){ambiguous=true;return null;}
                 if(found.HasValue)answer=found;
             }
         }
@@ -356,7 +395,7 @@ sealed partial class RankHud {
             for(int pass=0;pass<3;pass++){
                 threshold=low+span*(pass==0?71:pass==1?76:81)/100;
                 int? found=Decode(width,height);
-                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found)return null;
+                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found){ambiguous=true;return null;}
                 if(found.HasValue){answer=found;votes++;}
             }
             if(votes<2)answer=null;
@@ -366,7 +405,7 @@ sealed partial class RankHud {
             for(int pass=0;pass<4;pass++){
                 threshold=low+span*(pass==0?56:pass==1?66:pass==2?61:51)/100;
                 int? found=Decode(width,height);
-                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found)return null;
+                if(observedSign==2||answer.HasValue&&found.HasValue&&answer!=found){ambiguous=true;return null;}
                 if(found.HasValue){answer=found;votes++;}
             }
             if(votes<2)answer=null;
@@ -385,7 +424,7 @@ sealed partial class RankHud {
             for(int i=0;i<compactCuts.Length;i++){
                 threshold=baseLevel+span*compactCuts[i]/100;
                 var v=Decode(width,height);
-                if(observedSign==2||v.HasValue&&answer.HasValue&&v!=answer)return null;
+                if(observedSign==2||v.HasValue&&answer.HasValue&&v!=answer){ambiguous=true;return null;}
                 if(v.HasValue){votes++;answer=v;}
                 if(i>=2&&votes>=2){PanelFound=true;return new Reading{rp=answer.Value};}
             }
@@ -716,6 +755,16 @@ sealed partial class RankHud {
 #if PANEL_TEST
         if(Debug)Console.WriteLine("char x={0} w={1} v={2} err={3:F1} gap={4:F1}",l,w,result,best,next-best);
 #endif
+        // At low resolution the middle stroke of an 8 can split its
+        // brightness over two adjacent rows. A zero must be hollow here.
+        if(result==0&&expected<0&&w>=4){
+            int centreA=l+(w-1)/2,centreB=l+w/2;
+            int floor=baseLevel+span*36/100;
+            for(int row=dh*34/100;row<=dh*62/100;row++){
+                int yy=top+low+row;
+                if(Value(centreA,yy)>floor&&Value(centreB,yy)>floor)return -1;
+            }
+        }
         if(compact&&expected<0){
             var overrideValue=CheckShortShape(l,top+low,w,dh,result,best,a,b);
             if(overrideValue.HasValue)return overrideValue.Value;

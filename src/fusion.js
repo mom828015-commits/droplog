@@ -62,7 +62,7 @@ function uidRow(g,now){
  if(!g||typeof g.matchTime!=='string'||!/(?:Z|[+-]\d\d:\d\d)$/i.test(g.matchTime))return null;
  const at=Date.parse(g.matchTime);
  if(!integer(at,now-86400000,now)||!integer(g.rpChange,-9999,9999)||!integer(g.finalRp,0,10000000)||!integer(g.finalRp-g.rpChange,0,10000000))return null;
- const legend=legends.find(l=>l[1].toLowerCase()===String(g.legend).toLowerCase())?.[0]||'待确认';
+ const legend=typeof g.legend==='string'&&g.legend.length<60&&readHero(g.legend)||'待确认';
  const row=validRow({id:'uid_'+at,at,mode:'排位',map:'待确认',legend,rp:g.rpChange,place:null,kills:null,damage:null,deaths:null,assists:null,origin:'auto',review:true,note:'',tag:''});
  return {row,final:g.finalRp};
 }
@@ -97,7 +97,10 @@ function reconcile(games,score,now=Date.now()){
    if(!unique||!sameLegend||!compatible(a,b)||a.rp==null&&(!a.review||a.origin!=='auto')){
     queueIn(cfg,b,'uid','时间相近或数据不符，请选对应对局',ev.final);conflicts++;continue;
    }
-   target=a.rp==null?enrich(a,b):a;
+   // A later, uniquely matched UID record can supply a missing legend even
+   // when the automatic draft already has RP. Never amend reviewed rows.
+   const missingHero=a.origin==='auto'&&a.review&&a.legend==='待确认'&&b.legend!=='待确认';
+   target=a.rp==null||missingHero?enrich(a,b):a;
    if(target!==a)rows.push(target);
    merged++;
   }else{
@@ -152,7 +155,7 @@ function confirmFeed(){
 function captureRow(d,opt,t){
  if(d.type==='game')return buildMatch(d,opt,t);
  const row=buildMatch({place:null,kills:null,damage:null,assists:null,deaths:null,rp:d.rp},opt,t);
- row.map=row.legend='待确认';return row;
+ row.map=maps.includes(d.map)?d.map:'待确认';row.legend=names.includes(d.legend)?d.legend:'待确认';return row;
 }
 function nearbyReadings(row,ev){
  const linked=ev.round?.link&&db.rows.find(x=>x.id===ev.round.link&&x.mode===row.mode);
@@ -238,7 +241,7 @@ async function storeEvent(w,ev,t){
   if(partial)row=enrich(row,near[0].row);
   target=row;added=true;
   if(ev.verified&&w.opts?.verify&&!recent.length&&!partial)target.review=false;
-  w.status=partial?'已合并两页结算 · 待核对':hasStats(row)?'已保存一局 · '+row.kills+' 击杀 / '+row.damage+' 伤害':'已保存净分 '+signed(row.rp)+' RP · 等待补全';
+  w.status=partial?'已合并两页结算 · 待核对':ev.d.partial?'已保留本人的模式和传奇，部分数据待核对':hasStats(row)?'已保存一局 · '+row.kills+' 击杀 / '+row.damage+' 伤害':'已保存净分 '+signed(row.rp)+' RP · 等待补全';
  }
  if(target){
   consumeFlash(cfg,target,ev.fence);

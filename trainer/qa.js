@@ -1,0 +1,86 @@
+(async()=>{
+ const w=window.chrome.webview,send=s=>w.postMessage(s),log=x=>send('qa:'+x),wait=ms=>new Promise(ok=>setTimeout(ok,ms)),q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+ const msg={};w.addEventListener('message',({data:e})=>{msg[e.kind]=e});
+ const waitFor=async(test,m=3900)=>{const a=performance.now();while(!test()&&performance.now()-a<m)await wait(36);return test()};
+ const shot=async name=>{await wait(420);send('shot:'+name);if(!await waitFor(()=>msg.shot?.name===name))throw Error('screenshot '+name)};
+ let n=0;
+ function ok(v,k){if(!v)throw Error(k);n++;log('OK '+k)}
+ try{
+  const ready=await waitFor(()=>window.qaBridge||q('#failure:not([hidden])'),7800);
+  if(!window.qaBridge)throw Error('startup '+q('#failure code').textContent+' '+(ready?'':'timeout'));
+  const a=window.qaBridge,{command:cmd,config:c,B,arena,input,navigate:go}=a;
+  await waitFor(()=>input.view);ok(!!input.view,'WebView shared buffer available');
+  const native=new a.Input();native.setBuffer(input.view.buffer);
+  const packet=native.read({...c,device:3});
+  ok(packet.slot===2&&packet.source==='XInput'&&packet.mask===4&&packet.buttons===(B.a|B.rb|B.lt|B.rt),'C# native packet and JS buttons agree');
+  ok(packet.lx===-1&&packet.ly===1&&packet.ry===-.375&&Math.abs(packet.rx-.5)<.001&&Math.round(packet.rt*255)===213,'signed sticks and trigger pressure cross the native bridge');
+  log('shape '+innerWidth+'x'+innerHeight+' buffer '+!!input.view);
+  ok(a.view()==='home'&&all('.tile').length===6,'six cards');
+  await shot('home');
+  log('draws '+arena.r.info.render.calls+' tris '+arena.r.info.render.triangles);
+  go(B.rb);ok(c.drill===1&&c.weapon===1,'drill and gun selection');
+  go(B.y);ok(a.view()==='settings','gamepad adjustment');
+  await shot('settings');
+  cmd('profile');await waitFor(()=>msg.profile,3300);
+  log('profile response '+!!msg.profile);
+  if(msg.profile?.values?.gamepad_aim_speed!==undefined){ok(a.view()==='dialog','profile preview');go(B.b);ok(c.preset===0,'preview did not change settings')}
+  a.previewProfile({gamepad_aim_speed:3,gamepad_aim_speed_ads_0:2,gamepad_look_curve:4,gamepad_use_per_scope_sensitivity_scalars:1,gamepad_ads_advanced_sensitivity_scalar_1:2.35});
+  go(B.a);ok(c.preset===4&&c.look===4&&c.zoom===3&&c.curve===0&&c.o1===235,'profile applies');
+  cmd('ads');await shot('calibration');go(B.b);ok(a.view()==='settings','cancel calibration');
+  cmd('save');go(B.a);cmd('next:look');ok(c.look===5,'adjust');cmd('load');go(B.a);ok(c.look===4,'save and restore slot');
+  send('narrow');await wait(370);cmd('tab:4');await shot('narrow');
+  log('small '+innerWidth+'x'+innerHeight+' columns '+all('.tabs,.line').map(e=>e.scrollWidth-e.clientWidth).reduce((x,y)=>Math.max(x,y),0));
+  go(B.b);await shot('small');
+  cmd('drill:0');cmd('start');a.forcePlay();
+  ok(await waitFor(()=>a.view()==='run'),'opening countdown');
+  await wait(1280);await shot('play');log('fps measured '+a.elapsed());go(B.b);ok(a.view()==='pause','pause and release');
+  go(B.y);go(B.b);ok(a.view()==='pause','return from pause settings');
+  cmd('home');send('wide');await wait(300);
+  cmd('drill:2');cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');
+  const h=a.g(),b=a.blank(),keys=new Set(),u=a.play(b,c,keys,keys);
+  u.aim=true;
+  for(let i=0;i<415;i++)h.advance(.01,u);
+  for(let i=0;i<28;i++)h.advance(.01,{...u,shoot:true});
+  log('hits '+h.stats.hits+' flashes '+h.fx.length);
+  h.c.toggle=1;h.adsOn=true;
+  ok(h.stats.hits>0,'ADS target contacts');
+  await shot('sight');
+  const aim=arena.project(h.targets[0].x,h.targets[0].center,h.targets[0].z);
+  log('aim '+JSON.stringify(aim)+' fps '+a.elapsed()+' calls '+arena.r.info.render.calls);
+  ok(h.zoom>.9&&!!aim,'ADS camera');cmd('pause');await shot('pause');cmd('finish');
+  ok(a.view()==='recap'&&a.history().length===1,'finish persists');await shot('result');
+  cmd('home');go(B.x);ok(a.view()==='list','history');go(B.a);cmd('remove');cmd('delete');ok(!a.history().length,'single deletion');
+  go(B.b);cmd('drill:3');cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');await shot('switch');
+  window.dispatchEvent(new Event('blur'));ok(a.view()==='pause','blur auto pause');
+  cmd('home');cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');cmd('pause');cmd('finish');
+  ok(a.view()==='home'&&!a.history().length,'aborted sub-two-second round discarded');
+  const device={source:'XInput',slot:0};
+  a.link(device);ok(await waitFor(()=>q('#deviceStatus').classList.contains('ok')),'synthetic device detected');
+  go(B.y);cmd('tab:1');cmd('center');
+  a.link({...device,lx:.012,ry:-.02});await waitFor(()=>a.view()==='settings',4450);
+  ok(c.leftOffsetX===12&&c.rightOffsetY===-20,'center samples persist');
+  a.link({...device,lx:.012,ry:-.02});cmd('tab:2');cmd('next:bind_aim');
+  ok(c.layout===4&&c.bind_aim===1&&c.bind_fire===0,'custom bindings swapped');
+  cmd('prev:bind_aim');cmd('zero');ok(c.leftOffsetX===0&&c.rightOffsetY===0,'center clear');
+  a.link(device);
+  cmd('tab:4');cmd('next:optic');cmd('ads');
+  const meter=all('#turnForm input')[1];meter.value='3000';meter.dispatchEvent(new Event('input',{bubbles:true}));
+  const prevScale=c.ascale,saved=c.o0;cmd('accepttime');
+  ok(c.ascale===prevScale&&c.o0===saved&&c.o1!==235,'one scope calibrated without changing adjacent settings');
+  go(B.b);cmd('drill:4');
+  a.link({...device,buttons:B.a,edge:B.a});
+  ok(await waitFor(()=>a.view()==='count',1300),'A launches drill');
+  a.forcePlay();a.link({...device,rx:.21,lx:.8,rt:1,lt:1,buttons:B.lt|B.rt,edge:B.rt|B.lt});
+  await wait(550);
+  ok(a.view()==='run'&&a.g().stats.shots>=3&&a.g().zoom>.84&&a.g().mx>0,'pad fires moves and aims');
+  a.link({});ok(await waitFor(()=>a.view()==='pause'),'device unplug pauses');
+  a.link(device);await wait(105);go(B.start);a.forcePlay();await wait(115);ok(a.view()==='run','resume after reconnect');
+  cmd('pause');cmd('home');cmd('drill:5');cmd('start');a.forcePlay();await wait(175);await shot('precision');
+  cmd('pause');cmd('home');cmd('help');await shot('keys');cmd('back');
+  cmd('drill:0');go(B.y);cmd('tab:0');cmd('confirmreset');go(B.b);
+  ok(a.view()==='home'&&c.preset===0,'reset and return');
+  ok(q('#failure').hidden,'no uncaught render failure');
+  log('PASS '+n);
+ }catch(e){log('FAILED '+String(e)+' '+String(e.stack));try{await shot('error')}catch{}}
+ finally{send('qaend')}
+})()

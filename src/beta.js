@@ -24,7 +24,7 @@ function betaConfig(c,out){
 }
 function toolGrid(){
  const group=(label,items)=>`<section><h3>${label}</h3><div class="btGrid">${items.map(i=>btn('go',tabs[i],navicons[i],'btTile',i)).join('')}</div></section>`;
- dialog('全部工具',`<div class="btTools"><div class="row wrap deskExtras">${btn("desk-open","识别截图","photo","primary sm")}${btn("desk-intake","截图收件箱","tray","soft sm")}${btn("desk-session","本次小结","trend","soft sm")}${btn("desk-prefs","设置","tune","text sm")}</div><div class="row wrap">${btn("go","约点娘 · 领航室","compass","soft",14)}${btn("paper-open","纸鹤路书","route","soft")}${btn("nav-duet","同题约战","game","soft")}</div>${group('地图与训练',[1,13,9,4])}${group('对局与复盘',[7,11,2,3])}${group('玩家与赛事',[6,8,10,12])}
+ dialog('全部工具',`<div class="btTools"><div class="row wrap deskExtras">${btn("desk-open","识别截图","photo","primary sm")}${btn("desk-intake","截图收件箱","tray","soft sm")}${btn("desk-session","本次小结","trend","soft sm")}${btn("desk-prefs","设置","tune","text sm")}</div><div class="row wrap">${btn("go","约点娘 · 领航室","compass","soft",14)}${btn("paper-open","纸鹤路书","route","soft")}${btn("nav-duet","同题约战","game","soft")}${btn("beta-trainer","脉场 · 手柄练枪","target","soft")}</div>${group('地图与训练',[1,13,9,4])}${group('对局与复盘',[7,11,2,3])}${group('玩家与赛事',[6,8,10,12])}
  <section><h3>设置与测试</h3><div class="btGrid">${btn('go',tabs[5],'data','btTile',5)+btn('performance','性能与网络','trend','btTile')+btn('hud','游戏悬浮窗','tv','btTile')+btn('beta-feedback','内测反馈','chat','btTile')+btn('center','安全与更新','shield','btTile')+btn('community','社区插件','tools','btTile')}</div></section></div>`,true);
 }
 function pinPanel(){
@@ -154,7 +154,7 @@ async function feedbackDialog(){
  const load=$('#btLoad');
  const [names,b]=await Promise.all([api('gpuNames').catch(()=>[]),api('budget').catch(()=>null)]);
  if(!load.isConnected||!modal.open)return;
- const report=['跃点 5.4.3 · Windows x64','页面 '+tabs[tab],'显卡厂商 '+(names.join(' / ')||'未识别'),'窗口 '+innerWidth+'×'+innerHeight+' · 缩放 '+Math.round(devicePixelRatio*100)+'%'];
+ const report=['跃点 5.4.4 · Windows x64','页面 '+tabs[tab],'显卡厂商 '+(names.join(' / ')||'未识别'),'窗口 '+innerWidth+'×'+innerHeight+' · 缩放 '+Math.round(devicePixelRatio*100)+'%'];
  if(b)report.push('性能保护 '+(b.enabled?'开':'关')+' · 减载 '+(b.reduced?'是':'否')+' · 录像组件 '+(b.ff?'有':'无')+' · 引擎 '+b.engine);
  if(watch.started&&!watch.packOnly){
   report.push('本次联动 · 读取 '+watch.frames+' 帧 · 有文字 '+(watch.withText||0)+' 帧 · 有局中 RP '+(watch.badgeReads||0)+' 帧 · 有净分 '+(watch.scored||0)+' 帧 · 个人栏不明 '+(watch.unmatched||0)+' 帧');
@@ -174,6 +174,12 @@ async function feedbackDialog(){
 async function betaAction(a,v){
  switch(a){
   case 'beta-tools':return toolGrid();
+  case 'beta-trainer':
+   try{
+    if(watch.live||gamePresent)return toast('请先退出游戏并停止录制，再启动手柄训练。');
+    if(await api('openPractice'))toast('正在打开脉场 · 手柄训练');
+   }catch(error){toast(error.message)}
+   return;
   case 'beta-pins':return pickPins();
   case 'beta-default':defaultPins.forEach((v,i)=>$('#btPin'+i).value=String(v));return;
   case 'beta-period':runView=+v===1;return home();
@@ -183,7 +189,7 @@ async function betaAction(a,v){
   case 'beta-feedback':return feedbackDialog();
   case 'beta-copy':{
    const note=get('btNote').trim();if(!note)return toast('请填写遇到的问题或建议。');
-   const text=($('#btInclude').checked?$('.btDiagnostic').textContent:'跃点 5.4.3')+'\n\n'+note;
+   const text=($('#btInclude').checked?$('.btDiagnostic').textContent:'跃点 5.4.4')+'\n\n'+note;
    await api('betaCopy',{text});toast('已复制，请核对后自行发送。');return;
   }
   case 'beta-amd':return amdTest();

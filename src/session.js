@@ -62,8 +62,8 @@ async function sessionSetup(spec=null){
  ${flightLead(found,packOnly)}
  ${found.length>1?`<label>选择游戏窗口<select id="sessionWindow"><option value="">请选择</option>${found.map((w,i)=>`<option value="${w.key}">${esc(w.name)} · 窗口 ${i+1}${w.paused?'（最小化）':''}</option>`).join('')}</select></label>`:''}
  ${packOnly?'':`<div class="sessionIdentity"><label>游戏昵称 <small>选填，帮助找出自己那一栏</small><input id="deskAlias" maxlength="48" placeholder="可稍后填写" value="${esc(settings.nickname)}"></label>
- <label>常玩模式${select('deskMode',modes,settings.mode)}</label></div>
- <div class="acctWarning" id="acctAliasWarning" hidden></div><div id="verifyBlock" hidden>${sessionToggle('deskVerify','本人结算自动计入统计','昵称、地图、传奇和战绩连续两次一致才计入，其他留待核对',!!settings.verify)}</div>
+ <label>模式自动识别 <small>未读到时用</small>${select('deskMode',modes,settings.mode)}</label></div>
+ <div class="acctWarning" id="acctAliasWarning" hidden></div><div id="verifyBlock" hidden>${sessionToggle('deskVerify','本人结算自动计入统计','按昵称找本人，核对模式、传奇、地图和战绩，有疑问留待核对',!!settings.verify)}</div>
  ${sessionToggle('deskVideo','自动留高光','击倒和淘汰时回存，连续交火会自动延长',video)}
  <div class="sessionMedia" id="deskMedia" ${video?'':'hidden'}>${sessionToggle('deskAudio','游戏声','包含游戏内语音',prefs.game)}${sessionToggle('deskMic','麦克风','仅本次录入自己的声音',!!spec?.clips?.mic)}</div>
  ${sessionToggle('deskPacks','顺便记开包','没看清的数量留给你核对',trackLog().follow)}`}

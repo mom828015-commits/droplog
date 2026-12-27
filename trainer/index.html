@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>脉场 · 手柄训练</title><link rel="stylesheet" href="range.css"></head>
+<body data-view="home">
+<canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="hud" aria-label="靶场和命中反馈"></canvas>
+<div id="tint"></div>
+<header>
+ <div class="logo"><svg viewBox="0 0 60 56" aria-hidden="true"><path d="M12 20a20 20 0 0 1 36 0M12 36a20 20 0 0 0 36 0" stroke="currentColor" fill="none" stroke-width="5"/><path fill="none" stroke="#e8f8f3" stroke-width="4" d="M2 28h17m22 0h17"/><circle cx="30" cy="28" r="5" fill="currentColor"/></svg><b>脉场</b><small>PULSE<br>RANGE</small></div>
+ <div class="headtools"><span id="deviceStatus"><i></i>正在连接手柄</span><button data-cmd="full" title="全屏 F11" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5"/></svg><span>全屏</span></button><button data-cmd="quit" title="退出" aria-label="退出"><svg viewBox="0 0 24 24"><path d="M10 5H4v14h6m3-12 5 5-5 5M7 12h12"/></svg></button></div>
+</header>
+<main id="ui"></main>
+<aside id="toast" role="status"></aside>
+<section id="boot"><div class="scope"><i></i></div><strong>脉场</strong><span>正在准备训练场</span></section>
+<div id="failure" hidden><strong>训练场没能打开</strong><p>请检查显卡驱动和 Edge WebView2 运行时，重新打开脉场。</p><code></code></div>
+<script type="module" src="app.js"></script>
+</body></html>

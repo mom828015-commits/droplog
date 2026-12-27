@@ -303,7 +303,7 @@ sealed partial class FrameProbe {
     // line immediately below a unique net-RP caption. The full OCR result
     // can drop the entire short line. Recover from pixels only when the label,
     // nearby blank space, leading sign, digit run and repeated reads agree.
-    static readonly Regex SplitCaption=new Regex(@"^(?:净RP|淨RP|凈RP|[氵冫][争爭]RP|[总總](?:[计計]|讠十|言十)RP|本局RP|NETRP|TOTALRP|RPCHANGE|RPNETCHANGE|MATCHRP)$");
+    static readonly Regex SplitCaption=new Regex(@"^(?:净RP|淨RP|凈RP|[氵冫][争爭]RP|[总總](?:[计計]|讠十|言十)RP|本局RP|NETRP|TOTALRP|RPCHANGE|RPNETCHANGE|MATCHRP|TOTALRPCHANGE|NETRPEARNED|MATCHRPTOTAL|RPNETGAIN|本局[净淨]RP|RP[变變][化動]|本局排位[积積]分|本局[积積]分[变變]化)$");
     internal static OcrLine FindTotalCaption(OcrResult result){
         if(result.Lines.Count<3)return null;
         OcrLine caption=null;bool board=false;
@@ -1055,6 +1055,165 @@ sealed partial class FrameProbe {
         internal static bool Matches(float[] a){
             double score=Cost(a,net);
             return score<.070&&score+.006<Cost(a,other);
+        }
+    }
+}
+
+// A second pass uses one small contact sheet, only on lineup/result screens.
+// Its lines belong to the same sample and must never count as another frame.
+sealed partial class FrameProbe {
+    // OCR may omit an entire short label even though longer lines on the same
+    // card survived. Inspect only clear, isolated gaps in one aligned column.
+    internal object[] ExtraLabels;
+    bool OpenBand(int cx,int range,int y,out int left,out int right){
+        left=cx+range;right=cx-range;int hits=0;
+        for(int x=cx-range,off=y*width+x;x<=cx+range;x++,off++){
+            if(pixels[off]<168)continue;
+            if(x<left)left=x;
+            right=x;
+            if(++hits>range*1.48)return false;
+        }
+        return hits>=2;
+    }
+    internal async Task TryVacantRows(OcrEngine engine,OcrResult source){
+        if(!InspectLabels||unavailable||pixels==null||source.Lines.Count<5||source.Lines.Count>44||Math.Abs(source.TextAngle??0)>1.8)return;
+        var rows=source.Lines.Where(l=>l.Words.Count>0).Select(l=>new {s=l.Text.ToUpperInvariant().Replace(" ",""),
+            a=l.Words.Min(w=>w.BoundingRect.X),b=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),
+            y=l.Words.Min(w=>w.BoundingRect.Y),h=l.Words.Max(w=>w.BoundingRect.Height)}).ToArray();
+        if(!rows.Any(k=>BoardMark.IsMatch(k.s))||rows.Any(k=>LabelNoise.IsMatch(k.s)))return;
+        var anchor=rows.FirstOrDefault(k=>Regex.IsMatch(k.s,@"^(?:DAMAGE|[造總总]?成?[伤傷]害|ASSISTS|助攻)\d"));
+        if(anchor==null||anchor.h<10||anchor.h>56)return;
+        int cx=(int)((anchor.a+anchor.b)*.5);
+        if(rows.Count(k=>Math.Abs((k.a+k.b)*.5-cx)<anchor.h*3)<3)return;
+        int half=(int)Math.Min(Math.Min(cx-2,width-cx-3),Math.Min(248,anchor.h*8.6));
+        if(half<44)return;
+        var placement=rows.FirstOrDefault(k=>Regex.IsMatch(k.s,@"^(?:小[队隊]排名|SQUADPLACED|SQUADPLACEMENT)[#＃]?\d{1,2}$")&&k.y<anchor.y-2*anchor.h);
+        int from=(int)(anchor.y-17*anchor.h);
+        if(placement!=null&&placement.h<=56&&anchor.y-placement.y<=anchor.h*32)
+            from=Math.Min(from,(int)(placement.y-placement.h));
+        var bands=new List<int[]>();
+        int low=-1,left=width,right=-1,last=-1;
+        for(int y=Math.Max(2,from);y<Math.Min(height-1,anchor.y+15*anchor.h)&&bands.Count<4;y++){
+            int aa,bb;
+            if(OpenBand(cx,half,y,out aa,out bb)){
+                if(low<0)low=y;
+                left=Math.Min(aa,left);right=Math.Max(bb,right);last=y;continue;
+            }
+            if(low<0||y-last<=1)continue;
+            int h=last-low+1,len=right-left+1;
+            if(h>=10&&h<=54&&len>=h*1.1&&len<h*12&&low>=3&&last<height-4&&
+               left>cx-half+2&&right<cx+half-2&&(Math.Abs(left+right-2*cx)<h*2||
+                 placement!=null&&Math.Abs(placement.y-low)<=Math.Max(placement.h,h)*.65&&Math.Abs(left+right-2*cx)<h*6)&&
+               !rows.Any(k=>k.a<=right&&k.b>=left&&k.y+k.h>=low-1&&k.y<=last+1))
+              bands.Add(new[]{left-2,low-2,len+4,h+4});
+            low=-1;left=width;right=-1;last=-1;
+        }
+        if(bands.Count==0)return;
+        int tw=512,th=68,heightOut=th*bands.Count;
+        var data=new byte[tw*heightOut];
+        for(int n=0;n<bands.Count;n++){
+            int[] b=bands[n];int w=b[2],h=b[3];
+            double scale=Math.Min(3.6,Math.Min(472.0/w,59.0/h));
+            int sw=(int)(w*scale),sh=(int)(h*scale);
+            for(int y=0;y<sh;y++)for(int x=0;x<sw;x++){
+                int value=pixels[(b[1]+(int)(y/scale))*width+b[0]+(int)(x/scale)];
+                data[(n*th+(th-sh)/2+y)*tw+(tw-sw)/2+x]=(byte)Math.Max(0,Math.Min(255,(value-98)*2));
+            }
+        }
+        UsedLabels=true;
+        using(var page=new SoftwareBitmap(BitmapPixelFormat.Gray8,tw,heightOut,BitmapAlphaMode.Ignore)){
+            var bind=typeof(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions).GetMethod("AsBuffer",new[]{typeof(byte[])});
+            page.CopyFromBuffer((Windows.Storage.Streams.IBuffer)bind.Invoke(null,new object[]{data}));
+            var result=await Scanner.WaitFor<OcrResult>(engine.RecognizeAsync(page));
+            var add=new List<object>();
+            for(int n=0;n<bands.Count;n++){
+                var options=result.Lines.Where(l=>l.Words.Count>0&&l.Words.All(x=>x.BoundingRect.Y>n*th&&x.BoundingRect.Y+x.BoundingRect.Height<(n+1)*th)).ToArray();
+                if(options.Length!=1||options[0].Text.Length>40||options[0].Text.Any(Char.IsDigit))continue;
+                var b=bands[n];
+                add.Add(new {x=b[0],right=b[0]+b[2],y=b[1],h=b[3],text=options[0].Text,orphan=true});
+            }
+            if(add.Count>0)ExtraLabels=add.ToArray();
+        }
+    }
+
+
+    internal bool InspectLabels;
+    internal bool UsedLabels;
+    const int TileWidth=680,TileHeight=64;
+    static readonly Regex BoardMark=new Regex(@"(?:MATCHSUMMARY|SQUAD(?:PLACED|SUMMARY)|YOUR(?:SQUAD|TEAM|RESULTS)|比赛(?:总结|摘要|结算)|比賽(?:總結|摘要|結算)|战局结算|小[隊队]排名|你的小[隊队]|[選选][擇择]你的[传傳]奇|SELECTYOURLEGEND|[战戰][绩績][总總][结結]|RANKEDPOINTSEARNED)");
+    static readonly Regex CheckHeading=new Regex(@"^(?:[净淨凈]RP|[总總][计計]RP|本局RP|NETRP|TOTALRP|MATCHRP|RPCHANGE|RPNETCHANGE|TOTALRPCHANGE|RPG[AI]+NED|[传傳]奇|亻专[丁奇]|夕卜卡|英雄|LEGEND|模式|[游遊][戏戲]模式|PLAYLIST|MODE)");
+    static readonly Regex LabelNoise=new Regex(@"(?:SPECTAT|旁[观觀]|[观觀][战戰]|挑战|挑戰|训练场|靶场|射擊場|FIRINGRANGE|MATCHMAKING|RETURNTOGAME|CHALLENGES|商店|STORE|[通戰]行[证證]|生涯)");
+    static readonly Regex ClearNumber=new Regex(@"(?:[+\-−]\d{1,4}|0)(?:RP)?$");
+    internal async Task<Dictionary<OcrLine,string>> InspectSmallLabels(OcrEngine engine,OcrResult source) {
+        if(!InspectLabels||unavailable||pixels==null||Math.Abs(source.TextAngle??0)>4||source.Lines.Count<2||source.Lines.Count>90)return null;
+        var fields=source.Lines.Where(l=>l.Words.Count!=0).Select(l=>new {line=l,s=l.Text.ToUpperInvariant().Replace(" ","").Trim('：',':'),
+           a=l.Words.Min(w=>w.BoundingRect.X),b=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),
+           c=l.Words.Min(w=>w.BoundingRect.Y),d=l.Words.Max(w=>w.BoundingRect.Y+w.BoundingRect.Height)}).ToArray();
+        if(!fields.Any(k=>BoardMark.IsMatch(k.s))||fields.Any(k=>LabelNoise.IsMatch(k.s)))return null;
+        var shortlist=fields.Where(k=>k.d-k.c>=7&&k.d-k.c<=36&&k.b-k.a>11&&k.s.Length<33&&
+            !BoardMark.IsMatch(k.s)&&
+           (CheckHeading.IsMatch(k.s)&&(!ClearNumber.IsMatch(k.s)||k.d-k.c<=22)||
+            k.d-k.c<=23&&k.s.Length>=2&&k.s.Length<=15&&!k.s.Any(Char.IsDigit)))
+          .OrderByDescending(k=>CheckHeading.IsMatch(k.s)).ThenBy(k=>k.d-k.c).Take(7).ToArray();
+        if(shortlist.Length==0)return null;
+
+        var damaged=shortlist.FirstOrDefault(k=>k.s.StartsWith("亻专",StringComparison.Ordinal)&&k.s.Length<=14);
+        int variants=damaged==null?0:7;
+        if(damaged!=null)shortlist=Enumerable.Repeat(damaged,variants).Concat(shortlist.Where(k=>k!=damaged)).Take(11).ToArray();
+        int tw=TileWidth,th=TileHeight,h=shortlist.Length*th;
+        var sheet=new byte[tw*h];
+        var valid=new bool[shortlist.Length];
+        int targets=0;
+        for(int n=0;n<shortlist.Length;n++){
+            var k=shortlist[n];double em=k.d-k.c;
+            int x1=(int)Math.Floor(k.a-em*.21),x2=(int)Math.Ceiling(k.b+em*.21),y1=(int)Math.Floor(k.c-em*.21),y2=(int)Math.Ceiling(k.d+em*.21);
+            if(x1<1||y1<1||x2>=width||y2>=height||x2-x1>650)continue;
+            double scale=Math.Min(3.25,Math.Min((th-8.0)/(y2-y1),(tw-28.0)/(x2-x1)));
+            if(scale<1.06)continue;
+            int low=255,high=0;
+            for(int y=y1;y<y2;y++)for(int x=x1;x<x2;x++){int z=pixels[y*width+x];if(z<low)low=z;if(z>high)high=z;}
+            if(high-low<42)continue;
+            double factor=n<variants?0.58+n*.06:1.0;
+            double horizontal=Math.Min(scale*factor,(tw-29.0)/(x2-x1));
+            int span=high-low,L=(int)((x2-x1)*horizontal),H=(int)((y2-y1)*scale);
+            int edge=0;
+            for(int x=x1;x<x2;x++)edge+=pixels[y1*width+x]+pixels[(y2-1)*width+x];
+            bool invert=edge>(high+low)*(x2-x1);
+            for(int y=0;y<H;y++){
+                int yy=(y1+(int)(y/scale))*width;
+                int dst=(n*th+(th-H)/2+y)*tw+14;
+                for(int x=0;x<L;x++){
+                    int u=(pixels[yy+x1+(int)(x/horizontal)]-low)*365/span-58;
+                    if(invert)u=255-u;
+                    sheet[dst+x]=(byte)Math.Max(0,Math.Min(u,255));
+                }
+            }
+            valid[n]=true;targets++;
+        }
+        if(targets==0)return null;
+        UsedLabels=true;
+        using(var page=new SoftwareBitmap(BitmapPixelFormat.Gray8,tw,h,BitmapAlphaMode.Ignore)){
+            var bind=typeof(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions).GetMethod("AsBuffer",new[]{typeof(byte[])});
+            page.CopyFromBuffer((Windows.Storage.Streams.IBuffer)bind.Invoke(null,new object[]{sheet}));
+            var result=await Scanner.WaitFor<OcrResult>(engine.RecognizeAsync(page));
+            var picks=new Dictionary<OcrLine,string>();
+            string repaired=null;
+            int agreement=0;
+            bool conflicting=false;
+            for(int i=0;i<shortlist.Length;i++){
+                if(!valid[i])continue;
+                var row=result.Lines.Where(l=>l.Words.Count!=0&&l.Words.All(z=>z.BoundingRect.Y>=i*th+1&&z.BoundingRect.Y+z.BoundingRect.Height<=(i+1)*th-1)).ToArray();
+                if(row.Length!=1||row[0].Text.Length>64)continue;
+                string other=row[0].Text.ToUpperInvariant().Replace(" ","");
+                if(shortlist[i]==damaged){
+                    if(Regex.IsMatch(other,@"^[传傳]奇[\u4e00-\u9fff]{2,6}$")){
+                        if(repaired!=null&&repaired!=other)conflicting=true;
+                        repaired=other;agreement++;
+                    }
+                }else if(other!=shortlist[i].s)picks.Add(shortlist[i].line,row[0].Text);
+            }
+            if(!conflicting&&agreement>=2)picks.Add(damaged.line,repaired);
+            return picks;
         }
     }
 }

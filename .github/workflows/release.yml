@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.3 -ValidateOnly -Version 5.4.3
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.4 -ValidateOnly -Version 5.4.4
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -41,7 +41,11 @@ jobs:
           if ($private -or (Test-Path -LiteralPath ./src/.public) -or (Test-Path -LiteralPath ./Droplog.exe)) {
             throw 'Unexpected private assets, binaries or generated files in public sources.'
           }
-          ./src/build.ps1 -Repository $env:GITHUB_REPOSITORY
+          node --test ./trainer/verify.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Controller and simulation tests failed.' }
+          ./trainer/build.ps1 -Output .
+          if ($LASTEXITCODE -ne 0) { throw 'Practice build failed.' }
+          ./src/build.ps1 -WithTrainer -Repository $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
           node ./check-public.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Offline behavior checks failed.' }
@@ -113,7 +117,7 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          5.4.3 改进秒匹和低分辨率读分。排位自动记录会尝试补读短结算，连排后回大厅时可核对唯一缺分的一局。单帧与补记请先核对。无需开启录像。
+          5.4.4 增加独立离线手柄训练器脉场。退出游戏后，从跃点首页或 PulseRange.exe 启动。建议完整解压两份程序。自动记录现在会核对模式、本人传奇和逐局净分，改善秒匹和小字补读。请核对单帧及暂存分数。
 
           此构建不附带第三方图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

@@ -1,4 +1,4 @@
-param([switch]$Check,[string]$Repository="")
+﻿param([switch]$Check,[string]$Repository="",[switch]$WithTrainer)
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -48,6 +48,12 @@ if($Check){
  if(!(Test-Path '..\check')){New-Item -ItemType Directory -Path '..\check' | Out-Null}
 }
 $extra+='/resource:..\repository.txt,repository'
+if($WithTrainer -and !$Check){
+ $practice=Get-Item -LiteralPath '..\PulseRange.exe'
+ if(($practice.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $practice.Length -gt 10485760 -or [Reflection.AssemblyName]::GetAssemblyName($practice.FullName).Name -cne 'PulseRange' -or $practice.VersionInfo.ProductVersion -cne '1.0.0'){throw 'Build the matching PulseRange first.'}
+ [IO.File]::WriteAllText((Join-Path $PSScriptRoot '..\practice.sha256'),(Get-FileHash -LiteralPath $practice.FullName -Algorithm SHA256).Hash,[Text.Encoding]::ASCII)
+ $extra+='/resource:..\practice.sha256,practiceDigest'
+}
 $extra+='/resource:dawn.webp,dawn.webp'
 $extra+='/resource:wing.webp,wing.webp'
 $extra+='/resource:finish.webp,finish.webp'

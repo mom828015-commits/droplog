@@ -65,7 +65,7 @@ function rankDraftCommitted(live){
  r.resolved=!!row;
  if(row)watch.lastRP={id:row.id,at:row.at,value:row.rp,review:row.review};
 }
-function ranksActive(w){return w.opts?.mode===modes[0]&&!w.packOnly}
+function ranksActive(w){return (w.opts?.mode===modes[0]||w.detectAll===true)&&!w.packOnly}
 function squadReadings(lines){
  const set=new Set();
  for(const l of lines){
@@ -80,7 +80,7 @@ function squadNumber(lines){
  const set=squadReadings(lines);return set.size===1?[...set][0]:null;
 }
 const jumpCue=/^(?:YOUARETHEJUMPMASTER|YOU'REJUMPMASTER|YOUAREJUMPMASTER|你是跳伞指挥官|你是跳傘指揮官|你是跳伞队长|你是跳傘隊長|正在选择传奇|正在選擇傳奇|选择你的传奇|選擇你的傳奇|SELECTYOURLEGEND)$/;
-const postCue=/(?:比赛总结|比賽總結|比赛摘要|比賽摘要|[战戰]局[结結]算|小[队隊]排名|小[队隊]总击杀|SQUADPLACED|SQUADELIMINATED|[队隊]伍已被消[灭滅]|[队隊]伍全[灭滅]|MATCHSUMMARY|REQUEUE(?:SOLO|WITHSQUAD)|[人长長]重新匹配|重新配[对對]|RETURNTOLOBBY|返回大[厅廳]|[得積]分[报報]告|重新排[队隊])/;
+const postCue=/(?:比赛总结|比賽總結|比赛摘要|比賽摘要|戰績總結|戰局結算|對戰結算|MATCHRESULTS|YOURRESULTS|[战戰]局[结結]算|小[队隊]排名|小[队隊]总击杀|SQUADPLACED|SQUADELIMINATED|[队隊]伍已被消[灭滅]|[队隊]伍全[灭滅]|MATCHSUMMARY|REQUEUE(?:SOLO|WITHSQUAD)|[人长長]重新匹配|重新配[对對]|RETURNTOLOBBY|返回大[厅廳]|[得積]分[报報]告|重新排[队隊])/;
 const spectatorCue=/^(?:正在[观觀][战戰]|[观觀][战戰]中|旁[观觀]中|SPECTATING|SPECTATINGPLAYER|NEXTTEAM|PREVIOUSTEAM|下一支[队隊]伍|切[换換]玩家)/;
 function rankedScene(raw,w){
  const text=raw.lines.map(l=>ocrClean(l.text));
@@ -92,6 +92,12 @@ function rankedScene(raw,w){
     text.some(s=>/^(?:挑战|挑戰|通行证|通行證|商店|STORE|CHALLENGES|PASSES|三排|排位[赛賽]?|積分賽|RANKEDLEAGUES|PLAY|游玩|遊玩)$/.test(s));
  const spectator=!jump&&!lobby&&text.some(s=>spectatorCue.test(s)||
     !post&&(raw.badge||squads!=null)&&/^(?:[观觀][战戰]|SPECTATE)$/.test(s));
+ // Use only a repeated introduction with a single exact local nickname
+ // to close a prior round. A squad results tab or a spectator card is not one.
+ const introduction=!lobby&&!spectator&&!post&&!counters.size&&raw.badge==null&&
+   raw.lines.some(l=>!l.clipped&&!l.experimental&&/^(?:YOUR(?:SQUAD|TEAM)|[你您]的(?:小[队隊]|[队隊]伍)|[您你]的小[队隊](?:[成員员]{2}|[阵陣]容)|本[队隊][阵陣]容)$/.test(ocrClean(l.text)))&&
+   compactText(w.opts?.nickname||'').length>=2&&
+   raw.lines.filter(l=>!l.clipped&&!l.experimental&&nameIs(l.text,w.opts.nickname)).length===1;
  let score=null,conflict=false;
  if(!post&&!spectator&&!jump&&!lobby&&ranksActive(w)){
   const values=new Set();
@@ -110,7 +116,7 @@ function rankedScene(raw,w){
   if(values.size===1)score=[...values][0];
   conflict=values.size>1;
  }
- return {score,squads,jump,post,spectator,lobby,conflict,hasCounter:counters.size>0};
+ return {score,squads,jump,post,spectator,lobby,conflict,introduction,hasCounter:counters.size>0};
 }
 function resetRoundFence(w,t){
  w.lastSignature='';w.fence=t;w.recentCues=[];w.weakCues=[];
@@ -159,7 +165,10 @@ function newRankRound(w,p,t){
 // map, spectating a teammate or a momentary drop in frame rate is not one.
 function observeRankFrame(w,scene,d,t){
  if(!ranksActive(w))return;
- const {score,squads,jump,post,spectator,lobby}=scene;
+ const {score,squads,post,spectator,lobby}=scene;
+ const twin=scene.introduction&&w.ownIntroTime!=null&&t>w.ownIntroTime&&t-w.ownIntroTime<=5500;
+ w.ownIntroTime=scene.introduction?t:null;
+ const jump=scene.jump||twin;
  let r=w.round;
  if(scene.conflict){
   w.rankProbe=null;w.disagreements=(w.disagreements||0)+1;

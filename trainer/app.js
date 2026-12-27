@@ -1,0 +1,582 @@
+import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
+import {Drill,drills,weapons,ranges,lengths} from './simulation.js';
+import {Arena} from './arena.js';
+import {Sound,Hud,clock} from './hud.js';
+import {levels,caps,key,button,configPage,display,sections,meter,timing,mapping} from './settings.js';
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+const ui=$('#ui'),bridge=window.chrome?.webview,send=s=>bridge?.postMessage(s);
+function read(k,d){
+ try{return JSON.parse(localStorage.getItem('pr1.'+k))??d}catch{return d}
+}
+let toastTimer;
+function toast(s,ms=2350){
+ const el=$('#toast');el.textContent=s;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),ms);
+}
+function save(k,v){
+ try{localStorage.setItem('pr1.'+k,JSON.stringify(v));return true}
+ catch{toast('本机存储空间不足，这次修改只在当前窗口有效。');return false}
+}
+const config=sanitize(read('config',{})),sound=new Sound(),input=new Input(),hud=new Hud($('#hud'));
+sound.volume=config.volume;
+const list=read('history',[]);
+const valid=h=>h&&[h.ts,h.gun,h.tier,h.score,h.duration,h.secs,h.follow,h.accuracy,h.drill,h.seed,h.shots,h.hits,h.streak,h.damage,h.kills,h.heads,h.delay,h.move].every(Number.isFinite)&&drills[h.drill]&&weapons[h.gun]&&levels[h.tier]&&Array.isArray(h.chart)&&h.chart.every(Number.isFinite);
+let history=(Array.isArray(list)?list:[]).filter(valid).slice(0,120);
+const stash=read('slots',[]),slots=[0,1,2].map(i=>stash?.[i]?sanitize(stash[i]):null);
+let view='home',game,arena,resting=false,tab=0,line=0,nav=0,modal=null,runSettings=false,preview=null,center=null,turn=null,seed=0;
+let fps=0,frameInfo=0,displayHz=60,archivedView=false,listOrigin='home',stored=false,sampling=[],frames=0,dynamic=1,resize=true,background=-800,now=0,prevNow=0,count=0,again=0,summary=null,wasPad=false;
+let p=blank(),held=new Set(),pressed=new Set(),mx=0,my=0,savedAt=0,lastAxis=0,nextAxis=0,axisStart=0,pausedMessage='',listIndex=0;
+const active=()=>view==='run'||view==='count',slot=p=>p.source+'_'+p.slot;
+function device(){
+ const el=$('#deviceStatus');
+ el.classList.toggle('ok',!!p.source);
+ el.innerHTML=`<i></i>${p.source?(p.source==='XInput'?'XInput · '+(p.slot+1)+' 号手柄':'标准手柄已连接'):'等待手柄 · 键鼠可用'}`;
+}
+function offsets(clear=false){
+ const d=clear?{}:read('offset.'+slot(p),{});
+ for(const k of ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'])config[k]=Number.isFinite(d[k])?clamp(d[k],-150,150):0;
+ if(clear&&p.source)save('offset.'+slot(p),{});
+}
+function commit(){
+ savedAt=0;
+ const value={...config};
+ for(const k of ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'])delete value[k];
+ save('config',value);
+}
+function changed(k){
+ sound.volume=config.volume;
+ if(['quality','dynamic','fps','all'].includes(k)){resize=true;dynamic=1}
+ if(k==='device'||k==='all')send('slot'+(config.device===5?0:config.device));
+ if(k==='all')offsets();
+ savedAt=performance.now()+150;
+}
+const num=n=>String(n).padStart(2,'0');
+const icons=[
+ 'M3 8h18m-4-4 4 4-4 4M21 16H3m4 4-4-4 4-4',
+ 'M3 12h6m6 0h6M12 3v6m0 6v6M6 6a8.5 8.5 0 1 0 12 0',
+ 'M3 20h18M8 15l4-4 4 4M12 11V3m-4 4 4-4 4 4',
+ 'M5 4a3 3 0 1 0 .01 6A3 3 0 0 0 5 4M19 14a3 3 0 1 0 .01 6A3 3 0 0 0 19 14M11 7h9l-3-3m-4 13H4l3 3',
+ 'M2 8h9m-6 4h6m-9 4h9m2-12 8 8-8 8m0-12 4 4-4 4',
+ 'M5 8V4h4m6 0h4v4m0 8v4h-4m-6 0H5v-4m7-8a4 4 0 1 0 .01 8A4 4 0 0 0 12 8'
+];
+const quick=[
+ ['weapon','武器','M3 13V8h13l2-2h3v4h-5l-2 3H9l-1 5H4l1-5zm8-3h2'],
+ ['optic','瞄具','M3 12h6m6 0h6M12 3v6m0 6v6M12 5a7 7 0 1 1-.01 14A7 7 0 0 1 12 5'],
+ ['level','难度','M4 20v-4h3v4zm6 0V9h3v11zm6 0V4h3v16z'],
+ ['duration','时长','M12 6a7.5 7.5 0 1 0 .01 15A7.5 7.5 0 0 0 12 6M12 10v4l3 1M10 3h4m4 4 2-2']
+];
+const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const preset=c=>c.preset===4?'自定 · '+curves[c.curve]:options[c.preset];
+function vent(){
+ held.clear();pressed.clear();mx=my=0;
+ if(!active()&&document.pointerLockElement)document.exitPointerLock();
+}
+function screen(name,body='',index=0){
+ const old=active();view=name;document.body.dataset.view=name;
+ ui.innerHTML=body;nav=index;
+ if(!active()){vent();if(name!=='pause'&&name!=='recap')hud.clear()}
+ if(active()!==old){
+  send(active()?'fast':'idle');resize=true;dynamic=1;frameInfo=performance.now();frames=0;pulseAt=0;fps=0;
+ }
+ background=-800;nextAxis=performance.now()+235;
+ if(name!=='settings')focus(index);
+}
+function focus(n,snap=false){
+ const els=all('#ui [data-nav], .modal .stacked button, .results button');
+ if(!els.length)return;
+ nav=(n+els.length)%els.length;
+ for(const [i,b] of els.entries())b.classList.toggle('navFocus',i===nav);
+ if(snap)els[nav]?.scrollIntoView({block:'nearest'});
+}
+function home(f=0){
+ runSettings=false;game=null;center=null;turn=null;modal=null;again=0;
+ const c=config,d=drills[c.drill],best=history.filter(h=>h.drill===c.drill&&h.duration===lengths[c.duration]&&h.gun===c.weapon&&h.tier===c.level&&h.secs>=h.duration&&h.kind===signature(c)).reduce((n,h)=>Math.max(n,h.score),0);
+ const homeBtn=(...args)=>button(...args).replace('<button','<button data-nav');
+ screen('home',`<section class="home">
+ <div class="titleblock"><div class="eyebrow">${num(c.drill+1)} &nbsp;/&nbsp; ${d[1]}</div><h1>${d[0]}</h1><p>${d[2]}</p></div>
+ <div class="modecard"><div class="row"><div class="mini">起始靶距 <b>${ranges[c.distance]||d[3]} m</b></div><span class="spacer"></span><div class="mini">同配置最佳 <b>${best||'—'}</b></div></div>
+ <div class="choices">${quick.map(([k,s,path])=>`<button data-choice="${k}" data-cmd="next:${k}" class="choice">${ic(path)}<span><em>${s}</em><b>${display(k,c[k])}</b></span></button>`).join('')}</div></div>
+ <div class="cta">${homeBtn('start','开始训练','A',true)}${homeBtn('settings','手感调校','Y')}</div>
+ <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>FOV ${c.fov}　·　死区 ${c.dead}%</aside>
+ <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v1.0</span></div>
+ </section>`,f);
+ choose(f);
+}
+function choose(n){
+ nav=(n+5)%5;
+ all('#ui .choice,#ui .cta button').forEach(b=>b.classList.remove('navFocus'));
+ (nav?all('#ui .choice')[nav-1]:$('.cta .mainbtn'))?.classList.add('navFocus');
+}
+function moveChoice(k,n){
+ const [a,b]=bounds[k];
+ const v=(((config[k]+n-a)%(b+1-a))+(b+1-a))%(b+1-a)+a;
+ set(k,v);if(view==='home')home(nav);
+}
+function set(k,v){
+ if(!Object.hasOwn(bounds,k))return;
+ updateSetting(config,k,v);
+ if(k==='drill')config.weapon=drills[config.drill][4];
+ if(/^o\d$/.test(k))config.useOptic=1;
+ changed(k);
+ if(view==='settings')updateRows();
+}
+function selectRow(index,snap=true){
+ const rows=all('#ui [data-row]');
+ if(!rows.length)return;
+ line=(index+rows.length)%rows.length;
+ rows.forEach((b,i)=>{b.classList.toggle('active',i===line);b.classList.toggle('navFocus',i===line)});
+ if(snap)rows[line].scrollIntoView({block:'nearest'});
+}
+function settings(t=tab,n=line){
+ modal=null;center=null;turn=null;
+ tab=(t+sections.length)%sections.length;
+ screen('settings',configPage(config,tab,runSettings));
+ selectRow(n,n>0);meter(config,p,input.step);
+ $('.rail .on')?.scrollIntoView({block:'nearest'});
+}
+function updateRows(){
+ for(const row of all('#ui [data-setting]')){
+  const k=row.dataset.setting;
+  row.querySelector('.value').textContent=display(k,config[k]);
+  const r=row.querySelector('input');if(r)r.value=config[k];
+ }
+}
+function dialog(title,desc,items,detail='',back='home',idx=0){
+ modal={back};
+ screen('dialog',`<section class="sheet modal"><div class="eyebrow">PULSE RANGE</div><h2>${title}</h2>
+  ${desc?`<p class="sub">${desc}</p>`:''}${detail}<div class="stacked">${items.map(v=>button(...v)).join('')}</div></section>`,idx);
+}
+function help(){
+ dialog('按键说明','冲刺后按蹲伏进入滑铲，再跳跃即可滑跳。自由练习从暂停菜单结算。',[['back','知道了','B',true]],
+ `<div class="binds">${mapping(config).map(([s,k,m])=>`<div class="split"><span>${s}</span><b>${k}　/　${m}</b></div>`).join('')}</div>`,view);
+}
+function previewProfile(data){
+ if(view!=='settings')return;
+ preview=fromProfile(data,config);
+ if(!preview){toast('没有找到可读的手柄参数。可用预设和整圈计时手动校准。');return}
+ const d=preview,raw=k=>Number.isFinite(data[k])?data[k]:'—';
+ dialog('应用本机手柄设置？','只读取视角、手柄和倍镜数值。游戏内部编号与菜单档位可能不同，应用后仍可调整。',[['apply','应用到脉场','A',true],['back','取消','B']],
+ `<div class="binds"><div class="split"><span>估算档位</span><b>${d.look}–${d.zoom}　${curves[d.curve]}</b></div><div class="split"><span>原始编号</span><b>${raw('gamepad_aim_speed')} / ${raw('gamepad_aim_speed_ads_0')} / ${raw('gamepad_look_curve')}</b></div>
+ <div class="split"><span>死区 / FOV</span><b>${d.dead}%　/　${d.fov}°</b></div>
+ <div class="split"><span>腰射 / 开镜</span><b>${d.yaw} / ${d.ayaw} °/s</b></div>
+ <p class="sub">${d.useOptic?'分镜倍率　'+optics.map((s,i)=>s+' '+(d['o'+i]/100).toFixed(2)).join('　'):'分镜倍率关闭'}</p></div>`,'settings');
+}
+
+function slotPicker(writing){
+ const buttons=slots.map((s,i)=>[`${writing?'put':'get'}:${i}`,`方案 ${i+1}　${s?preset(s)+' · FOV '+s.fov:'空'}`]);
+ dialog(writing?'保存手感方案':'切换手感方案','保存视角、按键、倍镜与辅助参数，不改变训练项目和显示器设置。',[...buttons,['back','返回','B']],'','settings');
+}
+function startCenter(){
+ if(!p.source){toast('请先连接手柄');return}
+ center={device:slot(p),start:performance.now()+850,taps:[],values:[0,0,0,0]};
+ dialog('请松开两根摇杆','将手柄平放。只测量当前手柄槽位，若摇杆明显移动会取消本次校准。',[['back','取消','B']],'<div class="centerRead">准备测量</div>','settings');
+}
+function sampleCenter(){
+ const c=center;
+ if(!c)return;
+ if(!p.source||slot(p)!==c.device){settings();toast('手柄已断开，保留原校准');return}
+ if(now<c.start)return;
+ const sample=[p.lx,p.ly,p.rx,p.ry];
+ if(sample.some(a=>Math.abs(a)>.15)){settings();toast('摇杆偏移超过 15%，请完全松手后重试。');return}
+ c.taps.push(sample);
+ for(let i=0;i<4;i++)c.values[i]+=sample[i];
+ const remain=Math.max(0,2000-now+c.start);
+ $('.centerRead').textContent='采样中　'+(remain/1000).toFixed(1)+' 秒';
+ if(remain)return;
+ const average=c.values.map(t=>t/c.taps.length);
+ if(c.taps.length<24||c.taps.some(v=>v.some((n,i)=>Math.abs(n-average[i])>.04))){
+  settings();toast('摇杆还在移动，请稍后重试。');return;
+ }
+ const data={};
+ ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'].forEach((k,i)=>data[k]=Math.round(average[i]*1000));
+ save('offset.'+c.device,data);Object.assign(config,data);settings();toast('中心位置已校准。若仍有漂移，可稍微加大视角死区。',3200);
+}
+function timeTurn(ads){
+ const turns=3,rate=ads?(config.ayaw+config.aextra)*(config.useOptic?config['o'+config.optic]/100:1)/[1,2,3,4,6,8,10,1.5][config.optic]*config.ascale/100:(config.yaw+config.extra)*config.scale/100;
+ turn={ads,turns,ms:clamp(Math.round(turns*360000/rate),100,120000)};
+ dialog('整圈计时 · '+(ads?optics[config.optic]+' 开镜':'腰射'),'在原游戏的空旷位置，水平推满摇杆，等转速稳定后，选地标计时。将经过的整圈数和总用时填在下方。',[['accepttime','应用校准','A',true],['back','取消','B']],
+ `<div class="binds" id="turnForm">${['整圈数','总用时（毫秒）'].map((s,i)=>`<div class="split" data-clock="${i}"><span>${s}</span><span class="inline"><button data-cmd="dec:${i}">−</button><input type="number" step="1" min="${i?100:1}" max="${i?120000:10}" value="${i?turn.ms:turn.turns}"><button data-cmd="inc:${i}">＋</button></span></div>`).join('')}<div id="newRate" class="sub"></div><p class="sub">LB / RB 选圈数，← → 调用时，按住 RT 快调。</p></div>`,'settings');
+ calculate();
+}
+function calculate(i=-1,n=0){
+ if(!turn)return;
+ const a=all('#turnForm input');
+ if(i>=0)a[i].value=clamp(Math.round(+a[i].value+n),+a[i].min,+a[i].max);
+ turn.valid=a.every(el=>el.value!==''&&el.checkValidity()&&Number.isInteger(+el.value));
+ const [turns,ms]=a.map(el=>+el.value);
+ const out=timing(config,turn.ads,turns,ms);
+ turn.factor=out.scale;turn.key=out.key;
+ $('#newRate').textContent=!turn.valid?'整圈数 1 至 10，用时 100 至 120000 毫秒':`目标 ${out.rate.toFixed(1)} °/s　${turn.ads?(config.useOptic?'当前瞄具':'全部开镜'):'腰射'}倍率 ${out.scale}%${out.capped?'（超出范围，已限幅）':''}`;
+}
+function signature(c){
+ return [c.drill,c.weapon,c.duration,c.level,c.optic,c.distance,c.life,c.botStyle,c.speed,c.kick,c.spread,c.assist,c.adhere,c.autoReload].join('/');
+}
+function recordPage(f=0){
+ if(view==='settings'||view==='home')listOrigin=view;
+ modal={back:listOrigin};
+ listIndex=clamp(f,0,Math.max(0,history.length-1));
+ const heading=['日期','项目 · 难度','时间','命中率','训练分'];
+ screen('list',`<section class="sheet panel"><div class="sheethead split"><div class="row"><h2>训练记录</h2><span class="pill">最近 ${history.length} 次</span></div>${button('back','返回','B')}</div><div class="history">
+ <div class="rline h">${heading.map(h=>'<span>'+h+'</span>').join('')}</div>
+ ${history.length?history.map((r,i)=>{
+ const t=new Date(r.ts),s=num(t.getMonth()+1)+'/'+num(t.getDate())+'　'+num(t.getHours())+':'+num(t.getMinutes());
+ return `<button class="rline" data-cmd="review:${i}"><span>${s}</span><b>${drills[r.drill][0]} · ${levels[r.tier]}</b><span>${clock(r.secs)}</span><span>${r.accuracy}%</span><b>${r.score}　›</b></button>`;
+ }).join(''):'<p class="coach">还没有成绩。完成一轮训练，或从自由练习的暂停菜单结算，就能在这里查看。</p>'}
+ </div><div class="foot"><span>${key('↑ ↓')}选择记录　${key('A',true)}查看详情</span><span class="spacer"></span>仅保存在此电脑，最多 120 次</div></section>`);
+ listFocus(listIndex);
+}
+function listFocus(n){
+ const els=all('.history button');
+ if(!els.length)return;
+ listIndex=(n+els.length)%els.length;
+ els.forEach((el,i)=>el.classList.toggle('navFocus',listIndex===i));
+ els[listIndex].scrollIntoView({block:'nearest'});
+}
+function coach(r){
+ if(!r.shots)return '这一轮没有开火。先在手感调校里确认扳机读数，再试试连射压枪。';
+ if(r.drill===2)return r.accuracy<55?'先把距离缩短到 15 米。开镜连射十发，观察左下角的弹着图，每次只调整一个方向。':'这一轮最长连中 '+r.streak+' 发。下一轮把连续开火拉长，观察弹匣后半程的准星位置。';
+ if(r.drill===5||r.drill===3)return r.accuracy<40?'下一轮先把准星停在靶心再扣扳机。把命中稳定住，再缩短两次开火的间隔。':'试着在击破当前靶前就看向下一只。眼睛先到，右摇杆再跟上。';
+ if(r.drill===4&&r.move<58)return '只有 '+r.move+'% 的时间在移动。下轮先保持横移，换弹时尝试冲刺、滑铲再起跳。';
+ if(r.follow<24)return '先把速度调到 80%。用左摇杆跟住横移，右摇杆做小幅修正，避免追过头。';
+ if(r.accuracy<38)return '准星能跟上，子弹还有些散。中距离试试开镜短连射，靶子变向时先停火。';
+ return '最长连中 '+r.streak+' 发。下一轮把靶速加 5%，试着守住这次的命中率。';
+}
+function recap(r,archived=false){
+ summary=r;archivedView=archived;
+ const max=Math.max(1,...r.chart),prior=history.find(h=>h.ts!==r.ts&&h.ts<r.ts&&h.kind===r.kind&&h.secs===r.secs);
+ const delta=prior?r.score-prior.score:0;
+ const note=prior?'同配置上次 '+(delta>=0?'+':'')+delta:'训练分';
+ const timing=r.delay?r.delay+' ms':'—';
+ const stats=[['命中率',r.accuracy+'%'],['准星在靶时间',r.follow+'%'],['击破 / 伤害',r.kills+' / '+r.damage],['首次命中耗时中位数',timing]];
+ screen('recap',`<section class="sheet results"><div class="split"><div><span class="eyebrow">${archived?'SESSION LOG':'SESSION COMPLETE'}</span>
+ <h2>${drills[r.drill][0]}　${clock(r.secs)}</h2><p class="sub">${weapons[r.gun].name}　/　${levels[r.tier]}　/　开火 ${r.shots} 次 · 命中 ${r.hits} 次 · 爆头 ${r.heads} 颗</p></div>
+ <div><div class="score">${r.score}</div><span class="mini">${note}</span></div></div>
+ <div class="four">${stats.map(([a,b])=>`<div class="stat"><small>${a}</small><b>${b}</b></div>`).join('')}</div>
+ <div class="topLabel">每 2 秒造成的伤害　/　最近 ${r.chart.length} 段</div><div class="chart">${r.chart.map(n=>`<i style="height:${Math.max(1,n*100/max)}%" title="${n}"></i>`).join('')}</div>
+ <div class="coach">${coach(r)}</div>
+ <div class="row">${archived?button('backlist','返回记录','B',true)+button('remove','删除本条'):button('start','再来一轮','A',true)+button('repeat','同种子重试','X')+button('home','返回','B')}<span class="spacer"></span><span class="sub" id="nextTime">${archived?'历史记录':stored?'已保存到本机':config.record?'仅当前会话':'未开启成绩保存'}</span></div></section>`);
+}
+function finish(){
+ if(!game||!active()&&view!=='pause')return;
+ sound.play({kind:'end'});
+ const r=game.result();r.kind=signature(game.c);
+ if(game.time<2||r.secs<2){home();toast('训练不足 2 秒，没有保存成绩。');return}
+ stored=false;
+ if(config.record){
+  history.unshift(r);history=history.slice(0,120);stored=save('history',history);
+ }
+ again=config.autoNext?performance.now()+7500:0;
+ recap(r);
+}
+function begin(repeat=false){
+ if(!repeat)seed=crypto.getRandomValues(new Uint32Array(1))[0]||1;
+ again=0;count=2.9;runSettings=false;pausedMessage='';summary=null;
+ game=new Drill(config,seed);wasPad=!!p.source;modal=null;hud.reset();vent();
+ sound.open();sound.play({kind:'tick'});screen('count');
+ $('#toast').classList.remove('show');
+}
+function pause(msg=''){
+ if(!active()&&view!=='settings'&&view!=='pause'&&view!=='dialog')return;
+ if(!game)return;
+ pausedMessage=msg;again=0;
+ screen('pause',`<section class="sheet modal"><span class="eyebrow">PAUSED  /  ${clock(game.time)}</span><h2>已暂停</h2><p class="sub">${msg||drills[game.kind][0]+'　·　'+game.weapon.name}</p>
+ <div class="stacked">${[['resume','继续','A',true],['settings','手感调校','Y'],['repeat','重新开始','X'],['finish','结束并结算'],['home','放弃本局，返回首页']].map(v=>button(...v)).join('')}</div></section>`);
+}
+function resume(){
+ if(!game)return home();
+ for(const k of Object.keys(config))if(!['drill','level','duration','distance','speed','botStyle','life','weapon','assist','adhere','kick','spread','autoReload'].includes(k))game.c[k]=config[k];
+ game.optic=game.c.optic;game.adsOn=false;game.duckOn=false;
+ wasPad=!!p.source;count=1;runSettings=false;vent();screen('count');sound.open();
+}
+function resetAngle(){
+ if(!game)return;
+ game.yaw=0;game.pitch=-.018;game.hold=game.recoilX=game.recoilY=0;
+}
+
+function back(){
+ if(view==='home'){command('quit');return}
+ if(view==='settings'){if(runSettings)pause(peeled());else home();return}
+ if(view==='dialog'||view==='list'){
+  const dest=modal?.back;center=null;turn=null;preview=null;
+  if(dest==='settings')settings();
+  else if(dest==='pause')pause();
+  else if(dest==='recap')recap(summary,true);
+  else if(dest==='list')recordPage(listIndex);
+  else home();
+  return;
+ }
+ if(view==='pause'){resume();return}
+ if(view==='recap'){if(archivedView)command('backlist');else home();return}
+ if(active())pause();
+}
+function peeled(){
+ const changed=game&&signature(game.c)!==signature(config);
+ return changed?'手感设置会在继续后生效，项目与训练规则从下一轮开始使用。':'手感设置已保存。';
+}
+function command(cmd){
+ const [op,value]=cmd.split(':'),i=Number(value);
+ again=0;
+ switch(op){
+ case 'full':send('full');break;
+ case 'quit':
+  dialog('退出脉场？',game?'退出后，未结算的本轮进度将丢失。':'手感设置和已保存的训练记录会保留。',[['back','先不退出','B',true],['close','退出程序']],'',view);break;
+ case 'close':commit();send('close');break;
+ case 'home':home();break;case 'back':back();break;
+ case 'start':begin();break;case 'repeat':begin(true);break;
+ case 'pause':pause();break;case 'finish':finish();break;case 'resume':resume();break;
+ case 'settings':runSettings=view==='pause';settings();break;
+ case 'tab':settings(i,0);break;
+ case 'next':case 'prev':
+  if(view==='home'||fmtCycle(value))moveChoice(value,op==='next'?1:-1);
+  else set(value,config[value]+(op==='next'?1:-1));
+  break;
+ case 'drill':set('drill',i);home();break;
+ case 'help':help();break;case 'profile':send('profile');break;
+ case 'apply':
+  if(preview){Object.assign(config,preview);preview=null;changed('all');settings(0,0);toast('已应用到训练器。若感觉过快或过慢，可用整圈计时微调。',3450)}break;
+ case 'save':case 'load':slotPicker(op==='save');break;
+ case 'get':
+  if(!slots[i]){toast('这个方案还是空的');break}
+  for(const k of Object.keys(config))if(keep(k))config[k]=slots[i][k];
+  changed('all');settings();toast('已切换到方案 '+(i+1));break;
+ case 'put':
+  if(slots[i])dialog('覆盖方案 '+(i+1)+'？','只更改当前方案。',[['write:'+i,'覆盖','A',true],['back','取消','B']],'','settings');
+  else command('write:'+i);break;
+ case 'write':slots[i]={...config};save('slots',slots);settings();toast('已保存到方案 '+(i+1));break;
+ case 'center':startCenter();break;
+ case 'zero':offsets(true);toast('中心校准已清除');break;
+ case 'turn':dialog('校准哪一组？','先测量不开镜的满杆速度，再单独调整常用瞄具。',[['hip','腰射','A',true],['ads','开镜 · '+optics[config.optic]],['back','返回','B']],'','settings');break;
+ case 'hip':case 'ads':timeTurn(op==='ads');break;
+ case 'dec':case 'inc':calculate(i,(op==='inc'?1:-1)*(i?10:1));break;
+ case 'accepttime':if(turn?.valid){set(turn.key,turn.factor);settings();toast('整圈速度已校准')}else toast('请先填入有效的圈数和用时');break;
+ case 'reset':dialog('恢复默认设置？','保留训练记录、个人方案和已校准的摇杆中心。',[['confirmreset','恢复默认','A',true],['back','取消','B']],'','settings');break;
+ case 'confirmreset':Object.assign(config,defaults);changed('all');settings(0,0);toast('已恢复默认设置');break;
+ case 'history':recordPage();break;
+ case 'review':if(history[i]){listIndex=i;recap(history[i],true)}break;
+ case 'backlist':recordPage(listIndex);break;
+ case 'remove':
+  dialog('删除这条成绩？','仅删除本条训练记录。',[['back','取消','B',true],['delete','确认删除']],'','recap');break;
+ case 'delete':
+  history=history.filter(h=>h!==summary);save('history',history);command('backlist');break;
+ }
+}
+const keep=k=>k.startsWith('bind_')||['preset','look','zoom','dead','outer','moveDead','curve','expo','trigger','stick','invert','toggle','crouch','layout','yaw','pitch','extra','extraY','delay','ramp','ayaw','apitch','aextra','aextraY','adelay','aramp','useOptic','scale','ascale','assist','adhere','fov','optic','mouse'].includes(k)||/^o\d$/.test(k);
+const fmtCycle=k=>k.startsWith('bind_')||['preset','curve','layout','device','duration','optic','weapon','level','life','distance','quality','fps','accent','reticle','botStyle','drill'].includes(k)||bounds[k]?.[1]===1;
+const navKeys={ArrowLeft:B.left,ArrowRight:B.right,ArrowUp:B.up,ArrowDown:B.down,Enter:B.a,Space:B.a,Escape:B.b,KeyQ:B.lb,KeyE:B.rb,KeyY:B.y,KeyX:B.x,KeyH:B.back};
+function navigate(k,boost=false){
+ if(!k)return;
+ document.body.classList.remove('mouse');again=0;
+ sound.open();if(!(k&(B.a|B.start)))sound.play({kind:'nav'});
+ if(k&B.b){back();return}
+ const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
+ if(view==='home'){
+  if(k&B.y){command('settings');return}
+  if(k&B.x){command('history');return}
+  if(k&B.back){help();return}
+  if(confirm){begin();return}
+  if(axis){choose(nav+axis);return}
+  if(side||(h&&!nav)){command('drill:'+((config.drill+(side||h)+6)%6));return}
+  if(h&&nav)moveChoice(quick[nav-1][0],h);
+ }else if(view==='settings'){
+  if(side){settings(tab+side,0);return}
+  if(axis){selectRow(line+axis);return}
+  const name=sections[tab][2][line][0];
+  if(name[0]==='@'){if(confirm)command(name.slice(1));return}
+  if(h||confirm){
+   if(fmtCycle(name))moveChoice(name,h||1);
+   else if(h)set(name,config[name]+h*(boost?10:1));
+  }
+ }else if(view==='list'){
+  if(axis||side)listFocus(listIndex+(axis||side*6));
+  if(confirm)command('review:'+listIndex);
+ }else{
+  if(view==='dialog'&&turn){
+   if(h)calculate(1,h*(boost?100:10));
+   if(side)calculate(0,side);if(h||side)return;
+  }
+  if(view==='pause'&&(k&B.y)){command('settings');return}
+  if((view==='pause'||view==='recap'&&!archivedView)&&k&B.x&&game){begin(true);return}
+  if(view==='pause'&&k&B.start){resume();return}
+  if(axis||h)focus(nav+(axis||h),true);
+  if(confirm){
+   const b=$('#ui .navFocus');if(b?.dataset.cmd)command(b.dataset.cmd);
+  }
+ }
+}
+function menuInput(){
+ const b=p.buttons,e=p.edge;
+ let dir=b&15;
+ if(!dir&&Math.max(Math.abs(p.lx),Math.abs(p.ly))>.67)dir=Math.abs(p.ly)>Math.abs(p.lx)?(p.ly>0?B.up:B.down):(p.lx>0?B.right:B.left);
+ const waited=now>=nextAxis;
+ if(dir!==lastAxis){axisStart=now;nextAxis=now+365}
+ let edge=e&~15;
+ if(!edge&&dir&&(dir!==lastAxis||waited||e&dir)){
+  edge=dir;if(dir===lastAxis)nextAxis=now+(now-axisStart>1100?57:104);
+ }
+ lastAxis=dir;
+ if(edge)navigate(edge,!!(b&B.rt));
+}
+function lock(){
+ if(active()&&!document.pointerLockElement){
+  try{$('#sky').requestPointerLock()?.catch(()=>{})}catch{}
+ }
+}
+function loseFocus(){
+ vent();again=0;
+ if(center){settings();toast('离开训练场，已取消校准。')}
+ if(active())pause('窗口失去焦点，已暂停训练。');
+}
+function bindings(){
+ document.body.classList.add('mouse');
+ document.addEventListener('click',e=>{
+  const button=e.target.closest('button[data-cmd]');
+  if(!button||button.disabled)return;
+  const row=button.closest('[data-row]');if(row)selectRow(+row.dataset.row,false);
+  document.body.classList.add('mouse');
+  sound.open();command(button.dataset.cmd);
+  if(!p.source)lock();
+ });
+ document.addEventListener('contextmenu',e=>{
+  e.preventDefault();const k=e.target.closest('[data-choice]')?.dataset.choice;
+  if(k!=null&&view==='home')moveChoice(k,-1);
+ });
+ document.addEventListener('input',e=>{
+  const k=e.target.dataset.slider;
+  if(k){selectRow(+e.target.closest('[data-row]').dataset.row,false);set(k,+e.target.value)}
+  if(e.target.closest('#turnForm'))calculate();
+ });
+ window.addEventListener('resize',()=>resize=true);
+ window.addEventListener('blur',loseFocus);
+ window.addEventListener('focus',()=>{resting=false;resize=true;prevNow=0;send(active()?'fast':'idle')});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus();else resize=true});
+ window.addEventListener('pagehide',commit);
+ window.addEventListener('keydown',e=>{
+  if(e.code==='F11'){e.preventDefault();if(!e.repeat)send('full');return}
+  if(e.target.type==='number'&&e.code!=='Escape'&&e.code!=='Enter')return;
+  if(e.altKey||e.metaKey)return;
+  if(!active()){
+   if(e.code==='Tab')return;
+   if((e.code==='Enter'||e.code==='Space')&&document.activeElement?.matches('button:focus-visible'))return;
+   if(e.target.type==='range'&&e.code.startsWith('Arrow'))return;
+   const k=navKeys[e.code];if(k){e.preventDefault();if(!e.repeat||k<16)navigate(k,e.shiftKey);if(!p.source)lock()}
+   return;
+  }
+  e.preventDefault();
+  if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)pause();return}
+  if(e.code==='KeyV'){resetAngle();return}
+  if(!e.repeat){held.add(e.code);pressed.add(e.code)}
+ });
+ window.addEventListener('keyup',e=>held.delete(e.code));
+ window.addEventListener('mousedown',e=>{
+  if(active()){lock();held.add('Mouse'+e.button);pressed.add('Mouse'+e.button)}
+ });
+ window.addEventListener('mouseup',e=>held.delete('Mouse'+e.button));
+ window.addEventListener('mousemove',e=>{
+  if(active()){
+   if(document.pointerLockElement||!p.source&&e.buttons){mx+=e.movementX;my+=e.movementY}
+  }else if(e.movementX||e.movementY)document.body.classList.add('mouse');
+ });
+ document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&active()&&!p.source)pause('鼠标已释放，点击继续后再次锁定。')});
+ bridge?.addEventListener('sharedbufferreceived',event=>input.setBuffer(event.getBuffer()));
+ bridge?.addEventListener('message',({data:m})=>{
+  if(m.kind==='blur'){resting=true;loseFocus()}
+  else if(m.kind==='focus'){resting=false;resize=true;prevNow=0}
+  else if(m.kind==='ready')changed('all');
+  else if(m.kind==='profile')previewProfile(m.values);
+  else if(m.kind==='fullscreen'){$('header button span').textContent=m.value?'窗口':'全屏';resize=true}
+ });
+ send('ready');
+}
+
+function fail(e){
+ $('#failure').hidden=false;$('#failure code').textContent=String(e?.message||e).slice(0,320);
+ send('idle');document.body.dataset.view='error';
+}
+let meterAt=-1,rendered=0,pulseAt=0;
+function frame(stamp){
+ now=stamp;
+ const dt=clamp((stamp-(prevNow||stamp))/1000,0,.1);prevNow=stamp;
+ if(savedAt&&performance.now()>=savedAt)commit();
+ if(document.hidden||resting)return;
+ // Estimate the actual refresh cadence before reducing resolution. A 60 Hz
+ // display should not be treated as a slow GPU on a fast desktop.
+ if(dt>.001&&dt<.05&&sampling.length<74){
+  sampling.push(dt);
+  if(sampling.length===74){sampling.sort((a,b)=>a-b);displayHz=clamp(Math.round(1/sampling[16]),30,360)}
+ }
+ if(resize){
+  hud.resize();arena.size(config.quality,!active(),active()?dynamic:1);
+  resize=false;background=-800;
+ }
+ p=input.read(config);
+ if(input.changed){
+  offsets();device();
+  if(active()&&wasPad){pause(p.source?'手柄已切换，确认后继续。':'手柄已断开，重新连接后继续。')}
+  else if(active()&&p.source){wasPad=true;Object.assign(game.c,Object.fromEntries(Object.entries(config).filter(([k])=>k.includes('Offset'))))}
+  lastAxis=0;
+ }
+ if(active()){
+  if(p.edge&B.start){pause();return}
+  if(p.edge&B.back)resetAngle();
+ }else{
+  menuInput();
+  if(view==='settings'&&now-meterAt>32){meterAt=now;meter(config,p,input.step)}
+  if(center)sampleCenter();
+  if(again&&view==='recap'){
+   if(now<again)$('#nextTime').textContent=Math.ceil((again-now)/1000)+' 秒后自动再练';
+   else begin();
+  }
+ }
+ if(!active()){
+  if(now-background>=(view==='home'?1000/24:125)){
+   const elapsed=Math.min((now-background)/1000,.12);background=now;
+   arena.draw(game&&(view==='pause'||view==='recap')?game:null,now/1000,elapsed);
+  }
+  return;
+ }
+ if(view==='count'){
+  const before=Math.ceil(count);
+  count=Math.max(0,count-dt);
+  if(count===0){document.body.dataset.view=view='run';sound.play({kind:'go'})}
+  else if(Math.ceil(count)<before)sound.play({kind:'tick'});
+ }else if(view==='run'){
+  const mouse=!!document.pointerLockElement&&(!p.source||held.has('Mouse0')||held.has('Mouse2'));
+  advanceInput(game,input,p,dt,held,pressed,mx,my,mouse);
+  for(const e of game.fx){
+   if(e.kind==='hit'||e.kind==='down'){hud.accept(e,game);arena.impact(e)}
+   sound.play(e);
+  }
+  game.fx.length=0;
+  if(game.done){finish();return}
+ }
+ pressed.clear();mx=my=0;
+ const cap=caps[config.fps],cadence=cap?1000/cap:0;
+ const elapsed=now-rendered;
+ if(cap&&now+1<pulseAt&&elapsed<100)return;
+ if(cap)pulseAt=Math.max(now-cadence*.9,pulseAt||now)+cadence;
+ else pulseAt=0;
+ rendered=now;
+ arena.draw(game,game.time,Math.min(.07,elapsed/1000));
+ hud.draw(game,arena,count,fps);
+ frames++;
+ if(now-frameInfo>830){
+  fps=Math.round(frames*1000/(now-frameInfo));frames=0;frameInfo=now;
+  const target=Math.min(displayHz,cap||110,140);
+  if(config.dynamic&&config.quality>0&&view==='run'){
+   const next=clamp(dynamic+(fps<target*.79?-.075:fps>target*.958?.035:0),.65,1);
+   if(Math.abs(next-dynamic)>.01){dynamic=next;arena.size(config.quality,false,dynamic)}
+  }
+ }
+}
+function tick(t){
+ try{frame(t);requestAnimationFrame(tick)}catch(e){fail(e)}
+}
+try{
+ arena=new Arena($('#sky'));
+ $('#sky').addEventListener('webglcontextlost',e=>{e.preventDefault();loseFocus();toast('显示设备连接中断，等待恢复。',5500)});
+ $('#sky').addEventListener('webglcontextrestored',()=>{resize=true;toast('显示已恢复')});
+ bindings();home();device();changed('all');
+ arena.draw(null,0,.001);$('#boot').hidden=true;
+ /* QA_ENTRY */
+ requestAnimationFrame(tick);
+}catch(e){fail(e)}

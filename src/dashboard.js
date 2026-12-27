@@ -110,6 +110,8 @@ function updateAuto(){
  const text=watchDetails(watch);
  if($('#retryCapture'))refreshPanel($('#retryCapture'),writeAction(watch));
  if(watch.live||watch.started)$('#watchText').textContent=text;
+ const label=$('#thisRoundLabel');
+ if(label&&watch.live){const reading=readingBanner(watch);if(label.textContent!==reading)label.textContent=reading}
  $('#watchState .pill').className='pill '+(watch.live?'positive':'');
  $('#watchState .pill').textContent=watch.live?'运行中':'未运行';
  paintFusion();
@@ -132,15 +134,15 @@ function autoPage(){
  `<div class="row wrap" id="endWatch">${btn('go',watch.clips?'查看录像':'开启录像','film','soft',11)}${btn('auto-stop','停止记录','close','warn')}</div>`:
  `${btn('auto-test','识别自检','shield','text sm')}${btn('auto-start','开启自动记录','circlePlay','primary')}`}</div></div>
  <div class="recordChoices">${live?
- `<p class="running"><i class="dot"></i> 已连接所选 Apex 窗口　·　${opt.economy?'省资源':'快速识别'}　·　${esc(opt.mode)}　·　${esc(opt.nickname)||'未设昵称'}　·　${esc(opt.legend)||'自动判断传奇'}</p>`:
- `<label class="row" title="关闭后使用省资源模式"><input id="fastScan" type="checkbox" class="replayToggle" role="switch" ${opt.economy?'':'checked'}><span>快速识别<small>结算页建议停留 2 秒，关闭后 4 秒</small></span></label>
+ `<p class="running"><i class="dot"></i> ${opt.economy?'省资源':'快速识别'}　·　${esc(opt.nickname)||'未设昵称'}　·　<span id="thisRoundLabel">${esc(readingBanner(watch))}</span></p>`:
+ `<label class="row" title="关闭后使用省资源模式"><input id="fastScan" type="checkbox" class="replayToggle" role="switch" ${opt.economy?'':'checked'}><span>快速识别<small>自动认模式和本人传奇，结算时复核净分</small></span></label>
  <label class="row"><input type="checkbox" class="replayToggle" role="switch" id="autoClip"><span>同时录像<small>${soundLabel(clipOptions(db.cfg.clipPrefs))} · 麦克风默认关</small></span></label>
  ${btn('go','录像设置','film','text sm',11)}`}</div>
- ${live?'':`<details id="autoAdvanced"><summary><b>识别设置</b><span>自动选窗口　·　${esc(opt.mode)}　·　${esc(opt.nickname)||'自动找个人栏'}</span></summary>
+ ${live?'':`<details id="autoAdvanced"><summary><b>识别设置</b><span>自动识别模式和传奇　·　无结果用${esc(opt.mode)}　·　${esc(opt.nickname)||'自动找个人栏'}</span></summary>
  <label class="top">游戏窗口<div class="row"><select id="windows"><option value="">查找 Apex 窗口…</option></select>${btn('auto-refresh','刷新','','soft')}</div></label>
  <div class="twocol top"><label>游戏内显示名<input id="alias" value="${esc(opt.nickname)}" placeholder="识别多人结算时使用" maxlength="48"></label>
  <label>个人数据栏<select id="column">${['自动匹配昵称','左栏','中栏','右栏'].map((n,i)=>{const k=['auto','left','middle','right'][i];return `<option value="${k}" ${k===opt.position?'selected':''}>${n}</option>`}).join('')}</select></label>
- <label>默认模式${select('autoMode',modes,opt.mode)}</label><label>未识别传奇时${select('fallbackLegend',names,opt.legend,'留待复核')}</label></div>
+ <label>没读到模式时${select('autoMode',modes,opt.mode)}</label><label>未识别传奇时${select('fallbackLegend',names,opt.legend,'留待复核')}</label></div>
    <label class="row top"><input id="autoVerify" class="replayToggle" type="checkbox" role="switch" ${opt.verify?'checked':''}>本人结算自动计入统计 <small>需自动匹配昵称，且战绩连续两次一致。</small></label></details>`}
  <div class="between wrap top"><div class="row wrap"><span class="hint">${esc(profileLabel())}</span>${btn('go','切换档案','profile','text sm',6)}</div>
  <div class="row"><span class="hint">${live&&watch.packOnly?'仅追踪礼包':tracked()?'正在同步追踪礼包':trackLog().follow?'启动后同时追踪礼包':'礼包追踪未联动'}</span>${btn('go','礼包估算','pack','text sm',12)}</div></div></section>
