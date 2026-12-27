@@ -88,7 +88,7 @@ sealed partial class RankHud {
     }
     static readonly double[][] Glyphs=MakeGlyphs();
     int x0,y0,threshold,baseLevel,span;
-    int Value(int x,int y){return Level(x+x0,y+y0);}
+    int Value(int x,int y){return compact?Tone(x+x0,y+y0):Level(x+x0,y+y0);}
     int K(double n){return Math.Max(1,Round(scale*n));}
     // A horizontal base and two vertical sides must surround the label.
     // Search relative to the right edge so 16:10 and ultrawide windows work.
@@ -98,7 +98,9 @@ sealed partial class RankHud {
         strip=bgra;sw=w;sh=h;scale=k;
         int gap=K(5),centre=w-K(63),tested=0;
         int left=centre-K(24),right=centre+K(24),step=K(4);
-        for(int y=K(92);y<Math.Min(sh,K(166)+42);y++){
+        var shortScore=Compact(centre);
+        if(shortScore!=null||PanelFound)return shortScore;
+        for(int y=K(CompactBottom)+1;y<Math.Min(sh,K(166)+42);y++){
             if(Red(centre,y)<88||Red(centre,y)-Red(centre,y-gap)<26)continue;
             int ok=0,num=0,red=0,green=0;
             for(int x=left;x<=right;x+=step){
@@ -115,6 +117,132 @@ sealed partial class RankHud {
         }
         return null;
     }
+    // Some aspect ratios compress the badge vertically. The rank emblem
+    // then touches the usual digit crop. Verify a base and two shorter
+    // sides before retrying only the row between the emblem and the base.
+    const int CompactBottom=111; // measured in 1080-line layout units
+    bool compact;
+    // Restore a compressed line at a common size. Precompute the separable
+    // cubic weights on resize. No second capture, image files or extra OCR.
+    sealed class Enlarged {
+        struct Tap {
+            public int start,a,b,c,d;
+            public Tap(double position){
+                int p=(int)Math.Floor(position);
+                double t=position-p,u=1-t;
+                const double tension=-.60;
+                start=p-1;
+                a=(int)Math.Round(256*tension*t*u*u);
+                b=(int)Math.Round(256*(1+t*t*((tension+2)*t-tension-3)));
+                d=(int)Math.Round(256*tension*u*t*t);
+                c=256-a-b-d;
+            }
+        }
+        const int W=178,H=167;
+        readonly RankHud target=new RankHud{sw=W,sh=H,scale=10.0/9,compact=true,plane=new byte[W*H]};
+        readonly Tap[] xx=new Tap[W],yy=new Tap[H];
+        readonly byte[] row=new byte[W];
+        readonly int[] temp=new int[W*H];
+        int width,height;
+        public Reading Try(RankHud source,int a,int b,int bottom){
+            int w=source.K(160),h=source.K(150);
+            if(width!=w||height!=h){
+                width=w;height=h;
+                for(int i=0;i<W;i++)xx[i]=new Tap((i+.5)*w/W-.5);
+                for(int j=0;j<H;j++)yy[j]=new Tap((j+.5)*h/H-.5);
+            }
+            int shift=source.sw-w;
+            int left=Round((a-shift+.5)*W/w-.5),right=Round((b-shift+.5)*W/w-.5);
+            int y=Round((bottom+.5)*H/h-.5);
+            int y1=y-target.K(20),y2=y1+target.K(17)-1;
+            if(left<2||right>=W-2||left>=right||y1<2||y2>=H-2)return null;
+            int x1=xx[left].start,x2=xx[right].start+3;
+            int r1=yy[y1].start,r2=yy[y2].start+3;
+            if(x1<0||x2>=Math.Min(w,W)||shift+x1<0||r1<0||r2>=Math.Min(source.sh,H))return null;
+            try{
+                for(int j=r1;j<=r2;j++){
+                    for(int x=x1;x<=x2;x++)row[x]=(byte)source.Tone(shift+x,j);
+                    for(int i=left;i<=right;i++){
+                        var q=xx[i];int p=q.start;
+                        temp[j*W+i]=row[p]*q.a+row[p+1]*q.b+row[p+2]*q.c+row[p+3]*q.d;
+                    }
+                }
+                for(int j=y1;j<=y2;j++){
+                    var q=yy[j];
+                    for(int i=left;i<=right;i++){
+                        int p=q.start*W+i;
+                        int z=temp[p]*q.a+temp[p+W]*q.b+temp[p+2*W]*q.c+temp[p+3*W]*q.d;
+                        target.plane[j*W+i]=(byte)Math.Min(255,Math.Max(0,(z+32768)>>16));
+                    }
+                }
+                target.PanelFound=false;
+                var score=target.Inside(left,right,y);
+                if(target.PanelFound)source.PanelFound=true;
+                return score;
+            }finally{
+                Array.Clear(target.plane,y1*W,(y2-y1+1)*W);
+                Array.Clear(temp,r1*W,(r2-r1+1)*W);
+                Array.Clear(row,0,W);
+            }
+        }
+    }
+    Enlarged larger;
+    byte[] plane;
+
+    int Tone(int x,int y){
+        if(plane!=null)return plane[y*sw+x];
+        int p=At(x,y);
+        return (strip[p]+strip[p+1]+2*strip[p+2])>>2;
+    }
+    int SmallSide(int centre,int y,int direction){
+        int best=-1,peak=0;
+        int step=K(2),delta=direction*K(4);
+        for(int d=K(32);d<=K(51);d++){
+            int x=centre-direction*d;
+            int score=0,ink=0,count=0;
+            for(int yy=y-K(24);yy<=y-K(4);yy+=step){
+                int v=Tone(x,yy),b=Tone(x+delta,yy);
+                int edge=v-b;
+                score+=Math.Min(140,edge);
+                if(edge>=20&&v>=68)ink++;
+                count++;
+            }
+            if(ink*2>=count&&score>peak){best=x;peak=score;}
+        }
+        return best;
+    }
+    Reading Compact(int centre){
+        int start=K(88),stop=Math.Min(sh-1,K(CompactBottom));
+        int gap=K(5),step=K(4),best=-1,peak=0;
+        for(int y=start;y<=stop;y++){
+            int mid=Tone(centre,y);
+            if(mid<67||mid-Tone(centre,y-gap)<20)continue;
+            int count=0,n=0,sum=0;
+            for(int x=centre-K(24);x<=centre+K(24);x+=step){
+                int v=Tone(x,y),edge=v-Tone(x,y-gap);
+                sum+=Math.Min(154,edge);
+                if(v>=65&&edge>=19)count++;
+                n++;
+            }
+            if(count*5>=4*n&&sum>peak){best=y;peak=sum;}
+        }
+        if(best<0)return null;
+        int a=SmallSide(centre,best,1);
+        if(a<0)return null;
+        int b=SmallSide(centre,best,-1);
+        if(b<0||Math.Abs(a+b-2*centre)>K(6))return null;
+        compact=true;
+        try{
+            var score=Inside(a,b,best);
+            if(score==null&&scale<=1.01){
+                if(larger==null)larger=new Enlarged();
+                score=larger.Try(this,a,b,best);
+            }
+            if(score!=null){compact=false;score.squads=SquadCount(best);}
+            return score;
+        }finally{compact=false;}
+    }
+
     // Optional cross-check for the squad counter. Only look beside a signed
     // RP badge. The number is useful for round boundaries, never for scoring.
     int? SquadCount(int y){
@@ -190,8 +318,8 @@ sealed partial class RankHud {
         return best;
     }
     Reading Inside(int a,int b,int y){
-        x0=a+K(3.6);y0=y-K(27);
-        int width=b-K(3.6)-x0+1,height=K(23);
+        x0=a+K(3.6);y0=y-K(compact?20:27);
+        int width=b-K(3.6)-x0+1,height=K(compact?17:23);
         if(y0<0||width<16||width>640||height>rows.Length||y0+height>sh)return null;
         if(width>columns.Length){columns=new int[width];profile=new int[width];}
         Array.Clear(intensity,0,intensity.Length);
@@ -204,6 +332,7 @@ sealed partial class RankHud {
         }
         if(high-low<46)return null;
         baseLevel=low;span=high-low;
+        if(compact)return CompactDigits(width,height);
         int? answer=null;
         observedSign=0;splitPass=false;
         for(int pass=0;pass<3;pass++){
@@ -246,13 +375,32 @@ sealed partial class RankHud {
         return null;
     }
 
+    static readonly int[] compactCuts={56,66,46,61,51,69};
+    Reading CompactDigits(int width,int height){
+        int? answer=null;
+        observedSign=0;
+        for(int phase=0;phase<2;phase++){
+            int votes=0;
+            splitPass=phase!=0;
+            for(int i=0;i<compactCuts.Length;i++){
+                threshold=baseLevel+span*compactCuts[i]/100;
+                var v=Decode(width,height);
+                if(observedSign==2||v.HasValue&&answer.HasValue&&v!=answer)return null;
+                if(v.HasValue){votes++;answer=v;}
+                if(i>=2&&votes>=2){PanelFound=true;return new Reading{rp=answer.Value};}
+            }
+            if(observedSign==0)break;
+        }
+        return null;
+    }
+
     // Compression can join two signed digits. Split only an impossibly
     // wide component at a deep valley with independent strokes on both sides.
     int Valley(int l,int r,int ht){
-        if(r-l+1<=ht*1.14||r-l+1>ht*2.04||ht>13)return -1;
+        if(r-l+1<=ht*(compact?1.2:1.14)||r-l+1>ht*(compact?2.34:2.04)||ht>13)return -1;
         int best=-1,cost=int.MaxValue;
         for(int x=l+Math.Max(2,Round(ht*.25));x<=r-Math.Max(2,Round(ht*.25));x++){
-            if(x-l>ht*.98||r-x>ht*.98||columns[x]>ht*.38)continue;
+            if(x-l>ht*(compact?1.12:.98)||r-x>ht*(compact?1.12:.98)||columns[x]>ht*.38)continue;
             int left=Math.Max(profile[x-1],profile[x-2]);
             int right=Math.Max(profile[x+1],profile[x+2]);
             if(profile[x]*10>Math.Min(left,right)*7)continue;
@@ -273,6 +421,7 @@ sealed partial class RankHud {
         }
         if(top<0||bottom-top<K(7)||bottom-top>K(19)||top<K(1)||bottom>h-1)return null;
         int ht=bottom-top+1,n=0;
+        if(compact&&(ht<K(8)||ht>K(12)||bottom<h-K(7)))return null;
         for(int x=0;x<w;x++){
             int cnt=0,sum=0;
             for(int y=top;y<=bottom;y++){
@@ -333,11 +482,39 @@ sealed partial class RankHud {
             result=result*10+v;
         }
         if(start==0&&result!=0||result>2500)return null;
+        if(compact&&start>0&&result==0)return null;
+        if(compact){
+            if(n-start>=6&&result>0&&hit[n-2]-hit[start]<ht*2.4)return null;
+            for(int i=start+1;i<n-2;i++){
+                if(end[i]-hit[i]+1>ht*.62||end[i-1]-hit[i-1]+1>ht*.62)continue;
+                if(hit[i]-hit[i-1]<K(5.5)||hit[i]-end[i-1]>ht*.50+1)return null;
+                // Two vertical walls of a broken zero have no upper serif.
+                if(!OneStem(i-1,top,ht)||!OneStem(i,top,ht))return null;
+            }
+            int limit=baseLevel+span*41/100;
+            int xx=hit[n-1],ww=end[n-1]-xx+1;
+            for(int j=ht<=8?(int)(ht*.8):Round(ht*.82);j<Math.Min(h-top,ht+1);j++){
+                for(int p=xx+Round(ww*.54);p<=Math.Min(w-1,end[n-1]+1);p++)
+                    if(Value(p,top+j)>limit)return null;
+            }
+        }
+        if(compact&&start==0&&(hit[0]<ht*.65||hit[1]-end[0]>ht*.85+1))return null;
         return sign*result;
     }
 #if PANEL_TEST
     public bool Debug;
 #endif
+    bool OneStem(int i,int top,int h){
+        int x=hit[i],w=end[i]+1-x;
+        int upper=0,lower=0;
+        for(int y=0;y<h;y++){
+            int count=0;
+            for(int j=x;j<x+w;j++)if(Value(j,top+y)>=threshold)count++;
+            if(y<h*.34)upper=Math.Max(upper,count);
+            if(y>=h*.52)lower=Math.Max(lower,count);
+        }
+        return upper>lower&&upper>=2;
+    }
     int ReadSign(int l,int r,int top,int ht){
         int low=ht,high=-1,full=0;
         int w=r-l+1;
@@ -351,7 +528,17 @@ sealed partial class RankHud {
         double mid=(low+high+1)*.5/ht;
         if(full==0||mid<.30||mid>.75)return 0;
         int h=high-low+1;
-        if(h<=ht*.33&&h<=Math.Max(2,w*.56)&&full>=h*.50)return -1;
+        if(h<=ht*.33&&h<=Math.Max(2,w*.56)&&full>=h*.50){
+            if(compact){
+                int cut=baseLevel+span*32/100;
+                for(int x=l+w/4;x<=r-w/4;x++){
+                    int rise=0;
+                    for(int j=0;j<ht;j++)if(Value(x,top+j)>=cut)rise++;
+                    if(rise>Math.Max(2,ht*.42))return 0;
+                }
+            }
+            return -1;
+        }
         if(h<ht*.36||h<.57*w||h>1.65*w||h>ht*.84||full>h*.62)return 0;
         // The stem of a plus sign bisects its crossbar. Test the centre
         // of the whole stroke; one edge of a wide 4 can be near the middle.
@@ -395,7 +582,6 @@ sealed partial class RankHud {
         return (lowest+1.0)/(span+1.0);
     }
 
-
     // Compare the ink mass, not just the brightest pixel. At 720p the
     // top-right gap in a 6 can be one pixel wide, yet a bright neighbouring
     // column can still make the peak as bright as the lower half.
@@ -412,6 +598,19 @@ sealed partial class RankHud {
         return right?(a+1.0)/(b+1.0):(b+1.0)/(a+1.0);
     }
 
+    // Compare the narrowest part of each outside stroke with the same
+    // edge on the opposite side of the middle bar. Keep antialias coverage.
+    double CompactWall(int x,int top,int w,int h,bool right){
+        int n=Math.Max(2,Round(.26*w)),a=int.MaxValue,b=int.MaxValue;
+        int edge=Math.Max(1,Round(h*.17)),mid=h/2;
+        for(int i=edge;i<h-edge;i++){
+            if(i==mid&&h%2==1)continue;
+            int sum=0;
+            for(int j=0;j<n;j++)sum+=Math.Max(0,Value(x+(right?w-1-j:j),top+i)-baseLevel);
+            if(i<mid)a=Math.Min(a,sum);else b=Math.Min(b,sum);
+        }
+        return right?(a+1.0)/(b+1.0):(b+1.0)/(a+1.0);
+    }
     int Character(int l,int r,int top,int ht,int expected){
         int w=r-l+1,high=-1,low=ht,total=0;
         for(int i=l;i<=r;i++){
@@ -419,12 +618,12 @@ sealed partial class RankHud {
             for(int j=0;j<ht;j++)if(Value(i,top+j)>=threshold){high=Math.Max(high,j);low=Math.Min(low,j);}
         }
         if(high-low+1<ht*.77||total<ht*w*.24||total>ht*w*.89&&w>ht*.46)return -1;
-        if(w<=ht*.49){
+        if(w<=ht*(compact?.62:.49)){
             int full=0;
             for(int x=l;x<=r;x++)if(columns[x]>=ht*.78)full++;
             return expected<0&&full>0&&total>=ht*w*.26?1:-1;
         }
-        if(w<ht*.49||w>ht*1.09)return -1;
+        if(w<ht*.49||w>ht*(compact?1.14:1.09))return -1;
         // Project to a common grid with area weights. Normalising an antialiased
         // mask here is cheaper than invoking full Windows OCR a second time.
         Array.Clear(mask,0,mask.Length);
@@ -468,6 +667,14 @@ sealed partial class RankHud {
             for(int y=Round(dh*.8);y<dh;y++)
                 for(int x=Round(w*.54);x<w;x++)
                     leg=Math.Max(leg,Value(l+x,top+low+y)-baseLevel);
+            if(compact&&expected==11&&leg>span*.52)return -1;
+            if(plane!=null&&expected==10){
+                int mass=0;
+                for(int y=Round(dh*.81);y<dh;y++)
+                    for(int x=Round(w*.55);x<w;x++)
+                        if(Value(l+x,top+low+y)>baseLevel+span*.58)mass++;
+                if(leg<span*.61||mass<2)return -1;
+            }
             if(expected==11&&leg>span*.60||expected==10&&leg<span*.38)return -1;
         }
         if(expected<0&&dh<=13){
@@ -509,6 +716,10 @@ sealed partial class RankHud {
 #if PANEL_TEST
         if(Debug)Console.WriteLine("char x={0} w={1} v={2} err={3:F1} gap={4:F1}",l,w,result,best,next-best);
 #endif
+        if(compact&&expected<0){
+            var overrideValue=CheckShortShape(l,top+low,w,dh,result,best,a,b);
+            if(overrideValue.HasValue)return overrideValue.Value;
+        }
         if(expected<0&&(result==6||result==8||result==9)){
             if(open<0&&next-best<(dh<=9?3.6:dh>=12&&dh<14&&result==8?4.0:6)||best>13&&next-best<4)return -1;
             if(result==8){
@@ -525,10 +736,21 @@ sealed partial class RankHud {
             if(dh<=10&&result==6&&(b<.86||a>.56&&best>12||ratioA>.90&&a>.42))return -1;
         }
         // A full baseline is incompatible with a 7, even at low resolution.
+        if(compact&&expected<0&&result==7){
+            int highest=0;
+            for(int p=l;p<=r;p++)highest=Math.Max(highest,columns[p]);
+            if(highest>=ht*.86||w<=ht*.65||dh<=8&&best>11)return -1;
+            int foot=0;
+            for(int row=8;row<GY;row++)for(int col=6;col<GX;col++)if(mask[row*GX+col]>.53)foot++;
+            if(foot>=4&&best>9)return -1;
+            int lowInk=0;
+            for(int p=4;p<GX;p++)if(mask[11*GX+p]>.32||mask[10*GX+p]>.37)lowInk++;
+            if(lowInk>=3&&best>10)return -1;
+        }
         if(expected<0&&result==7){
             int foot=0;
             for(int x=0;x<w;x++)if(Value(l+x,top+high)>=threshold)foot++;
-            if(foot>=w*.66)return -1;
+            if(foot>=w*.66&&(!compact||best>9||next-best<7))return -1;
         }
         if(expected<0&&result==5&&open!=5&&dh<=11){
             if(open>=0||next-best<1.9||a>=.24||b>=.77||Bridge(l,top+low,w,dh,true)>.20||
@@ -558,5 +780,60 @@ sealed partial class RankHud {
             return -1;
         }
         return best<=(result==4&&next-best>8?29:21)&&next-best>=(result==3?1.05:1.25)?result:-1;
+    }
+
+    // A missing stroke on a short band can merge the alternatives 1/4,
+    // 5/6 or 6/8/9. Reject contradictions. A null response keeps the normal
+    // classifier in charge. Only an enclosed, hollow digit can restore zero.
+    int? CheckShortShape(int l,int glyphTop,int w,int dh,int result,double best,double a,double b){
+        if(result==4){
+            // A thick one can acquire a short spur next to a minus.
+            // A four also needs a bar reaching across the lower half.
+            double cross=0;
+            for(int y=6;y<=9;y++){
+                double ink=0;
+                for(int x=0;x<6;x++)ink+=mask[y*GX+x];
+                cross=Math.Max(cross,ink);
+            }
+            if(cross<3.45)return -1;
+            double topLeft=mask[GX*2]+mask[GX*3]+mask[GX*2+1]+mask[GX*3+1];
+            if(CompactWall(l,glyphTop,w,dh,true)<.74||topLeft>2.6||mask[10*GX]+mask[10*GX+1]+mask[11*GX]+mask[11*GX+1]>1.52)return -1;
+        }
+        if(result==3&&CompactWall(l,glyphTop,w,dh,true)<.75&&
+           mask[2*GX]+mask[2*GX+1]+mask[3*GX]+mask[3*GX+1]>1.46)return -1;
+        if((result==0||result==5||result==6||result==8||result==9)){
+            double right=CompactWall(l,glyphTop,w,dh,true),left=CompactWall(l,glyphTop,w,dh,false);
+            if(plane!=null){
+                // Interpolation can close a narrow gap. Require both sides
+                // of an eight and a clear opening on a six or nine.
+                if(result==6&&(left<.91||right>.81||right<.28))return -1;
+                if(result==9&&(left>.74||right<.90))return -1;
+            }
+            if(result==0||result==8){
+                // An open middle cannot be an eight. A zero must also have
+                // closed sides and bright top and bottom strokes.
+                double bar=0,lid=0,floor=0;
+                for(int x=3;x<=4;x++){
+                    for(int y=4;y<=7;y++)bar=Math.Max(bar,mask[y*GX+x]);
+                    lid+=Math.Max(mask[x],mask[x+GX]);
+                    floor+=Math.Max(mask[10*GX+x],mask[11*GX+x]);
+                }
+                if(bar<.32&&lid>=1.3&&floor>=1.3&&best<16&&right>.86&&left>.86&&right<1.16&&left<1.16&&w>=dh*.68)return 0;
+                if(result==0||bar<.64)return -1;
+                if(plane!=null&&(right<.986||left<.986||right>1.036||left>1.036||a<.97||b<.97))return -1;
+            }
+            if(dh<=8){
+                if(result==5&&(right>.40||left>.71))return -1;
+                if(result==6&&(right>.76||left<.93||dh<=7&&right>.42))return -1;
+                if(result==8&&(right<.985||left<.985||right>1.015||left>1.015||dh<=7||b<.98))return -1;
+                if(result==9&&(right<.93||left>.76||dh<=7&&left>.51))return -1;
+            }else{
+                if(result==5&&(right>.51||left>.86))return -1;
+                if(result==6&&(right>.90||left<.87||left>1.22||right<.40&&left<.95))return -1;
+                if(result==8&&(right<.95||left<.95||right>1.13||left>1.13||dh<=9&&b<.97))return -1;
+                if(result==9&&(right<.86||right>1.19||left>.87))return -1;
+            }
+        }
+        return null;
     }
 }

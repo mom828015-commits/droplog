@@ -28,6 +28,13 @@ try{
    & .\stress.exe $seed $rounds
    if($LASTEXITCODE){throw "Badge regression on seed $seed."}
   }
+  # Short panels have a separate coverage check. A wrong number, a wrong
+  # sign or a false positive fails either suite.
+  $smallSeeds=if($Extended){2016027,5359421}else{2016027}
+  foreach($seed in $smallSeeds){
+   & .\stress.exe $seed $rounds compact
+   if($LASTEXITCODE){throw "Compact badge regression on seed $seed."}
+  }
  }
 
  if($Data){

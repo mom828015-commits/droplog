@@ -25,7 +25,7 @@ class PanelGrid {
       "1,7 5,7",
       "1,7 7,7;4,4 4,10"
     };
-    public static byte[] Make(string text,double k,float shift,float bold,Color color,bool edges,bool noisy){
+    public static byte[] Make(string text,double k,float shift,float bold,Color color,bool edges,bool noisy,bool compact=false){
         int w=(int)(160*k+.5),h=(int)(150*k+.5);
         using(var bmp=new Bitmap(w,h,PixelFormat.Format32bppArgb))
         using(var g=Graphics.FromImage(bmp))
@@ -33,7 +33,7 @@ class PanelGrid {
         using(var border=new Pen(Color.FromArgb(color.R*4/5,color.G*4/5,color.B*4/5),2.0f)){
             g.Clear(noisy?Color.FromArgb(71,62,84):Color.FromArgb(21,18,34));
             g.SmoothingMode=SmoothingMode.AntiAlias;
-            g.ScaleTransform((float)k,(float)k);
+            g.ScaleTransform((float)k,(float)k*(compact?.75f:1f));
             g.TranslateTransform(shift,shift*.25f);
             float length=-2;
             foreach(char c in text)length+=c==' '?4:c=='1'?6:c=='-'?8:c=='+'?10:c=='4'?12:11;
