@@ -93,11 +93,12 @@ static class Scanner {
         var partial=!rank&&hasRP&&res.Lines.Any(l=>l.Words.Count==2&&String.Equals(l.Words[1].Text,"RP",StringComparison.OrdinalIgnoreCase)&&l.Words[0].Text.Length>0&&Char.IsDigit(l.Words[0].Text[0]))?FrameProbe.FindPartial(res):null;
         var printed=hasRP&&!rank?FrameProbe.FindPrinted(res):null;
         var inline=hasRP&&!rank&&total==null&&printed==null&&partial==null?FrameProbe.FindInline(res):null;
+        var damaged=hasRP&&!rank&&total==null&&partial==null&&printed==null&&inline==null?FrameProbe.DamagedCaption(res):null;
         if(probe!=null){
             probe.SkipFocus=rank||!lookForCombat||FrameProbe.HasBanner(res);
             probe.LobbyHint=probe.CheckRankLobby&&!rank&&RankHud.IsLobby(res,bmp.PixelWidth,bmp.PixelHeight);
         }
-        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||((rank||total!=null||partial!=null||printed!=null||inline!=null)&&probe==null)){
+        if((photo&&res.Lines.Any(l=>NeedsEdgeCheck(l)||SuspectSign(l)&&l.Text.IndexOf("RP",StringComparison.OrdinalIgnoreCase)>=0))||((rank||total!=null||partial!=null||printed!=null||inline!=null||damaged!=null)&&probe==null)){
             try{
                 using(var gray=SoftwareBitmap.Convert(bmp,BitmapPixelFormat.Gray8)){
                     probe=new FrameProbe();
@@ -115,7 +116,12 @@ static class Scanner {
             try{card=await probe.RankZoom(engine,res);}catch{}
         }
         int? below=null;
-        if(total!=null&&probe!=null&&!card.HasValue){
+        if(damaged!=null&&probe!=null){
+            try{
+                below=await probe.ReadBelow(engine,damaged,res,true);
+                if(below.HasValue)total=damaged;
+            }catch{}
+        }else if(total!=null&&probe!=null&&!card.HasValue){
             try{below=await probe.ReadBelow(engine,total,res);}catch{}
         }
         double angle=res.TextAngle??0;
@@ -142,7 +148,7 @@ static class Scanner {
         return res.Lines.Where(l=>l.Words.Count>0).Select((l,i)=>new {
             netGlyph=l==netGlyph,card=i==0?card:null,restored=i==0&&card.HasValue&&probe!=null&&probe.RestoredCaption,below=below.HasValue&&l==total?below:null,
             dash=DashWord(l,probe,angle),clipped=l!=recovered&&((inline!=null&&inline.Clip&&l==inline.Line)||(card.HasValue&&probe!=null&&probe.TruncatedTotal==i)||(printed!=null&&printed.Clip&&l==printed.Line)||Clipped(l,probe)),
-            text=l==recovered?inline.Label:l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
+            text=l==recovered?inline.Label:l==damaged&&l==total&&below.HasValue?"净RP":l.Text,x=l.Words.Min(w=>w.BoundingRect.X),y=l.Words.Min(w=>w.BoundingRect.Y),
             right=l.Words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),h=l.Words.Max(w=>w.BoundingRect.Height)
         }).ToArray();
     }

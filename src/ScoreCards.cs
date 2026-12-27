@@ -350,11 +350,68 @@ sealed partial class FrameProbe {
         }
         return true;
     }
-    internal async Task<int?> ReadBelow(OcrEngine engine,OcrLine caption,OcrResult result){
+    // A lone RP or a damaged Chinese caption is only a reason to check
+    // the printed label. Require two separate summary cues, a single RP
+    // line, and a level screenshot. Never accept its text as an alias.
+    internal static OcrLine DamagedCaption(OcrResult result){
+        if(Math.Abs(result.TextAngle??0)>2||result.Lines.Count<3)return null;
+        bool header=false,placement=false;
+        OcrLine found=null;
+        foreach(var line in result.Lines){
+            string s=line.Text.ToUpperInvariant().Replace(" ","").TrimEnd(':','：');
+            if(Summary.IsMatch(s))header=true;
+            if(s.Contains("SQUADPLACED")||Regex.IsMatch(s,@"^S[A-Z]{3}DPLACED#[0-9]{1,2}$")||
+               s.Contains("小队排名")||s.Contains("小隊排名"))placement=true;
+            if(!s.Contains("RP"))continue;
+            if(found!=null||line.Words.Count==0||
+               !Regex.IsMatch(s,@"^(?:RP|泮RP|(?:灬|[，,·、。～~]{1,2}[\u4e00-\u9fff]?[，,·、。～~]{0,2})(?:计|讠十)RP)$"))return null;
+            found=line;
+        }
+        return header&&placement?found:null;
+    }
+    // Compare the original strokes just left of the RP suffix. Reject
+    // partial boxes, another prefix, busy backgrounds and near matches.
+    bool CaptionPixels(OcrLine caption,ref double x,ref double y,ref double unit){
+        var rp=caption.Words.Last();
+        if(!String.Equals(rp.Text,"RP",StringComparison.OrdinalIgnoreCase))return false;
+        var box=rp.BoundingRect;
+        double em=box.Height;
+        if(em<11||em>102||box.Width<1.15*em||box.Width>2.45*em)return false;
+        bool pair=caption.Text.Contains("计")||caption.Text.Contains("讠");
+        int x1=(int)(box.X-em*(pair?3.7:2.5)),x2=(int)(box.X-em*.14);
+        int y1=(int)(box.Y-em*.55),y2=(int)(box.Y+em*1.52);
+        if(x1<2||y1<2||x2>=width-2||y2>=height-2)return false;
+        int w=x2-x1,h=y2-y1,low=255,high=0;
+        var data=new byte[w*h];
+        for(int j=0;j<h;j++)for(int i=0;i<w;i++){
+            byte v=pixels[(j+y1)*width+i+x1];
+            data[j*w+i]=v;low=Math.Min(low,v);high=Math.Max(high,v);
+        }
+        if(high-low<104)return false;
+        int cut=(low+high)/2;
+        bool reverse=data[0]>cut;
+        int left=w,right=-1,top=h,bottom=-1,n=0;
+        for(int j=0;j<h;j++)for(int i=0;i<w;i++){
+            int k=j*w+i;
+            bool ink=reverse?data[k]<cut:data[k]>cut;
+            if(reverse)data[k]=(byte)(255-data[k]);
+            if(!ink)continue;
+            left=Math.Min(left,i);right=Math.Max(right,i);top=Math.Min(top,j);bottom=Math.Max(bottom,j);n++;
+        }
+        int gh=bottom-top+1,gw=right-left+1;
+        if(left<.32*em||top<1||bottom>=h-1||right>=w-1||gh<em*.90||gh>em*1.51||
+           gw<(pair?1.68:.78)*gh||gw>(pair?2.34:1.18)*gh||n<gw*gh*.17||n>gw*gh*.64)return false;
+        var mask=NetInk.Mask(data,w,h);
+        if(mask==null||!NetInk.Broken(mask,pair))return false;
+        x=x1+left;y=y1+top;unit=gh;
+        return true;
+    }
+    internal async Task<int?> ReadBelow(OcrEngine engine,OcrLine caption,OcrResult result,bool damaged=false){
         if(pixels==null||unavailable)return null;
         var words=caption.Words;
         double x=words.Min(w=>w.BoundingRect.X),y=words.Min(w=>w.BoundingRect.Y);
         double edge=words.Max(w=>w.BoundingRect.X+w.BoundingRect.Width),unit=words.Max(w=>w.BoundingRect.Height);
+        if(damaged&&!CaptionPixels(caption,ref x,ref y,ref unit))return null;
         if(unit<11||unit>145||edge-x<unit*1.8||edge-x>unit*13)return null;
         int sx=(int)(x-.60*unit),sy=(int)(y+unit*.99);
         int sw=(int)Math.Ceiling(Math.Max(6.1*unit,edge-x+1.5*unit)),sh=Math.Min(height-sy,(int)Math.Ceiling(3*unit));
@@ -368,7 +425,7 @@ sealed partial class FrameProbe {
                 string s=l.Text.Replace(" ","");
                 if(Regex.IsMatch(s,@"[a-zA-Z/%]")||s.Length>5)return null;
                 if(Regex.IsMatch(s,@"^[+\-]\d{1,4}$")){
-                    if(fragment!=null||!Scanner.Clipped(l,this))return null;
+                    if(fragment!=null||!damaged&&!Scanner.Clipped(l,this))return null;
                     fragment=s;
                 }
             }
@@ -389,11 +446,12 @@ sealed partial class FrameProbe {
         if(!balanced&&bright>dark){
             for(int i=0;i<crop.pixels.Length;i++)crop.pixels[i]=(byte)(255-crop.pixels[i]);
         }
-        int? number=await crop.TotalGlyphs(engine,unit,(x+edge)*.5-sx);
+        int? number=await crop.TotalGlyphs(engine,unit,(x+edge)*.5-sx,damaged&&fragment==null);
         if(fragment!=null&&number.HasValue){
             int value=number.Value;
             if(value==0||(value<0)!=(fragment[0]=='-'))return null;
             var digits=Math.Abs(value).ToString();
+            if(damaged)return digits==fragment.Substring(1)?number:null;
             if(digits.Length<=fragment.Length-1)return null;
             int j=1;
             foreach(char c in digits)if(j<fragment.Length&&c==fragment[j])j++;
@@ -401,7 +459,7 @@ sealed partial class FrameProbe {
         }
         return number;
     }
-    async Task<int?> TotalGlyphs(OcrEngine engine,double unit,double labelCenter){
+    async Task<int?> TotalGlyphs(OcrEngine engine,double unit,double labelCenter,bool requireShape){
         foreach(int level in new[]{165,210,124}){
             int top=-1;
             for(int y=0;y<height;y++){
@@ -422,7 +480,8 @@ sealed partial class FrameProbe {
                 var nums=parts.Skip(1).ToArray();
                 if(nums.Any(p=>p.Height<h*.79||p.Width>h*1.03||p.Width<h*.13)||
                    nums.Where((p,i)=>p.Left-parts[i].Right>1+h*.48).Any())break;
-                int? value=await ReadNumber(engine,nums,lo,h,level);
+                int? value=await ReadNumber(engine,nums,lo,h,level,split:true);
+                if(requireShape&&(!value.HasValue||value.Value.ToString()!=ReadShapes(nums)))return null;
                 return value.HasValue?(int?)(sign*value.Value):null;
             }
         }
@@ -450,7 +509,7 @@ sealed partial class FrameProbe {
             return values;
         }
     }
-    async Task<int?> ReadNumber(OcrEngine engine,DigitRun[] digits,int top,int h,int level,bool retry=false,bool corroborate=false,string shape=null){
+    async Task<int?> ReadNumber(OcrEngine engine,DigitRun[] digits,int top,int h,int level,bool retry=false,bool corroborate=false,string shape=null,bool split=false){
         const int step=100,sw=452,sh=step*4;
         var sheet=new byte[sw*sh];
         int left=digits.First().Left,span=digits.Last().Right-left+1;
@@ -489,12 +548,18 @@ sealed partial class FrameProbe {
             page.CopyFromBuffer((Windows.Storage.Streams.IBuffer)bind.Invoke(null,new object[]{sheet}));
             var output=await Scanner.WaitFor<OcrResult>(engine.RecognizeAsync(page));
             var readings=new List<int>();
+            bool checkedShape=false;
             foreach(var group in output.Lines.SelectMany(l=>l.Words).GroupBy(w=>(int)((w.BoundingRect.Y+w.BoundingRect.Height/2)/step))){
                 string number=String.Concat(group.OrderBy(w=>w.BoundingRect.X).Select(w=>w.Text.Trim()));
                 int value;
                 if(!number.EndsWith(retry?"67":"RP",StringComparison.OrdinalIgnoreCase))continue;
                 number=number.Substring(0,number.Length-2);
-                if(shape!=null&&number.Length==shape.Length){
+                // Ask for an independent digit match only on a damaged
+                // split result. The sign and all numeric characters must agree.
+                if(split&&!checkedShape&&number.Length==digits.Length&&number.Contains("厶")){
+                    checkedShape=true;shape=ReadShapes(digits);
+                }
+                if(shape!=null&&number.Length==shape.Length&&(!split||number.Contains("厶"))){
                     // Resolve a non-numeric glyph only if its original pixels
                     // independently match that digit. Never remap a numeral.
                     var chars=number.ToCharArray();
@@ -503,6 +568,7 @@ sealed partial class FrameProbe {
                         if((chars[p]=='I'||chars[p]=='l')&&shape[p]=='1')chars[p]='1';
                     }
                     number=new string(chars);
+                    if(split&&number!=shape)continue;
                 }
                 if(digits.Length==1&&(number=="O"||number=="o")&&HollowZero(digits[0],level))number="0";
                 if(number.Length==digits.Length&&Regex.IsMatch(number,"^[0-9]+$")&&Int32.TryParse(number,out value)&&value<=2500&&(value.ToString()==number))readings.Add(value);
@@ -866,9 +932,7 @@ sealed partial class FrameProbe {
                     for(int d=0;d<10;d++){
                         g.Clear(System.Drawing.Color.Black);
                         g.DrawString(d.ToString(),f,System.Drawing.Brushes.White,1,1);
-                        var bits=new byte[42*50];
-                        for(int y=0;y<50;y++)for(int x=0;x<42;x++)bits[y*42+x]=bmp.GetPixel(x,y).R;
-                        var m=NetInk.Mask(bits,42,50,true);
+                        var m=NetInk.FontMask(bmp,true);
                         if(m!=null)shapes[d].Add(m);
                     }
                 }
@@ -914,9 +978,7 @@ sealed partial class FrameProbe {
                     foreach(char c in "淨浮澤"){
                         g.Clear(System.Drawing.Color.Black);
                         g.DrawString(c.ToString(),f,System.Drawing.Brushes.White,1,1);
-                        var data=new byte[64*64];
-                        for(int y=0;y<64;y++)for(int x=0;x<64;x++)data[y*64+x]=bmp.GetPixel(x,y).R;
-                        var m=Mask(data,64,64);
+                        var m=FontMask(bmp);
                         if(m!=null)(c=='淨'?net:other).Add(m);
                     }
                 }
@@ -950,6 +1012,45 @@ sealed partial class FrameProbe {
                 best=Math.Min(best,sum/a.Length);
             }
             return best;
+        }
+        // Read these small, synthetic system-font samples in one copy.
+        // No frame is retained. Avoid thousands of GetPixel calls on a miss.
+        internal static float[] FontMask(System.Drawing.Bitmap bmp,bool digit=false){
+            int w=bmp.Width,h=bmp.Height;
+            var rect=new System.Drawing.Rectangle(0,0,w,h);
+            var bits=bmp.LockBits(rect,System.Drawing.Imaging.ImageLockMode.ReadOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try{
+                if(bits.Stride!=4*w)return null;
+                var bgra=new byte[4*w*h];
+                System.Runtime.InteropServices.Marshal.Copy(bits.Scan0,bgra,0,bgra.Length);
+                var gray=new byte[w*h];
+                for(int i=0;i<gray.Length;i++)gray[i]=bgra[i*4+2];
+                return Mask(gray,w,h,digit);
+            }finally{bmp.UnlockBits(bits);}
+        }
+        static class Labels {
+            internal static readonly List<float[]> sum=new List<float[]>(),near=new List<float[]>(),extra=new List<float[]>();
+            static Labels(){
+                using(var bmp=new System.Drawing.Bitmap(94,48))
+                using(var g=System.Drawing.Graphics.FromImage(bmp)){
+                    g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    foreach(string family in new[]{"Microsoft YaHei UI","Microsoft JhengHei","SimHei"})
+                    foreach(var weight in new[]{System.Drawing.FontStyle.Regular,System.Drawing.FontStyle.Bold})
+                    using(var f=new System.Drawing.Font(family,32,weight,System.Drawing.GraphicsUnit.Pixel)){
+                        foreach(string word in new[]{"总计","共计","累计","合计","小计","击杀","预计","统计","估计","奖励","泮","消","准","减","洁","浮","分","净"}){
+                            g.Clear(System.Drawing.Color.Black);
+                            g.DrawString(word,f,System.Drawing.Brushes.White,1,1);
+                            var m=FontMask(bmp);
+                            if(m!=null)(word=="总计"?sum:word.Length==1?extra:near).Add(m);
+                        }
+                    }
+                }
+            }
+        }
+        internal static bool Broken(float[] a,bool pair){
+            double score=Cost(a,pair?Labels.sum:net);
+            double rival=pair?Cost(a,Labels.near):Math.Min(Cost(a,other),Cost(a,Labels.extra));
+            return score<(pair ? .034 : .058)&&score+.009<rival;
         }
         internal static bool Matches(float[] a){
             double score=Cost(a,net);
