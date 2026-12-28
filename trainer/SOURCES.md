@@ -1,4 +1,4 @@
-# 脉场 2.1 的数据与素材
+# 脉场 2.2 的数据与素材
 
 核对日期为 2026 年 12 月 28 日（北京时间）。此版本在本机独立运行，不读游戏进程，不从网络同步平衡性改动。下表列出实际用于练习的数值。后续更新应先看公告，再对照对应模式和自己的靶场记录。
 
@@ -8,6 +8,18 @@
 2. 以 [EA Cipher 更新说明](https://www.ea.com/games/apex-legends/apex-legends/news/cipher-patch-notes)和 [12 月 9 日更新](https://store.steampowered.com/news/app/1172470/view/708916870625886401)核对平衡调整。C.A.R. 直击基值用 13，复仇女神四档弹匣用 16、20、24、28。[12 月 15 日更新](https://store.steampowered.com/news/app/1172470/view/675140507765047307)说明排位分段和季中平衡补丁时间各自独立。
 3. 逐枪页面链接到 [TTKDB 武器资料](https://apex-legends.ttkdb.com/en/armory)。[字段说明](https://apex-legends.ttkdb.com/en/sources)用于区分连发内射速、轮次间隔、初速和重力等。另参考[社区中文数据库](https://tools.skycraft.cn/apex/zh-Hant/database)。社区数据可能滞后或单位不同。这里只取数值与独立计算结果，未包含网站页面、贴图、游戏文件、弹孔图或原始轨迹。
 4. 个人校准只在当前设备生效。后坐用「趋势拟合」「参数估算」「个人描点」三种标签区分。物理和输入测试检查内部一致性，不能验证与在线游戏逐帧相同。
+
+## 2.2 目标补偿的依据与假设
+
+**已公开的改动**　[EA Shockwave 更新说明](https://www.ea.com/games/apex-legends/apex-legends/news/shockwave-patch-notes)列出的 PC 手柄降幅为 25%，主机跨入 PC 对局的降幅另列。[官方关于 RC 滤波与抖动的公告](https://store.steampowered.com/news/posts/?appids=1172470&enddate=1783965170&feed=steam_community_announcements)明确禁止用这类手段操纵辅瞄或后坐。脉场只消费当前窗口的输入，计算本地白模与训练视角的相对运动，不向其他程序发送输入，也无法检查手柄固件。
+
+**社区观察**　[PC 与主机横移对照](https://www.reddit.com/r/apexlegends/comments/1ymg6ay/proof_that_120hz_console_aimassist_is_neither_04/)与[手柄社区讨论](https://forum.gamer.com.tw/Co.php?bsn=36072&sn=61843)为 0.30 的 PC 训练上限提供参考。[社区分项测试](https://www.reddit.com/r/CompetitiveApex/comments/14xwg5y)和[中文跟动演示](https://www.bilibili.com/video/BV1fC4y1c7Ej/)把转向减速与旋转跟随分开。[相对运动演示说明](https://www.youtube.com/watch?v=Te0bpjClJZ0)讨论同向走位与距离。测试版本、平台和方法不同，不能由此确定当前版本完整的内部曲线。
+
+**脉场的近似**　PC 训练预设把手动减速和旋转跟随分开。气泡中心的开镜基础转速最多减慢 30%，旋转部分最多补上目标角速度的 0.30。主机、跨平台、自定义预设单独保留。手柄两杆经过中心校正、死区与外部阈值处理后，取较大的有效行程。3% 以内不启用目标补偿，3% 到 6% 平滑过渡。这段范围用于避免中位小幅噪声误触发，保留原手动视角输入。
+
+相对速度取垂直于双方水平连线的横向速度差与实际升降速度差的合量，单位是米/秒。同向等速会抵消，反向横移会叠加。沿连线靠近不会单独触发跟随，走路的装饰性起伏也不计入。用目标角速度决定跟随方向，距离和倍率不会直接变成满效速度。仍需满足视野、距离、瞄具和当前输入条件。气泡边缘与主动反拉会削弱跟随。没有位置吸附或运动预测。
+
+公开资料未给出满效速度。默认 2.7 米/秒取自训练场基础横移速度 5.36 的约一半，可在 0.5 到 10.0 间调整。把当前速度与所设满效速度之比限制到 0 到 1 之间，记作 t。训练曲线取 t²(3−2t)。例如 PC 预设下，输入充分且无其他衰减时，1.35 米/秒对应 0.15，2.7 米/秒以上对应 0.30。试跟三档标称速度 1.35、3.00、5.36 米/秒与滑块相互独立，变向时靶子减速后折返。
 
 ## 2.1 水平转速与开镜校准
 

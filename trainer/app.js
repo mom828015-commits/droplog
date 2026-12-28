@@ -1,6 +1,6 @@
 import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,lookTitle,lookStick,turnRate} from './controls.js';
-import {Drill,drills,weapons,ranges,lengths} from './simulation.js';
+import {Drill,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
 import {Arena} from './arena.js';
 import {Sound,Hud,clock} from './hud.js';
 import {levels,caps,key,button,configPage,display,sections,meter,timing,mapping,fmt,blocked,describe,shownValue} from './settings.js';
@@ -110,7 +110,7 @@ function home(f=0){
  <div class="direct"><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.1</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.2</span></div>
  </section>`,f);
  choose(f);
 }
@@ -363,11 +363,12 @@ function recap(r,archived=false){
  <div><div class="score">${r.score}</div><span class="mini">${note}</span></div></div>
  <div class="four">${stats.map(([a,b])=>`<div class="stat"><small>${a}</small><b>${b}</b></div>`).join('')}</div>
  <div class="topLabel">每 2 秒造成的伤害　/　最近 ${r.chart.length} 段</div><div class="chart">${r.chart.map(n=>`<i style="height:${Math.max(1,n*100/max)}%" title="${n}"></i>`).join('')}</div>
- <div class="coach">${r.version===2?'目标补偿 '+r.assistSec+' 秒　·　跟随 '+r.assistArc+'°　·　近战 '+r.melee+' 次<br>':''}${coach(r)}</div>
+ <div class="coach">${r.version===2?'目标补偿 '+r.assistSec+' 秒　·　跟随 '+r.assistArc+'°'+(Number.isFinite(r.fullSec)?'　·　满效 '+r.fullSec+' 秒':'')+'　·　近战 '+r.melee+' 次<br>':''}${coach(r)}</div>
  <div class="row">${archived?button('backlist','返回记录','B',true)+button('remove','删除本条'):button('start','再来一轮','A',true)+button('repeat','同种子重试','X')+button('home','返回','B')}<span class="spacer"></span><span class="sub" id="nextTime">${archived?'历史记录':stored?'已保存到本机':config.record?'仅当前会话':'未开启成绩保存'}</span></div></section>`);
 }
 function finish(){
  if(!game||!active()&&view!=='pause')return;
+ if(game.trial||game.pace){pause();return}
  sound.play({kind:'end'});
  const r=game.result();r.primaryAlt=game.initial.alt;r.kind=game.customRun?game.key+'.changed':game.key;
  if(game.time<2||r.secs<2){home();toast('训练不足 2 秒，没有保存成绩。');return}
@@ -378,17 +379,19 @@ function finish(){
  again=config.autoNext?performance.now()+7500:0;
  recap(r);
 }
-function begin(repeat=false){
+function begin(repeat=false,pace=false){
  if(!repeat)seed=crypto.getRandomValues(new Uint32Array(1))[0]||1;
  again=0;count=2.9;runSettings=false;pausedMessage='';summary=null;
- game=new Drill(config,seed);game.initial={...config};game.key=signature(config);wasPad=!!p.source;modal=null;hud.reset();vent();
+ const run=pace?{...config,drill:1,stance:0,duration:3,distance:3,life:5,assistGuide:2}:config;
+ game=new Drill(run,seed);game.initial={...run};game.key=signature(run);wasPad=!!p.source;modal=null;hud.reset();vent();
+ if(pace)game.pace=paceAt(0);
  sound.open();sound.play({kind:'tick'});screen('count');
  $('#toast').classList.remove('show');
 }
 function pause(msg=''){
  if(!active()&&view!=='settings'&&view!=='pause'&&view!=='dialog')return;
  if(!game)return;
- if(game.trial){game=null;count=again=0;settings();return}
+ if(game.trial||game.pace){game=null;count=again=0;settings();if(msg)toast(msg);return}
  pausedMessage=msg;again=0;
  screen('pause',`<section class="sheet modal"><span class="eyebrow">PAUSED  /  ${clock(game.time)}</span><h2>已暂停</h2><p class="sub">${msg||drills[game.kind][0]+'　·　'+game.weapon.name}</p>
  <div class="stacked">${[['resume','继续','A',true],['settings','手感调校','Y'],['repeat','重新开始','X'],['finish','结束并结算'],['home','放弃本局，返回首页']].map(v=>button(...v)).join('')}</div></section>`);
@@ -450,6 +453,11 @@ function command(cmd){
   settings(4,sections[4][2].findIndex(([k])=>k===(i?'useOptic':'standardOptic')));
   all('.tabs .lensbank')[i]?.scrollIntoView({block:'start'});break;
  case 'audit':audit();break;
+ case 'pace':
+  if(runSettings){toast('请先结束当前训练，再进入横移试跟。');break}
+  begin(false,true);count=0;document.body.dataset.view=view='run';
+  if(!p.source)toast('接上手柄试跟，按 Esc 返回调校。');
+  break;
  case 'spin':
   if(runSettings){toast('请先结束当前训练，再从手感调校进入空场。');break}
   begin();game.startTrial();count=0;document.body.dataset.view=view='run';

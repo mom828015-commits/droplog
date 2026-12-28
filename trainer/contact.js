@@ -1,10 +1,18 @@
 // Stand-alone training only. Everything here operates on synthetic targets
 // owned by Drill. It has no access to capture, drivers, OS input or other apps.
-import {clamp,mix,deg,rad} from './controls.js';
+import {clamp,mix,deg} from './controls.js';
 import {isLong,scopeIndex} from './sights.js';
 import {ray} from './anatomy.js';
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const band=t=>{const v=clamp(t,0,1);return v*v*(3-2*v)};
+// Purely local model. The threshold is in tenths of a metre per second.
+// 2.7 m/s is about half this trainer's base strafe speed, not an EA constant.
+export const speedGain=(speed,fullSpeed)=>band(speed*10/fullSpeed);
+// A near-maximum fraction must not round up to the full mark in the HUD.
+export function gainText(value,cap){
+ if(value>0&&value<cap/100&&value*100>=cap-.5)return '<'+(cap/100).toFixed(2);
+ return value>0&&value<.005?'<0.01':value.toFixed(2);
+}
 export function envelope(c,b,dist,zoom){
  const range=mix(c.hipReach,250,zoom);
  const reach=band((dist-c.near*.1)/.48)*band((range-dist)/Math.max(.9,range*.053));
@@ -38,10 +46,16 @@ export function findContact(g){
   if(level>=low)continue;
   const on=Math.abs(ax)<.65&&!!ray(b,g.mx,g.eye,g.mz,dx,dy,dz,d+2);
   const relX=b.vx-g.vx,relDepth=g.vz-b.vz;
-  const omega=(relX*z-x*relDepth)/(d*d);
+  // Evaluate cross motion in world units before converting to radians.
+  // Running straight at a target does not count as crossing it. Moving
+  // together cancels, counter-strafing adds, and changing FOV cannot give
+  // extra tracking. Use the same signed motion for the final camera delta.
+  const lateral=(relX*z-x*relDepth)/d,verticalSpeed=b.cv-g.eyeSpeed;
+  const relativeSpeed=Math.hypot(lateral,verticalSpeed);
+  const omega=lateral/d;
   const radial=(x*relX+z*relDepth)/d;
-  const vomega=((b.cv-g.eyeSpeed)*d-(b.center-g.eye)*radial)/(d*d+(b.center-g.eye)**2);
-  best={b,d,ax:axTarget,ay,err,on,omega,vomega,env};low=level;
+  const vomega=(verticalSpeed*d-(b.center-g.eye)*radial)/(d*d+(b.center-g.eye)**2);
+  best={b,d,ax:axTarget,ay,err,on,omega,vomega,relativeSpeed,env};low=level;
  }
  return best;
 }
@@ -49,29 +63,29 @@ export function assistStep(g,u,ct,dt){
  const c=g.c,s=u.st;
  const eligible=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0);
  const w=eligible?band((1-ct.err)/.47)*ct.env.fade:0;
- const input=clamp(Math.max(s.r/.03,u.move.r/.15),0,1);
- // No positional snapping. Relative motion, including one's own lateral
- // movement, drives this component, and a stationary pair produces zero.
- const strength=w*band(input),rim=band((s.r-.68)/.30);
- // Preserve slowdown on a full sweep, while leaving the player free to
- // turn away. Predict no future positions and never use positional error
- // to steer. Fast relative crossings fade instead of pulling the camera.
- const relative=ct?Math.hypot(ct.omega,ct.vomega):0;
- const boundary=mix(.96,.49,g.zoom);
- const gate=1-band((relative-boundary*.84)/(boundary*1.10));
- // At the center of an ordinary ADS crossing the configured slowdown
- // also applies at the rim. Hip sweeps retain some breakaway speed.
- const friction=1-c.assist*.01*strength*(1-.16*rim*(1-g.zoom))*(.7+.3*gate);
- const oppose=ct&&s.x*ct.omega<0?band((Math.abs(s.x)-.12)/.58):0;
- const rotate=strength*c.adhere*.01*(1-.76*rim)*(1-.68*oppose)*gate;
- const x=rotate&&ct?clamp(ct.omega,-3.3,3.3)*rotate:0;
- const y=rotate&&ct?clamp(ct.vomega,-1.85,1.85)*rotate*.72:0;
- g.guided=!!(strength>.001&&(rotate>.0001||c.assist));
+ // No invented stick motion, no RC filtering or latch. This small eligibility
+ // band prevents centre noise from triggering assist. Keep the manual stick
+ // curve intact, including deliberate fine motion with a zero look dead zone.
+ const input=Math.max(s.r,u.move.r),intent=band((input-.03)/.03);
+ const relative=ct?.relativeSpeed||0,gate=speedGain(relative,c.fullSpeed);
+ const strength=w*intent,rim=band((s.r-.68)/.30);
+ const friction=1-c.assist*.01*strength*(1-.16*rim*(1-g.zoom));
+ // The look stick can deliberately break away. Never steer from positional
+ // error. The only source of angular motion here is the observed target delta.
+ const angular=ct?Math.hypot(ct.omega,ct.vomega):0;
+ const against=angular?-(s.x*ct.omega+s.y*(c.invert?-1:1)*ct.vomega)/angular:0;
+ const rotate=w*(c.adhere/100)*intent*gate*(1-band((against-.12)/.64));
+ const x=rotate?ct.omega*rotate:0,y=rotate?ct.vomega*rotate:0;
+ g.guided=friction<1||rotate>0;
  g.contact=ct;
- g.influence=strength;g.slow=1-friction;
+ g.influence=strength;g.slow=1-friction;g.relativeSpeed=relative;g.followGain=rotate;
+ const full=rotate>0&&gate===1&&rotate===c.adhere/100;
+ g.followFull=full;
  g.turnHelp=x;g.tipHelp=y;
  g.helpState=!c.targetComp?'补偿关闭':!u.hasPad||u.pointer?'手柄未接管':!ct?'等待目标':ct.b.plate?'圆靶无补偿':
-  ct.env.normalScale<=.001?'普通 8 档无补偿':ct.env.adsScale<=.001?'狙击镜无补偿':ct.env.enabled<=.001?'当前姿态关闭':ct.env.reach<=.001?'距离范围外':ct.err>=1?'气泡外':!input?'等待摇杆输入':g.guided?'气泡内':'无补偿';
+  g.meleeTime>0?'近战中':ct.env.normalScale<=0?'普通 8 档无补偿':ct.env.adsScale<=0?'狙击镜无补偿':ct.env.enabled<=0?'当前姿态关闭':ct.env.reach<=0?'距离范围外':ct.err>=1?'气泡外':!input?'等待摇杆输入':
+  !intent?'推杆量不足':!c.adhere?(c.assist?'仅减速':'无补偿'):!relative?'无相对移动':against>=.76?'反向脱离':full?'跟随满效':gate<1?'相对速度不足':intent<1?'轻推摇杆':against>.12?'反向减弱':ct.env.fade<1?'范围衰减':'气泡边缘';
  if(g.guided){g.helpTime+=dt;g.helpArc+=Math.hypot(x,y)*dt*deg}
- return {friction,x,y,extraFactor:1-strength*clamp((c.assist+c.adhere)/46,0,1)};
+ if(full)g.fullTime+=dt;
+ return {friction,x,y,extraFactor:1-clamp((strength*c.assist+rotate*100)/30,0,1)};
 }

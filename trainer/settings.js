@@ -1,8 +1,9 @@
 import {options,optics,curves,bounds,layoutFor,actions,pads,B,defaults,lookStick,labelKey,clamp,shape,response,axes,turnRate,scopeFactor} from './controls.js';
-import {drills,weapons,lengths,ranges,lives} from './simulation.js';
+import {drills,weapons,lengths,ranges,lives,paces} from './simulation.js';
 import {solutions,ratios,scopeIndex,groups,zoomRatio,rawFov,fov43,describeScreen,allowed} from './sights.js';
 import {bodyNames} from './anatomy.js';
 import {weaponFor,basis} from './armory.js';
+import {speedGain,gainText} from './contact.js';
 
 const on=['关闭','开启'],hold=['按住','切换'];
 export const levels=['入门','标准','进阶','极限'],caps=[0,60,120,144,240,165,360];
@@ -16,7 +17,7 @@ export const fmt={
  device:['自动选择','XInput 1','XInput 2','XInput 3','XInput 4','标准 USB / 蓝牙'],
  triggerMode:['无','默认','中','高','最大','自定义'],baseDead:['无','小','大'],moveZone:['小','大','无','自定义'],
  dynamic:on,autoReload:on,autoNext:on,shotDisplay:on,useOptic:on,invert:['关闭','反转'],record:on,alc:on,targetComp:on,meleeComp:on,standardOptic:on,
- compStyle:['PC 训练','主机训练','跨平台训练','轻量','自定义'],assistGuide:['关闭','显示范围','范围和读数'],grip:['标准','首发练习','空弹匣练习'],
+ compStyle:['PC · 0.30','主机训练','跨平台训练','轻量','自定义'],assistGuide:['关闭','显示范围','范围和读数'],grip:['标准','首发练习','空弹匣练习'],
  scopeMode:['录像标定','屏幕速度一致','转角一致','按标称倍率','旧版相对 1×'],body:bodyNames,outfit:['白色训练服','分片护甲'],alt:['基础','备用'],backupAlt:['基础','备用'],magLevel:['基础','白','蓝','紫'],barrel:['无','白','蓝','紫'],
  aspect:ratios,res:solutions.map(([w,h])=>w>0?w+' × '+h:w===0?'跟随窗口':'自定义'),fit:['拉伸铺满','保持比例','居中原大'],fovType:['游戏菜单','实际 4∶3 角度'],
  autoSprint:on,sprintHold:['按一下','按住'],assistHip:on,assistAds:on,assistHighHip:on,assistHighAds:on,responseCal:on,stickGuide:on,preview:on,smoothing:on,scatter:['正常随机','仅中心走势'],hpLabel:on,barrelHeat:on,coaching:on,opticTracking:on,
@@ -32,6 +33,8 @@ export function display(k,v,c){
  }
  if(c&&k==='res'&&c.aspect===8)return c.width+' × '+c.height;
  if(k==='near')return (v/10).toFixed(1)+' m';
+ if(k==='fullSpeed')return (v/10).toFixed(1)+' m/s';
+ if(k==='adhere')return (v/100).toFixed(2);
  if(k==='accent'&&v===4&&c)return '#'+c.sightRGB.toString(16).padStart(6,'0').toUpperCase();
  if(k==='aim'||k==='zoom'||k==='look'||/^s\d$/.test(k))return ['', '极低','低','预设','高','很高','超高','极高','疯狂'][v]+' ('+v+')';
  if(k==='preset'&&c?.preset===4&&!c.alc)return c.look+'–'+c.zoom+' '+curves[c.baseCurve]+(c.useOptic?' · 分镜':'');
@@ -62,8 +65,8 @@ export const sections=[
   ['optic','当前瞄准镜'],['@spin','空场试转'],['@audit','核对各镜转速'],['@film:1','用靶场录像测转速'],['@ads','单镜整圈计时'],['scopeMode','镜间换算'],['standardOptic','每个光学变焦等级的 ADS 灵敏度'],...groups.map((s,i)=>['s'+i,scopeLabel(i)]),
   ['useOptic','每个光学变焦等级的 ADS 灵敏度'],...groups.map((s,i)=>['o'+i,scopeLabel(i)])
  ]],
- ['目标补偿','只影响本地白模。减速在进入气泡后逐渐增加，跟随取决于相对运动和有效摇杆输入。数值用于训练对比。',[
-  ['targetComp','目标补偿'],['meleeComp','近战目标补偿'],['compStyle','目标补偿风格'],['assistGuide','气泡可视化'],['stickGuide','训练时显示摇杆'],['assist','气泡内减速'],['adhere','相对运动跟随'],['bubble','气泡尺寸'],['near','近距离截止'],['hipReach','腰射最远距离'],
+ ['目标补偿','仅用于本地白模，无 RC 滤波。贴住目标时右杆减速，双方相对移动越快，跟随越强。',[
+  ['targetComp','目标补偿'],['compStyle','训练预设'],['fullSpeed','跟随满效速度（估算）'],['@pace','横移试跟 · 不计成绩'],['assistGuide','气泡可视化'],['stickGuide','训练时显示摇杆'],['assist','气泡内减速'],['adhere','跟随系数上限'],['bubble','气泡尺寸'],['near','近距离截止'],['hipReach','腰射最远距离'],['meleeComp','近战目标补偿'],
   ['assistHip','低倍镜 · 腰射补偿'],['assistAds','低倍镜 · 开镜补偿'],['assistHighHip','狙击镜 · 腰射补偿'],['assistHighAds','狙击镜 · 开镜补偿许可']
  ]],
  ['武器与弹道','在武器库查看射击模式、后坐走势、飞行时间和参考来源。切换瞄具只影响观察和瞄准，子弹沿同一世界弹道运动。',[
@@ -97,6 +100,11 @@ export function describe(c,k){
  if(n)return n;
  if(k.startsWith('@film'))return '从本机选择录像。用稳定的水平转动估算，确认后才应用到训练器。';
  if(k==='@spin')return '接上手柄，在空场用当前武器测试腰射、开镜和变倍。水平满杆自动计圈，不保存成绩。';
+ if(k==='@pace')return '15 米白模每 4 秒换一档速度。试试跟它同向和反向走，观察左上角的跟随系数。菜单键或 Esc 返回。';
+ if(k==='compStyle')return 'PC 的跟随系数上限为 0.30。选择预设重设减速与跟随系数，保留你的满效速度。';
+ if(k==='fullSpeed')return '默认 2.7 m/s，训练估值。数值调低，慢移时更容易吃满跟随。调高则需要更快的相对移动。';
+ if(k==='assistGuide')return '选择「范围和读数」，查看双方的相对速度、实际跟随系数和未满效的原因。';
+ if(k==='adhere')return '0.30 表示最多跟随目标角速度的 30%。同速同向时没有旋转跟随。';
  if(k==='@audit')return '查看 25%、50% 和满杆时每种瞄具的水平转速。';
  if(k==='@trimzero')return optics[c.optic]+' 当前校正 '+(c['trim'+c.optic]/10).toFixed(1)+'%。只影响这支瞄具。';
  if(k==='alc'&&c.alc&&!c.yaw&&!c.extra&&!c.ayaw&&!c.aextra)return '高级速度全为零。关闭自定义视角控制即可回到普通档位。';
@@ -109,7 +117,7 @@ export function describe(c,k){
  if(k==='baseDead'||k==='dead')return '中间 '+c.dead+'% 的微小偏移会被忽略。死区越小，越早开始转动。';
  if(k==='triggerMode'||k==='trigger')return '超过 '+c.trigger+'% 行程时识别为按下。';
  if(/ramp|delay/.test(k))return c[k]+' 毫秒。延迟决定何时开始加速，渐进时间决定多久达到最大值。';
- if(k==='bubble'||k==='assist'||k==='adhere')return '这是脉场调校值。建议开气泡读数，用相同路线重复横移比较。';
+ if(k==='bubble'||k==='assist')return '气泡内减速独立于旋转跟随。可以对着静止白模左右扫过，单独比较减速。';
  if(k==='targetComp')return '使用手柄时生效。按下开火键不会自动把准星拉向目标。';
  if(k==='assistHighAds')return '保留本机的高倍补偿许可。狙击类瞄具在完全开镜时仍按无补偿练习。';
  if(k==='sprintHold')return '开启自动冲刺后，向前推杆即会冲刺。按一下模式松杆后停止冲刺。';
@@ -168,6 +176,21 @@ export function meter(c,p,step){
   label(i?'视角':'移动',x-12,16);const t=i?p.rt:p.lt;
   label(i?'RT':'LT',x-51,137);ctx.fillStyle='#2e434b';ctx.fillRect(x-23,128,74,8);ctx.fillStyle=teal;ctx.fillRect(x-23,128,74*t,8);
  }
+ const category=document.querySelector('.rail .on')?.dataset.cmd,follow=category==='tab:5';
+ const plateau=c.fullSpeed/10,axis=Math.max(6,Math.ceil(plateau*1.16));
+ const cap=c.targetComp?c.adhere:0;
+ if(follow){
+  label('跟随曲线',9,163);
+  label('上限 '+(cap/100).toFixed(2),187,163,teal);
+  const end=9+250*plateau/axis;
+  line(9,232,259,232);line(9,179,9,232);
+  line(end,175,end,232,'#ffffff50');
+  ctx.beginPath();ctx.moveTo(9,232);
+  for(let i=1;i<=80;i++)ctx.lineTo(9+250*i/80,232-53*(cap?speedGain(axis*i/80,c.fullSpeed):0));
+  ctx.lineWidth=2;ctx.strokeStyle=hot;ctx.stroke();ctx.lineWidth=1;
+  ring(end,cap?179:232,4,teal,true);
+  label(plateau.toFixed(1)+' m/s',clamp(end-20,14,199),211,teal);
+ }else{
  line(9,232,259,232);line(9,156,9,232);line(9,232,259,156,'#ffffff25');
  let a=9,b=232;
  for(let n=1;n<=65;n++){
@@ -177,11 +200,12 @@ export function meter(c,p,step){
  const input=Math.hypot(raw.x,raw.y);
  ring(9+250*Math.min(input,1),232-76*Math.hypot(st.x,st.y),4,teal,true);
  label('响应曲线',20,171);
+ }
  const rate=turnRate(c,{edge:true,x:1,y:0},0,9999).x,
  ads=turnRate(c,{edge:true,x:1,y:0},1,9999).x;
  document.getElementById('reading').innerHTML=`${p.source?(p.source==='XInput'&&step?'采样间隔 '+step.toFixed(1)+' ms':'手柄已连接'):'等待连接手柄'}<br>满杆腰射 ${+rate.toFixed(1)}°/s · 开镜 ${+ads.toFixed(1)}°/s<br>${optics[c.optic]} · ${curves[c.curve]} · 腰射 ${fov43(c)}°`;
  const d=describeScreen(c,innerWidth,innerHeight,devicePixelRatio);
- const keyInfo=document.querySelector('.rail .on')?.dataset.cmd==='tab:8'
+ const keyInfo=follow?(c.targetComp?'相对速度（m/s）→ 跟随系数　'+paces.map(v=>v+' → '+gainText(speedGain(v,c.fullSpeed)*(cap/100),cap)).join('　'):'目标补偿已关闭，试跟时仍可看相对速度。'):category==='tab:8'
   ?'水平视角 '+d.horizontal.toFixed(1)+'° · 垂直 '+d.vertical.toFixed(1)+'° · 拉伸 '+d.stretch.toFixed(3)+'×'+(d.capped?' · 已限制像素数':'')
   :mapping(c).slice(0,6).map(([l,k])=>k+' '+l).join('　');
  const el=document.getElementById('keys');if(el.textContent!==keyInfo)el.textContent=keyInfo;

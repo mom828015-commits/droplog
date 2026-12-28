@@ -2,13 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as pad from './controls.js';
-import {Drill,weapons,drills,ranges} from './simulation.js';
+import {Drill,weapons,drills,ranges,paceAt} from './simulation.js';
 import {timing,sections,display,mapping,blocked,configPage} from './settings.js';
 import {weaponFor,recoilStep,trajectory,projectPattern,spreadOffset,loadPath,basis,recoilKey,tunedPaths} from './armory.js';
 import {allowed,scopeIndex,groups,zoomSwap,solutions,compatible,resolutionList,matchResolution,viewFov,opticAngle,viewport,isLong,scopeFactor,zoomRatio,extraScale,opticScalar,fov43,rawFov,OpticDrive} from './sights.js';
-import {Locker,signature,measure,stepped,steady,equip} from './loadout.js';
+import {Locker,signature,measure,stepped,steady,equip,keep} from './loadout.js';
 import {place,ray} from './anatomy.js';
-import {envelope} from './contact.js';
+import {envelope,speedGain,gainText} from './contact.js';
 const {blank,defaults,B,advanceInput,mapPlay,turnRate,shape,lookStick,moveStick,layouts,rad,deg,fromProfile,options,sanitize,Input}=pad;
 const close=(a,b,t=.0001)=>assert.ok(Math.abs(a-b)<t,`${a} != ${b}`);
 const no=new Set(),make=(c,props={})=>mapPlay({...blank(),...props},c,no,no);
@@ -713,6 +713,117 @@ test('pixel estimator independently measures left and right turns with a fixed f
  }
 });
 
+function crossing(target,self=0,distance=3,zoom=0,options={},stick={lx:.8}){
+ const c=sanitize({...defaults,drill:2,distance,...options});
+ const g=new Drill(c);
+ g.zoom=zoom;g.targets[0].vx=target;g.vx=self;
+ g.look(make(c,{source:'XInput',...stick}),1/240);
+ return g;
+}
+test('PC correction grows smoothly to 0.30 and holds beyond the selected speed, even at close ADS',()=>{
+ for(const distance of [1,2,3,4])for(const ads of [0,1]){
+  let prev=0;
+  for(let i=0;i<=216;i++){
+   const speed=i*.05,g=crossing(speed,0,distance,ads),gain=g.followGain;
+   close(g.relativeSpeed,speed);
+   close(g.turnHelp,gain*speed/ranges[distance]);
+   assert.ok(gain>=prev-1e-12&&gain<=.3);
+   if(i>=54){close(gain,.3);assert.ok(g.followFull)}
+   if(i<54)assert.ok(!g.followFull);
+   prev=gain;
+  }
+ }
+ close(crossing(1.35).followGain,.15);
+ close(crossing(2.7,0,3,0,{fullSpeed:54}).followGain,.15);
+ close(crossing(2.7,0,3,0,{fullSpeed:15}).followGain,.30);
+ for(let full=5;full<=100;full++){
+  close(speedGain(0,full),0);close(speedGain(full/20,full),.5);close(speedGain(full/10,full),1);
+  assert.ok(speedGain(full/10-.0001,full)<1);
+ }
+});
+test('tracking uses signed cross motion, never camera speed, depth speed, gait or positional pull',()=>{
+ const same=crossing(4.8,4.8),counter=crossing(4.8,-4.8);
+ close(same.relativeSpeed,0);close(same.turnHelp,0);close(same.followGain,0);close(same.slow,.3);
+ close(counter.relativeSpeed,9.6);close(counter.followGain,.3);
+ close(crossing(0,3).turnHelp,-crossing(3).turnHelp);
+ close(crossing(-3).turnHelp,-crossing(3).turnHelp);
+ const g=crossing(3),b=g.targets[0],u=make(g.c,{source:'XInput',rx:.1});
+ b.x=9;b.z=-12;b.vx=3;b.vz=-4;g.yaw=Math.atan2(9,12)-.005;
+ g.look(u,.004);close(g.relativeSpeed,0);close(g.turnHelp,0);close(g.tipHelp,0);close(g.slow,.30);
+ b.vx=4;b.vz=3;g.look(u,.004);close(g.relativeSpeed,5);close(g.turnHelp,.3*5/15);
+ g.vx=4;g.vz=3;
+ const strafe=make(g.c,{source:'XInput',lx:.75});
+ for(let i=0;i<60;i++){b.phase+=.08;place(b,0,0,1/240);g.look(strafe,1/240);assert.ok(g.contact.err<.5);close(g.tipHelp,0);close(g.turnHelp,0)}
+ b.y+=.015;place(b,0,0,.004);g.look(strafe,.004);
+ close(g.relativeSpeed,3.75);assert.ok(g.tipHelp>0);close(g.turnHelp,0);
+});
+test('no synthetic activation at rest, on drift, after stick release, or with mouse input',()=>{
+ for(const stick of [{},{rx:.02},{lx:.14},{lt:1,rt:1,buttons:B.rt|B.lt}]){
+  const g=crossing(5,0,3,0,{},stick);
+  close(g.turnHelp,0);close(g.slow,0);assert.ok(!g.guided);
+  if(stick.rx)assert.ok(g.yaw>0,'fine manual motion is preserved');
+ }
+ const g=crossing(5);assert.ok(g.followFull);
+ const u=make(g.c,{source:'XInput',rx:.08});
+ g.look(u,.004);close(g.followGain,.3);
+ for(const v of [make(g.c,{source:'XInput'}),{...u,pointer:{x:.2,y:0}},{...u,hasPad:false}]){
+  g.look(v,.004);assert.ok(!g.guided&&!g.followFull);close(g.turnHelp,0);close(g.tipHelp,0);
+ }
+ g.targets.length=0;g.look(u,.004);close(g.relativeSpeed,0);close(g.followGain,0);
+ const opposite=crossing(5,0,3,0,{},{rx:-1});
+ close(opposite.turnHelp,0);assert.ok(opposite.yaw<0&&opposite.slow>0);
+});
+test('the motion gate leaves the static brake, settings, and optic eligibility independent',()=>{
+ for(const z of [0,1]){
+  const fixed=crossing(0,0,2,z,{},{rx:.32}),fast=crossing(9,0,2,z,{},{rx:.32});
+  close(fixed.slow,.3);close(fixed.turnHelp,0);close(fixed.slow,fast.slow);
+  const disabled=crossing(9,0,1,z,{assist:0,adhere:0});
+  assert.ok(!disabled.guided);close(disabled.slow+disabled.followGain,0);
+ }
+ for(const opt of [4,5,6,10,11]){
+  const g=crossing(5,0,2,1,{weapon:21,optic:opt});
+  assert.ok(!g.guided&&!g.followFull);close(g.followGain,0);
+ }
+ const g=crossing(6,0,3,0,{assist:0}),u=make(g.c,{source:'XInput',lx:.9});
+ close(g.slow,0);assert.ok(g.followFull);
+ g.yaw=Math.atan2(g.contact.env.sx*.8,g.contact.d);g.look(u,1/240);
+ assert.ok(g.followGain>0&&g.followGain<.3&&!g.followFull);
+ g.yaw=.5;g.look(u,1/240);close(g.followGain,0);assert.ok(!g.guided);
+});
+test('speed follows the control slot, is clamped on import and separates comparable scores',()=>{
+ const legacy={...defaults,layout:4,assistGuide:2};delete legacy.fullSpeed;
+ const c=sanitize(legacy);assert.equal(c.fullSpeed,27);assert.equal(c.layout,4);
+ assert.ok(keep('fullSpeed'));assert.equal(display('fullSpeed',c.fullSpeed),'2.7 m/s');
+ assert.equal(display('adhere',c.adhere),'0.30');
+ assert.equal(sanitize({...legacy,fullSpeed:-4}).fullSpeed,5);
+ assert.equal(sanitize({...legacy,fullSpeed:1000}).fullSpeed,100);
+ assert.equal(sanitize({...legacy,adhere:50}).compStyle,4);
+ const id=signature(c);pad.updateSetting(c,'fullSpeed',52);assert.notEqual(signature(c),id);
+ pad.updateSetting(c,'compStyle',2);pad.updateSetting(c,'compStyle',0);
+ assert.deepEqual([c.assist,c.adhere,c.fullSpeed,c.layout],[30,30,52,4]);
+ assert.equal(fromProfile(profile42(),c).fullSpeed,52);
+ assert.equal(signature({...c,assistGuide:0}),signature(c));
+ for(const [v,label] of [[0,'0.00'],[.001,'<0.01'],[.15,'0.15'],[.297,'<0.30'],[.30,'0.30']])assert.equal(gainText(v,30),label);
+});
+test('three repeatable strafe speeds, smooth turnarounds, and full time are independent of render rate',()=>{
+ for(let i=0;i<3;i++){
+  const t=i*4;close(paceAt(t).vx,[1.35,3,5.36][i]);close(paceAt(t).x,0);
+  close(paceAt(t+1/(1<<i)).vx,0);
+  for(let j=1;j<400;j++){
+   const a=t+j*.01,h=1e-6;
+   close((paceAt(a+h).x-paceAt(a-h).x)/(2*h),paceAt(a).vx,.0001);
+  }
+ }
+ for(const hz of [30,60,120,144,165,240,360]){
+  const g=new Drill({...defaults,drill:1,distance:3,duration:3,life:5});
+  g.pace=paceAt(0);play(g,5,make(g.c),hz);
+  assert.ok(!g.guided);close(g.relativeSpeed,3,.002);
+  const fresh=new Drill({...defaults,drill:2,distance:3}),u=make(g.c,{source:'XInput',lx:.8});
+  fresh.targets[0].vx=4;
+  for(let i=0;i<hz;i++){fresh.yaw=0;fresh.look(u,1/hz)}
+  close(fresh.fullTime,1);close(fresh.result().fullSec,1);close(fresh.helpArc,.3*4/15*deg);
+ }
+});
 test('stationary crossing suppresses extra turn and resets acceleration only on local target contact',()=>{
  for(const [optic,expected] of [[9,37.2],[2,23.7],[3,17.5]]){
   const c=ref42(optic);c.drill=2;c.distance=3;

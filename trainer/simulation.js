@@ -19,6 +19,17 @@ const speeds=[.65,.91,1.12,1.31],normal=v=>Math.atan2(Math.sin(v),Math.cos(v));
 const rnd=(g,a,b)=>a+(b-a)*g.random();
 const median=a=>{if(!a.length)return null;const b=[...a].sort((x,y)=>x-y),i=(b.length-1)/2;return (b[Math.floor(i)]+b[Math.ceil(i)])*.5};
 const approach=(x,target,rate,dt)=>x+(target-x)*(1-Math.exp(-rate*dt));
+// Each four-second leg starts and ends at the centre. Fixed speeds make an
+// A/B trial repeatable even when changing the user's full-speed threshold.
+export const paces=[1.35,3,5.36];
+export function paceAt(t,out={}){
+ const stage=Math.floor(t/4)%paces.length,rate=1<<stage,speed=paces[stage];
+ const p=(t*rate)%4,sign=p<2?1:-1,d=p%2-1,edge=.16;
+ const v=clamp(-d/edge,-1,1);
+ const pos=1-(Math.abs(d)<edge?(edge+d*d/edge)*.5:Math.abs(d));
+ out.x=sign*speed/rate*pos;out.vx=sign*speed*v;out.speed=speed;out.stage=stage;
+ return out;
+}
 export class Drill {
  constructor(c,seed=37464){
   this.c=syncConfig({...c});this.primary=c.weapon;this.slot=0;
@@ -28,6 +39,7 @@ export class Drill {
   this.lens=new OpticDrive(this.c);this.adsHold=0;this.stickX=0;this.stickY=0;this.eyeSpeed=0;this.spin=0;this.power=0;
   this.savedEnergy=0;this.cool=0;this.loadHold=0;this.swapTotal=1;this.loadTotal=1;
   this.slow=0;this.helpTime=0;this.turnHelp=0;this.tipHelp=0;this.helpArc=0;this.influence=0;this.meleeTime=0;
+  this.fullTime=0;this.relativeSpeed=0;this.followGain=0;
   this.clearTrigger();
   this.seed=seed;this.randomState=seed>>>0||1;
   this.time=0;this.duration=lengths[c.duration];this.left=this.duration;
@@ -77,6 +89,11 @@ export class Drill {
  stepBot(b,dt){
   if(!b.live){if(this.time>=b.when)this.spawn(b.i);return}
   b.flash=Math.max(0,b.flash-dt*8);
+  if(this.pace){
+   const p=paceAt(this.time,this.pace);
+   b.x=p.x;b.vx=p.vx;b.phase+=Math.abs(b.vx)*dt*2.43;
+   place(b,this.mx,this.mz,dt);return;
+  }
   const k=this.kind;
   if(k===2||k===5||this.c.botStyle===3||this.c.stance===3){
    b.vx=b.vz=0;
@@ -97,7 +114,9 @@ export class Drill {
   const speed=(k===3?1.8:k===1?4.15:5.22)*this.speed*drift*(1-b.duck*.38);
   b.vx=approach(b.vx,b.dir*speed,k===1?8:18,dt);
   b.vz=(k===4||k===0)?Math.sin(this.time*2+b.id)*1.8*this.speed:0;
-  b.x+=b.vx*dt;b.z=clamp(b.z+b.vz*dt,b.homeZ-1,b.homeZ+.95);
+  const nz=b.z+b.vz*dt;
+  b.x+=b.vx*dt;b.z=clamp(nz,b.homeZ-1,b.homeZ+.95);
+  if(b.z!==nz)b.vz=0;
   if(b.y>0||b.vy>0){b.vy-=16*dt;b.y+=b.vy*dt;if(b.y<=0){b.vy=0;b.y=0}}
   b.phase+=Math.abs(b.vx)*dt*2.43;place(b,this.mx,this.mz,dt);
  }
@@ -458,7 +477,7 @@ export class Drill {
   const score=round((s.damage+(this.kind===5?s.kills*95:s.kills*24))*(.75+accuracy*.0025+follow*.002));
   const chart=this.history.slice();
   if(this.elapsedChart>.03||s.damage>this.lastPoints)chart.push(s.damage-this.lastPoints);
-  return {ts:Date.now(),seed:this.seed,drill:this.kind,gun:this.primary,version:2,assistSec:Math.round(this.helpTime*10)/10,assistArc:Math.round(this.helpArc),melee:s.melee,tier:this.c.level,duration:this.duration,assist:this.c.assist,score,secs:round(secs),accuracy:round(accuracy*10)/10,follow:round(follow*10)/10,
+  return {ts:Date.now(),seed:this.seed,drill:this.kind,gun:this.primary,version:2,assistSec:Math.round(this.helpTime*10)/10,assistArc:Math.round(this.helpArc),fullSec:round(this.fullTime*10)/10,fullSpeed:this.c.fullSpeed,melee:s.melee,tier:this.c.level,duration:this.duration,assist:this.c.assist,score,secs:round(secs),accuracy:round(accuracy*10)/10,follow:round(follow*10)/10,
    shots:s.shots,hits:s.hits,heads:s.heads,kills:s.kills,damage:s.damage,streak:s.best,move:round(s.steps*100/secs),delay:round(median(this.latencies)||0),chart:chart.slice(-46)};
  }
 }

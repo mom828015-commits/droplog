@@ -26,7 +26,9 @@ export function allocate(b,c){
 }
 function joint(j,i,x,y,z){j[3*i]=x;j[3*i+1]=y;j[3*i+2]=z}
 export function place(b,eyeX,eyeZ,dt=0){
- const old=b.center||0;
+ // Ignore cosmetic gait bob when deriving the vertical tracking velocity.
+ // Only jumping, falling and changing stance move the reference height.
+ const old=b.referenceHeight;
  if(b.plate){b.center=b.headY=b.y+.52;b.lean=0;b.headX=0;b.hr=.295;b.halfY=.32;b.halfX=.32;b.mid=b.center;b.cv=0;return}
  const h=b.size,w=b.wide,j=b.skeleton;
  const walking=Math.min(1,Math.abs(b.vx)*.225),phase=b.phase||0;
@@ -79,7 +81,8 @@ export function place(b,eyeX,eyeZ,dt=0){
  b.headX=lean;b.headY=b.y+skull+.09*h;b.hr=.124*b.thick;
  b.center=b.y+chest+.004*h;b.mid=(b.headY+b.hr+b.y)*.5;
  b.halfY=(b.headY+b.hr-b.y)*.5;b.halfX=.323*w;
- b.cv=dt>.00001&&old?clamp((b.center-old)/dt,-8,8):0;
+ b.referenceHeight=b.y+(1.308-(.495*.89+.057)*duck)*h;
+ b.cv=dt>.00001&&old!==undefined?clamp((b.referenceHeight-old)/dt,-8,8):0;
 }
 // Ray-capsule first-entry parameter. Input ray is unit length, returned t is
 // physical metres along the ray. This catches fast shots between physics ticks.

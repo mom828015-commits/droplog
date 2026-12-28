@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.6 -ValidateOnly -Version 5.4.6
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.7 -ValidateOnly -Version 5.4.7
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -117,9 +117,9 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          5.4.6 随附脉场 2.1。完整解压，先退出游戏并停录，再从跃点的「手柄练枪」或 PulseRange.exe 启动。按 Y 进入「瞄准镜」，可以在空场试转、核对满杆和半杆速度。原有按键布局保留。
+          5.4.7 随附脉场 2.2，保留现有键位和分镜校正。先退出游戏并停录，从「手柄练枪」或 PulseRange.exe 启动。按 Y 进入「目标补偿 → 横移试跟」，比较同向和反向横移。菜单键或 Esc 返回，试跟不计成绩。
 
-          调整了开镜、变倍、镜框和分划。修正旧档导入备用高级速度全零时的误填。支持在本机用静音靶场录像测转速，确认后只应用到腰射或所选镜头。已用一组 4–2 线性数据校对 1×、2×、3×、4×、8× 的水平满杆速度。6×、10× 按模型估算，手柄与补偿表现受设备和设置影响。使用方法和限制见 trainer/README.md 和 trainer/SOURCES.md。
+          PC 预设的跟随上限为 0.30，跟随会随相对速度逐步增强，右杆减速单独调节。默认满效速度 2.7 米/秒是训练估值，可在 0.5 到 10.0 米/秒之间调整。只用于本地白模，不添加 RC 滤波或摇杆抖动。使用方法和限制见 trainer/README.md 和 trainer/SOURCES.md。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

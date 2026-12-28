@@ -1,5 +1,6 @@
 import {clamp,mag,optics,layoutFor,labelKey} from './controls.js';
 import {drills} from './simulation.js';
+import {gainText} from './contact.js';
 import {isLong,zoomSwap} from './sights.js';
 import {projectPattern,sprayCone} from './armory.js';
 import {deg,rad} from './controls.js';
@@ -345,6 +346,14 @@ export class Hud {
    text(controls,x,h-pad-25*u,15,white,'center');
    return;
   }
+  if(g.pace){
+   const p=g.pace;
+   rect(x-173*u,pad,346*u,60*u);
+   text(['慢移','横移','快速变向'][p.stage]+'　'+p.speed.toFixed(2)+' m/s',x,pad+20*u,17,white,'center');
+   text('每 4 秒换速　·　试跟不计成绩',x,pad+43*u,13,'#bdd3d5','center');
+   rect(x-154*u,h-pad-44*u,308*u,44*u);
+   text('试试与白模同向走，再反向走',x,h-pad-22*u,15,white,'center');
+  }else{
   rect(x-173*u,pad,346*u,60*u);
   text('命中率',x-116*u,pad+16*u,12,'#b9cece','center');
   text(s.shots?Math.round(100*s.hits/s.shots)+'%':'—',x-116*u,pad+40*u,22,teal,'center');
@@ -352,8 +361,9 @@ export class Hud {
   text('伤害',x+116*u,pad+16*u,12,'#b9cece','center');text(s.damage,x+116*u,pad+40*u,22,white,'center');
   for(const i of [-1,1])line(x+i*68*u,pad+14*u,x+i*68*u,pad+46*u,'#45616b',1);
   if(g.duration>0)rect(x-166*u,pad+58*u,332*u*(g.left/g.duration),3*u,hot,2);
+  }
   rect(pad,pad,176*u,37*u);
-  text(drills[g.kind][0],pad+14*u,pad+19*u,15);
+  text(g.pace?'横移试跟':drills[g.kind][0],pad+14*u,pad+19*u,15);
   text(g.distance+' m',pad+161*u,pad+19*u,14,teal,'right');
   const t=h-pad;
   const wep=g.weapon;
@@ -381,9 +391,18 @@ export class Hud {
    rect(left+80*u,t-116*u,73*u*m,5*u,g.overheat?hot:teal,1);
   }
   if(g.c.assistGuide===2){
-   rect(pad,pad+44*u,197*u,57*u);
-   text(g.helpState||'等待输入',pad+13*u,pad+61*u,14,g.guided?teal:white);
-   text('减速 '+Math.round(g.slow*100)+'%　跟随 '+(Math.hypot(g.turnHelp,g.tipHelp)*deg).toFixed(1)+'°/s',pad+13*u,pad+84*u,12,'#c5d7da');
+   const gain=g.followGain,ratio=g.c.adhere?clamp(gain*100/g.c.adhere,0,1):0;
+   const tint=g.followFull?teal:'#ffd292';
+   rect(pad,pad+44*u,220*u,96*u);
+   text(g.helpState||'等待输入',pad+13*u,pad+62*u,14,gain?tint:white);
+   const level=gainText(gain,g.c.adhere);
+   text('跟随 '+level,pad+207*u,pad+62*u,14,tint,'right');
+   rect(pad+13*u,pad+77*u,194*u,4*u,'#3f5760',2);
+   if(ratio)rect(pad+13*u,pad+77*u,194*u*ratio,4*u,tint,2);
+   text('相对速度',pad+13*u,pad+99*u,13,white);
+   text(g.relativeSpeed.toFixed(2)+' / '+(g.c.fullSpeed/10).toFixed(1)+' m/s',pad+207*u,pad+99*u,13,white,'right');
+   text('减速 '+Math.round(g.slow*100)+'%',pad+13*u,pad+122*u,12,'#c5d7da');
+   text('跟随 '+(Math.hypot(g.turnHelp,g.tipHelp)*deg).toFixed(1)+'°/s',pad+207*u,pad+122*u,12,'#c5d7da','right');
   }
   if(g.c.stickGuide){
    const px=w-pad-53*u,py=pad+100*u;
@@ -398,7 +417,7 @@ export class Hud {
   text('击破  '+s.kills+'       连中  '+g.streak,pad+15*u,t-42*u,15);
   text((g.sliding?'滑行':!g.grounded?'腾空':g.crouch>.52?'蹲伏':'移动')+'   '+g.speedNow.toFixed(1)+' m/s',pad+15*u,t-19*u,13,teal);
   rect(w-pad-187*u,pad,187*u,34*u);
-  text('菜单 / Esc  暂停',w-pad-172*u,pad+18*u,13);
+  text(g.pace?'菜单 / Esc  返回':'菜单 / Esc  暂停',w-pad-172*u,pad+18*u,13);
   text((fps||'—')+' FPS',w-pad-13*u,pad+18*u,13,teal,'right');
   if(g.kind===2){
    const X=pad+79*u,Y=t-164*u;
