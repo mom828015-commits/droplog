@@ -1,8 +1,8 @@
 # Local packaging only. This script does not create tags, publish or contact GitHub.
-# ./release.ps1 -Repository owner/repo -Tag v5.4.4 -ValidateOnly -Version 5.4.4
+# ./release.ps1 -Repository owner/repo -Tag v5.4.5 -ValidateOnly -Version 5.4.5
 # ./trainer/build.ps1 -Output .
 # ./src/build.ps1 -WithTrainer -Repository owner/repo
-# ./release.ps1 -Repository owner/repo -Tag v5.4.4
+# ./release.ps1 -Repository owner/repo -Tag v5.4.5
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Repository,
@@ -18,7 +18,7 @@ if ($Repository -cnotmatch '\A[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?/[a-z
     throw 'Expected owner/repo without a URL or .git suffix.'
 }
 if ($Tag -cnotmatch '\Av(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}\z') {
-    throw 'Expected a stable release tag such as v5.4.4.'
+    throw 'Expected a stable release tag such as v5.4.5.'
 }
 $expected = $Tag.Substring(1)
 foreach ($part in $expected.Split('.')) {
@@ -56,7 +56,7 @@ if (!(Test-Path -LiteralPath $marker -PathType Leaf) -or
 
 $practiceExe = Join-Path $PSScriptRoot 'PulseRange.exe'
 $practice = [Reflection.AssemblyName]::GetAssemblyName($practiceExe)
-if ($practice.Name -cne 'PulseRange' -or $practice.Version.ToString() -cne '1.0.0.0') { throw 'Unexpected trainer assembly.' }
+if ($practice.Name -cne 'PulseRange' -or $practice.Version.ToString() -cne '2.0.0.0') { throw 'Unexpected trainer assembly.' }
 $expectedTrainerHash = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'practice.sha256'))
 if ($expectedTrainerHash -cne (Get-FileHash -LiteralPath $practiceExe -Algorithm SHA256).Hash) { throw 'Rebuild the app with the current trainer.' }
 $compiled = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
@@ -68,7 +68,7 @@ try {
 # Allowlist individual files. Never archive a working directory, a WebView profile,
 # a private dataset or a recording folder.
 $files = @(
-    'Droplog.exe', 'PulseRange.exe', 'trainer/README.md', 'trainer/THREE-LICENSE.txt', 'LICENSE', 'README.md', 'SECURITY.md',
+    'Droplog.exe', 'PulseRange.exe', 'trainer/README.md', 'trainer/SOURCES.md', 'trainer/THREE-LICENSE.txt', 'LICENSE', 'README.md', 'SECURITY.md',
     'third_party/WebView2/LICENSE.txt', 'third_party/WebView2/NOTICE.txt',
     'plugin/community.schema.json', 'plugin/guide.json', 'plugin/checklist.json', 'plugin/training.json'
 )

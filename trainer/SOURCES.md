@@ -1,0 +1,79 @@
+# 脉场 2.0 的数据与素材
+
+核对日期为 2026 年 12 月 28 日（北京时间）。此版本在本机独立运行，不读游戏进程，不从网络同步平衡性改动。下表列出实际用于练习的数值。后续更新应先看公告，再对照对应模式和自己的靶场记录。
+
+## 核对顺序
+
+1. [EA 枪支和武器指南](https://help.ea.com/zh/articles/apex-legends/guns-and-weapons/)用于核对枪名、基本类别和双持组合。按独立武器计 29 件，额外 12 种练习模式包含双持、单发、充能和历史配置。它们的获取方式、装备和赛季可用性在训练中简化。
+2. 以 [EA Cipher 更新说明](https://www.ea.com/games/apex-legends/apex-legends/news/cipher-patch-notes)和 [12 月 9 日更新](https://store.steampowered.com/news/app/1172470/view/708916870625886401)核对平衡调整。C.A.R. 直击基值用 13，复仇女神四档弹匣用 16、20、24、28。[12 月 15 日更新](https://store.steampowered.com/news/app/1172470/view/675140507765047307)说明排位分段和季中平衡补丁时间各自独立。
+3. 逐枪页面链接到 [TTKDB 武器资料](https://apex-legends.ttkdb.com/en/armory)。[字段说明](https://apex-legends.ttkdb.com/en/sources)用于区分连发内射速、轮次间隔、初速和重力等。另参考[社区中文数据库](https://tools.skycraft.cn/apex/zh-Hant/database)。社区数据可能滞后或单位不同。这里只取数值与独立计算结果，未包含网站页面、贴图、游戏文件、弹孔图或原始轨迹。
+4. 个人校准只在当前设备生效。后坐用「趋势拟合」「参数估算」「个人描点」三种标签区分。物理和输入测试检查内部一致性，不能验证与在线游戏逐帧相同。
+
+## 控制器
+
+- [EA 关于目标补偿的说明](https://help.ea.com/zh/articles/apex-legends/aim-assist/)提供控制器、高级控制、目标补偿和近战目标补偿的操作关系。[EA Shockwave 公告](https://www.ea.com/games/apex-legends/apex-legends/news/shockwave-patch-notes)说明平台环境能影响强度。软件的 PC、主机、跨平台和轻量数值都是对比训练用的预设。
+- 普通档位参考[社区整理的转速表](https://www.reddit.com/r/CompetitiveApex/comments/wvr1w8/values_for_standard_sensitivities_from_vpk_files/)。以 4–3 为例，腰射水平和纵向基础角速度为 240、200 度每秒，满杆额外水平速度 220，渐进 300 毫秒。开镜基础为 110、75，额外为 30、30，延迟 250 毫秒，渐进 1 秒，再应用镜间换算和个人校正。普通 8 档停用该姿态的目标补偿参考[手柄社区反馈](https://www.reddit.com/r/ApexConsole/comments/1jf6qe9)和[另一组讨论](https://www.reddit.com/r/FPSAimTrainer/comments/z6az7a)。分腰射和分镜处理的细节为练习假设。
+- [社区视野换算](https://github.com/laborlaboratory-ops/apex-sens-calibrator/blob/main/docs/CALCULATION.md)用于核对基准角与视野缩放。游戏菜单刻度用 `70 × (1 + (刻度 − 70) × 0.01375)` 近似为 4∶3 水平参考角，本机读取到的 `cl_fovScale` 直接乘 70。1× 基准取 60 度，部分长枪机瞄用 55 度。默认根据视野半角正切计算各倍率相对 1× 的缩放。倍率组、死区、曲线、加速、切镜插值和配置编号均可随版本或设备有差异。
+- [社区距离测试](https://www.reddit.com/r/CompetitiveApex/comments/s8d0bp)用于设定初值。气泡由靶子身形、姿势、距离、瞄具、输入和双方相对运动共同决定。狙击类 6×、4–8×、4–10×、6–10× 在完全开镜后停用目标补偿。高倍许可可影响过渡段。2–4× 属普通镜。没有摇杆输入时不驱动跟随。摇杆和键盘同时使用时暂时停用。
+- 姿态、动画、命中区域、追枪缓和、振动和动作时序均由训练器独立实现。想贴近个人习惯，先确认曲线、分镜和视野，再用同一地标测腰射和各镜满杆转速。一次只改一个参数，保留对照方案。
+
+## 逐枪参考
+
+速度以米每秒计，弓取满弓。重力列为无量纲系数，弓另采用分段模型。基础弹量为初始容量或热容量。备用练习模式与基础模式共用部分参数，表内链接指向最接近的公开条目。莫桑比克单持和 RE-45 全自动仅作为练习变体。
+
+| 武器及模式 | 动作 | 弹速 | 重力 | 基础容量 | 后坐 |
+| --- | --- | ---: | ---: | ---: | --- |
+| [R-99 冲锋枪](https://apex-legends.ttkdb.com/en/weapons/r-99) | 全自动 | 482.6 | 1.2 | 18 | 趋势拟合 |
+| [R-301 卡宾枪](https://apex-legends.ttkdb.com/en/weapons/r-301) | 全自动 | 736.6 | 1.3 | 21 | 趋势拟合 |
+| [R-301 卡宾枪 · 单发](https://apex-legends.ttkdb.com/en/weapons/r-301) | 单发 | 736.6 | 1.3 | 21 | 趋势拟合 |
+| [和平捍卫者](https://apex-legends.ttkdb.com/en/weapons/peacekeeper) | 单发 | 508.0 | 1 | 5 | 参数估算 |
+| [辅助手枪](https://apex-legends.ttkdb.com/en/weapons/wingman) | 单发 | 457.2 | 1.2 | 5 | 参数估算 |
+| [辅助手枪 · 双持](https://apex-legends.ttkdb.com/en/weapons/wingman-akimbo) | 2 连发 | 457.2 | 1.2 | 10 | 参数估算 |
+| [VK-47 平行步枪](https://apex-legends.ttkdb.com/en/weapons/flatline) | 全自动 | 609.6 | 1.3 | 19 | 趋势拟合 |
+| [VK-47 平行步枪 · 单发](https://apex-legends.ttkdb.com/en/weapons/flatline) | 单发 | 609.6 | 1.3 | 19 | 趋势拟合 |
+| [哈沃克步枪](https://apex-legends.ttkdb.com/en/weapons/havoc) | 预热 | 774.7 | 1.15 | 18 | 趋势拟合 |
+| [赫姆洛克](https://apex-legends.ttkdb.com/en/weapons/hemlok) | 3 连发 | 698.5 | 1.3 | 21 | 趋势拟合 |
+| [赫姆洛克 · 单发](https://apex-legends.ttkdb.com/en/weapons/hemlok) | 单发 | 698.5 | 1.3 | 21 | 趋势拟合 |
+| [复仇女神](https://apex-legends.ttkdb.com/en/weapons/nemesis) | 4 连发 | 787.4 | 1.15 | 16 | 参数估算 |
+| [转换者](https://apex-legends.ttkdb.com/en/weapons/alternator) | 全自动 | 482.6 | 1.2 | 18 | 趋势拟合 |
+| [转换者 · 双管](https://apex-legends.ttkdb.com/en/weapons/alternator-dual) | 双管 | 482.6 | 1.2 | 18 | 趋势拟合 |
+| [C.A.R. 冲锋枪](https://apex-legends.ttkdb.com/en/weapons/car) | 全自动 | 457.2 | 1.15 | 20 | 趋势拟合 |
+| [猎兽冲锋枪](https://apex-legends.ttkdb.com/en/weapons/prowler) | 5 连发 | 457.2 | 1.2 | 20 | 趋势拟合 |
+| [电能冲锋枪](https://apex-legends.ttkdb.com/en/weapons/volt) | 全自动 | 508.0 | 1.05 | 20 | 趋势拟合 |
+| [专注轻机枪](https://apex-legends.ttkdb.com/en/weapons/devotion) | 渐速 | 850.9 | 1.4 | 36 | 趋势拟合 |
+| [L-STAR 能量机枪](https://apex-legends.ttkdb.com/en/weapons/l-star) | 过热 | 609.6 | 0.5 | 22 | 趋势拟合 |
+| [M600 喷火](https://apex-legends.ttkdb.com/en/weapons/spitfire) | 全自动 | 698.5 | 1.4 | 35 | 趋势拟合 |
+| [暴走轻机枪](https://apex-legends.ttkdb.com/en/weapons/rampage) | 全自动 | 673.1 | 1.4 | 28 | 趋势拟合 |
+| [暴走轻机枪 · 充能](https://apex-legends.ttkdb.com/en/weapons/rampage-energized) | 全自动 | 673.1 | 1.4 | 28 | 趋势拟合 |
+| [G7 侦察枪](https://apex-legends.ttkdb.com/en/weapons/g7-scout) | 单发 | 736.6 | 1.4 | 10 | 趋势拟合 |
+| [三重式狙击枪](https://apex-legends.ttkdb.com/en/weapons/triple-take) | 单发 | 787.4 | 1.4 | 6 | 参数估算 |
+| [30-30 连发枪](https://apex-legends.ttkdb.com/en/weapons/30-30-repeater) | 单发 | 711.2 | 1.4 | 6 | 趋势拟合 |
+| [波塞克 2.0](https://apex-legends.ttkdb.com/en/weapons/bocek-max) | 蓄力松开 | 711.2 | 1.5 | 1 | 参数估算 |
+| [波塞克 2.0 · 爆炸箭](https://apex-legends.ttkdb.com/en/weapons/bocek-energized) | 蓄力松开 | 711.2 | 1.5 | 1 | 参数估算 |
+| [长弓精确步枪](https://apex-legends.ttkdb.com/en/weapons/longbow-dmr) | 单发 | 787.4 | 1.3 | 6 | 参数估算 |
+| [哨兵狙击步枪](https://apex-legends.ttkdb.com/en/weapons/sentinel) | 单发 | 787.4 | 1.4 | 4 | 参数估算 |
+| [哨兵狙击步枪 · 充能](https://apex-legends.ttkdb.com/en/weapons/sentinel-energized) | 单发 | 787.4 | 1.4 | 4 | 参数估算 |
+| [充能步枪](https://apex-legends.ttkdb.com/en/weapons/charge-rifle) | 蓄能击发 | 863.6 | 1.15 | 6 | 参数估算 |
+| [充能步枪 · 连射](https://apex-legends.ttkdb.com/en/weapons/charge-rifle-selectfire) | 蓄能击发 | 863.6 | 1.15 | 6 | 参数估算 |
+| [克雷贝尔 .50](https://apex-legends.ttkdb.com/en/weapons/kraber) | 单发 | 749.3 | 1.4 | 4 | 参数估算 |
+| [EVA-8 自动霰弹枪](https://apex-legends.ttkdb.com/en/weapons/eva-8) | 全自动 | 406.4 | 1 | 8 | 参数估算 |
+| [敖犬霰弹枪](https://apex-legends.ttkdb.com/en/weapons/mastiff) | 单发 | 406.4 | 1 | 5 | 参数估算 |
+| [莫桑比克 · 双持](https://apex-legends.ttkdb.com/en/weapons/mozambique-akimbo) | 双持 | 254.0 | 1 | 10 | 参数估算 |
+| [莫桑比克 · 单持练习](https://apex-legends.ttkdb.com/en/weapons/mozambique-akimbo) | 全自动 | 254.0 | 1 | 5 | 参数估算 |
+| [P2020 手枪](https://apex-legends.ttkdb.com/en/weapons/p2020) | 单发 | 469.9 | 1 | 9 | 参数估算 |
+| [P2020 手枪 · 双持](https://apex-legends.ttkdb.com/en/weapons/p2020-akimbo) | 双持 | 469.9 | 1 | 18 | 参数估算 |
+| [RE-45 连发枪](https://apex-legends.ttkdb.com/en/weapons/re-45-burst) | 3 连发 | 558.8 | 1.05 | 15 | 趋势拟合 |
+| [RE-45 连发枪 · 全自动练习](https://apex-legends.ttkdb.com/en/weapons/re-45) | 全自动 | 495.3 | 1 | 20 | 趋势拟合 |
+
+## 模型与限制
+
+- `catalog.js` 保存版本快照，`armory.js` 补足模式和配件差异，`simulation.js` 计算真实经过的训练时间、动作与弹丸运动。参考速度以每单位 0.0254 米换算。平射飞行时间约为距离除以初速，下坠约为 `0.5 × 19.05 × 重力系数 × 秒数²`。19.05 m/s² 是本项目的基准假设。远距命中还受枪口方向、飞行中靶子移动和姿态改变影响。
+- 参照[社区弓速测量](https://www.reddit.com/r/apexlegends/comments/n8qwxm)与公开满弓数据，弓从弱拉 254 到满弓 711.2 m/s 插值。满弓约 0.1 和 0.2 秒换重力段，弱拉分段为估算。爆炸箭只计直击。30-30 用约 0.685 秒射击间隔。双持、双管、连发、热量、散布与装填为独立近似，实际平衡改动可能与表中有差异。
+- 16 件基础武器的中心走势按公开参考路径，以低维分段线性基拟合角度变化，联合约束累计位移、局部方向与末端偏移。其余 13 件使用基础反冲、波动范围、射击动作及独立参数估算。循环、随机偏差、缓和、回正、霰弹分布和配件效果均为模拟。弹着图不代表每一枪的实际落点。
+- 截图校准按原画幅、当前视野和瞄具把相邻弹孔反投影为角度增量，只替换已描点的部分。每段每轴不超过 15 度。按模式分开保存，缺失后段回到内置参数。校准段保留原始配件对个人样本的影响，避免再次套用稳定器。单次数据包含散布、顺序与手部误差。建议使用同配置多次复核。
+
+## 美术和代码许可
+
+- 训练人体使用 Quaternius 的 [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters) 免费 Standard 版中两份基础几何，作者标明 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。从 [CanvasPro 的同名素材目录](https://github.com/olccamy/CanvasPro/tree/master/assets/characters/quaternius/universal-base)核对 glTF 与二进制文件，仅取几何和骨骼。`figure.js` 合并手指等关节，量化顶点、法线、权重和索引。训练服、护甲、遮面头盔、动作、命中胶囊、武器外形和场地在训练器中制作。未引入游戏角色、模型、材质或语音。
+- 用于复核的 Git blob 标识如下。女性基模 glTF 为 `804aa3d3bbbd1977d31ec25c7dbf9a00705be49d`，bin 为 `6e6507c85a4993e97d31f187b4d0715af300400d`。男性基模 glTF 为 `7e4b5b57dca66cced9127b25a6f111a0919da00a`，bin 为 `54309de6c6ccad823a8ced11056f4013b197b1c6`。
+- [Three.js r180](https://github.com/mrdoob/three.js/tree/r180) 的两个模块按 [MIT 许可](THREE-LICENSE.txt)分发。WebView2 适用随包附带的 Microsoft 许可。Apex Legends 及武器名称用于说明对照关系。脉场为独立训练工具，与 EA、Respawn 及上述资料站无隶属关系。

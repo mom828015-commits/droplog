@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.4 -ValidateOnly -Version 5.4.4
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.5 -ValidateOnly -Version 5.4.5
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -117,9 +117,11 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          5.4.4 增加独立离线手柄训练器脉场。退出游戏后，从跃点首页或 PulseRange.exe 启动。建议完整解压两份程序。自动记录现在会核对模式、本人传奇和逐局净分，改善秒匹和小字补读。请核对单帧及暂存分数。
+          5.4.5 随附脉场 2.0。完整解压后，先退出游戏并停录，再从跃点的「手柄练枪」或 PulseRange.exe 启动。首页按左杆进入 29 件武器、12 种备用练习模式的武器库。按 Y 设置普通档位、高级视角、分镜、按键和画幅。
 
-          此构建不附带第三方图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
+          新增手柄按键向导、气泡读数、三种体型的白模、转速与个人截图校准。16 件基础武器采用趋势拟合，13 件按参数估算。训练场与游戏独立运行。数据、校准和限制请看压缩包内的 trainer/README.md 和 trainer/SOURCES.md。
+
+          此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 
           可用 PowerShell 的 Get-FileHash 核对 ZIP 文件，SHA-256 为 $hash 。
           "@

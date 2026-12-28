@@ -21,6 +21,10 @@
   go(B.rb);ok(c.drill===1&&c.weapon===1,'drill and gun selection');
   go(B.y);ok(a.view()==='settings','gamepad adjustment');
   await shot('settings');
+  cmd('tab:6');cmd('armory');await shot('armory');
+  ok(a.view()==='armory'&&all('.model').length===5,'AR gun shelf');
+  go(B.rb);go(B.down);go(B.left);await shot('armory2');ok(a.workshop.t.weapon===8&&a.workshop.t.optic===7,'category and sight');
+  go(B.b);cmd('tab:0');
   cmd('profile');await waitFor(()=>msg.profile,3300);
   log('profile response '+!!msg.profile);
   if(msg.profile?.values?.gamepad_aim_speed!==undefined){ok(a.view()==='dialog','profile preview');go(B.b);ok(c.preset===0,'preview did not change settings')}
@@ -30,7 +34,7 @@
   cmd('save');go(B.a);cmd('next:look');ok(c.look===5,'adjust');cmd('load');go(B.a);ok(c.look===4,'save and restore slot');
   send('narrow');await wait(370);cmd('tab:4');await shot('narrow');
   log('small '+innerWidth+'x'+innerHeight+' columns '+all('.tabs,.line').map(e=>e.scrollWidth-e.clientWidth).reduce((x,y)=>Math.max(x,y),0));
-  go(B.b);await shot('small');
+  go(B.b);await shot('small');go(B.ls);await shot('armSmall');cmd('bench:trace');await shot('markSmall');go(B.b);go(B.b);
   cmd('drill:0');cmd('start');a.forcePlay();
   ok(await waitFor(()=>a.view()==='run'),'opening countdown');
   await wait(1280);await shot('play');log('fps measured '+a.elapsed());go(B.b);ok(a.view()==='pause','pause and release');
@@ -63,7 +67,7 @@
   ok(c.layout===4&&c.bind_aim===1&&c.bind_fire===0,'custom bindings swapped');
   cmd('prev:bind_aim');cmd('zero');ok(c.leftOffsetX===0&&c.rightOffsetY===0,'center clear');
   a.link(device);
-  cmd('tab:4');cmd('next:optic');cmd('ads');
+  cmd('tab:4');for(let i=0;i<16&&c.optic!==1;i++)cmd('next:optic');ok(c.optic===1,'2x selected from compatible list');cmd('ads');
   const meter=all('#turnForm input')[1];meter.value='3000';meter.dispatchEvent(new Event('input',{bubbles:true}));
   const prevScale=c.ascale,saved=c.o0;cmd('accepttime');
   ok(c.ascale===prevScale&&c.o0===saved&&c.o1!==235,'one scope calibrated without changing adjacent settings');
@@ -79,6 +83,130 @@
   cmd('pause');cmd('home');cmd('help');await shot('keys');cmd('back');
   cmd('drill:0');go(B.y);cmd('tab:0');cmd('confirmreset');go(B.b);
   ok(a.view()==='home'&&c.preset===0,'reset and return');
+  a.link({});await wait(100);
+  go(B.y);
+  for(let t=0;t<9;t++){
+   cmd('tab:'+t);
+   ok(q('.rail .on')&&all('[data-row]').length>=10&&!/NaN|undefined/.test(q('.settingsV2').textContent),'settings tab '+t);
+   if([3,5,6,8].includes(t))await shot('tab'+t);
+  }
+  cmd('tab:3');const yaw=c.yaw;
+  cmd('next:yaw');ok(!c.alc&&c.yaw===yaw,'disabled slider protected');
+  cmd('next:alc');cmd('next:yaw');const newYaw=c.yaw;
+  ok(c.alc===1&&newYaw===yaw+1&&!q('[data-slider="yaw"]').disabled,'custom yaw enabled');
+  cmd('next:alc');ok(!c.alc&&c.yaw===yaw,'normal speed restored');
+  cmd('next:alc');ok(c.yaw===newYaw,'custom speed restored');cmd('next:alc');
+  cmd('tab:8');cmd('resolution');
+  const res=(w,h)=>{all('#screenForm input').forEach((el,i)=>el.value=i?h:w);cmd('submitres')};
+  res(7680,400);ok(a.view()==='dialog','reject invalid resolution');
+  res(1920,1440);ok(a.view()==='settings'&&c.aspect===3,'4:3 match');
+  await shot('video');
+  cmd('tab:4');a.set('standardOptic',1);a.set('s4',5);
+  cmd('tab:6');cmd('armory');cmd('bench:gun:23');
+  ok(a.workshop.t.ayaw===200&&a.workshop.t.optic===12,'selecting a built-in zoom updates the preview speed');
+  go(B.lt);go(B.rt);ok(a.workshop.t.magLevel===0&&a.workshop.t.barrel===0,'unsupported attachments unchanged');
+  go(B.b);cmd('tab:4');a.set('standardOptic',0);
+  cmd('tab:6');cmd('armory');cmd('bench:gun:1');cmd('bench:lens:9');go(B.lt);go(B.rt);
+  const rotation=a.workshop.angle;
+  a.workshop.refresh(.16,.02);ok(a.workshop.angle===rotation,'stick drift does not rotate model');
+  a.workshop.refresh(.72,.02);ok(a.workshop.angle>rotation,'right stick rotates model');
+  go(B.a);ok(c.weapon===1&&c.backup===0&&c.optic===9&&c.barrel===1&&c.magLevel===1,'main gun and attachments saved');
+  cmd('armory');cmd('bench:gun:23');ok(a.workshop.t.optic===12,'built-in sniper sight');go(B.right);go(B.x);
+  ok(c.weapon===1&&c.backup===23&&c.backupOptic===13,'secondary equipped');
+  cmd('armory');cmd('bench:gun:0');go(B.a);cmd('armory');cmd('bench:gun:1');go(B.a);
+  ok(c.optic===9&&c.weapon===1,'optic retained after switching guns');
+  a.set('drill',5);ok(c.weapon===1,'manual weapon overrides recommendation');
+  cmd('recommend');ok(c.weapon===3&&c.backup===23,'restore recommended main without wiping the backup');
+  a.set('drill',0);ok(c.weapon===0,'recommendation follows the drill after explicit reset');
+  a.set('weapon',1);ok(c.optic===9,'recommendation leaves prior scope preferences intact');
+  cmd('tab:5');a.set('assistGuide',2);a.set('stickGuide',1);cmd('tab:7');a.set('drill',2);a.set('distance',1);
+  go(B.b);a.link({...device,lx:.17});
+  cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');
+  ok(await waitFor(()=>a.g().guided),'local assist active in bubble');
+  a.link({...device,lx:.156});await shot('close');
+  const rangeGame=a.g();
+  ok(Math.abs(arena.cam.aspect-4/3)<.001&&arena.box.stretch>1&&q('#hud').clientWidth===q('#sky').clientWidth,'stretched camera and HUD size match');
+  a.link({...device,lt:1,buttons:B.lt});await wait(360);
+  await shot('two');ok(rangeGame.zoom>.99&&rangeGame.optic===9,'variable sight lower endpoint');
+  a.link({...device,lt:1,buttons:B.ls|B.lt,edge:B.ls});
+  ok(await waitFor(()=>rangeGame.optic===3),'sprint click changes ADS scope to 4x');
+  a.link({...device,lt:1,buttons:B.lt});await shot('four');
+  a.link({...device,buttons:B.y,edge:B.y});await wait(800);
+  a.link({...device,lt:1,buttons:B.lt});await wait(550);
+  ok(await waitFor(()=>rangeGame.gun===23&&rangeGame.optic===13&&rangeGame.zoom>.95&&!rangeGame.guided&&rangeGame.helpState.includes('狙击'),2400),'secondary 10x and long-glass exclusion');
+  cmd('pause');cmd('home');a.link(device);
+  a.set('drill',2);a.set('distance',12);a.set('fit',1);a.set('body',1);a.set('weapon',23);a.set('optic',13);
+  cmd('start');a.forcePlay();a.link({...device,lt:1,buttons:B.lt});await wait(600);
+  ok(await waitFor(()=>a.g()?.zoom>.99)&&arena.box.left>0&&Math.abs(arena.box.stretch-1)<.002&&a.g().targets[0].body===1,'letterbox and light frame');
+  await shot('far');cmd('pause');cmd('home');a.link(device);cmd('video');cmd('confirmreset');go(B.b);
+  go(B.ls);cmd('bench:trace');
+  const bench=a.workshop,fixture=document.createElement('canvas');fixture.width=1280;fixture.height=720;
+  const fctx=fixture.getContext('2d');
+  fctx.fillStyle='#29404a';fctx.fillRect(0,0,1280,720);fctx.strokeStyle='#496572';fctx.lineWidth=1.3;
+  for(let i=0;i<=1280;i+=40){fctx.beginPath();fctx.moveTo(i,0);fctx.lineTo(i,720);fctx.stroke()}
+  for(let j=0;j<=720;j+=40){fctx.beginPath();fctx.moveTo(0,j);fctx.lineTo(1280,j);fctx.stroke()}
+  const marks=[[640,415],[645,397],[658,379],[668,359],[654,338],[632,322],[612,301],[611,282]];
+  fctx.fillStyle='#ddd1b1';for(const [x,y] of marks){fctx.beginPath();fctx.arc(x,y,4.9,0,Math.PI*2);fctx.fill()}
+  const blob=await new Promise(ok=>fixture.toBlob(ok,'image/png'));
+  await bench.load(new File([blob],'synthetic.png',{type:'image/png'}));
+  ok(bench.image?.width===1280,'local screenshot decode');
+  bench.points=marks.slice();bench.updateTrace();await shot('marks');
+  ok(bench.path?.length===7&&bench.path[0][0]>0&&bench.path[0][1]>0,'pixel to angle transform');
+  const beforeGlass=bench.path[0][0];go(B.y);ok(bench.path[0][0]>beforeGlass,'ADS calibration depends on FOV');
+  go(B.x);ok(bench.path.length===6,'undo mark');go(B.a);
+  ok(a.view()==='armory'&&!bench.image&&q('.graphs .pill').textContent==='个人描点','personal data and bitmap disposal');
+  const store=localStorage.getItem('pr1.paths');ok(store.length<260&&!store.includes('synthetic')&&Object.keys(JSON.parse(store)).length===1,'only angular offsets stored');
+  cmd('bench:trace');cmd('bench:erase');ok(a.view()==='trace'&&bench.confirm==='erase','confirm delete');cmd('bench:erase');
+  ok(a.view()==='armory'&&localStorage.getItem('pr1.paths')==='{}','remove only saved path');
+  go(B.b);cmd('home');
+  a.link(device);await waitFor(()=>a.pad()?.source==='XInput');
+  go(B.y);cmd('tab:2');cmd('bindwizard');
+  ok(a.view()==='binding','start setup wizard');await shot('wizard');
+  function clickPress(bit){
+   return new Promise(async resolve=>{
+    a.link(device);await wait(76);a.link({...device,buttons:bit,edge:bit});await wait(64);a.link(device);await wait(62);resolve();
+   });
+  }
+  await clickPress(B.lb);await clickPress(B.lb);
+  ok(all('.keySteps .done').length===1,'duplicate blocked in wizard');
+  await clickPress(B.back);ok(a.view()==='settings'&&c.layout===0,'cancel wizard keeps original');
+  cmd('bindwizard');
+  for(const bit of [B.lt,B.rt,B.lb,B.rs,B.x,B.y,B.ls,B.b,B.left])await clickPress(bit);
+  ok(a.view()==='dialog'&&q('.navFocus')?.dataset.cmd==='bindsave','release final D-pad input before accepting custom controls');go(B.a);
+  ok(a.view()==='settings'&&c.layout===4&&c.bind_hop===8&&c.bind_slide===7&&c.bind_melee===3,'custom button set applied');
+  cmd('confirmreset');go(B.b);go(B.ls);cmd('bench:class:7');
+  ok(all('.model').length===3&&bench.t.optic===16,'akimbo gun shelf');
+  go(B.down);ok(bench.t.weapon===26&&bench.t.optic===16,'akimbo shotgun');
+  go(B.down);ok(bench.t.weapon===3&&bench.t.alt===1&&bench.t.optic===16,'akimbo heavy pistol');
+  await shot('akimbo');go(B.a);a.set('body',2);a.set('distance',1);a.set('botStyle',3);
+  cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');await shot('pair');
+  ok(a.g().weapon.dual&&arena.viewModel.current.length===2,'dual weapon viewmodel and heavy target');
+  cmd('pause');cmd('home');cmd('video');cmd('confirmreset');go(B.b);
+  for(let j=0;j<3;j++){
+   a.set('body',j);cmd('home');await shot('form'+j);
+  }
+  a.set('outfit',1);cmd('home');await shot('armor');a.set('outfit',0);
+  a.set('drill',2);a.set('body',3);a.set('distance',3);a.set('duration',3);
+  const seen=new Set(),subs=new Set();
+  for(let n=0;n<29;n++){
+   a.set('weapon',n);
+   if(c.alt)a.set('alt',0);
+   cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');
+   const trial=a.g();
+   if(!await waitFor(()=>arena.viewModel.id===n&&a.g().time>0,2600))throw Error('model '+n);
+   seen.add(trial.weapon.id);
+   if(trial.weapon.alt){
+    trial.switchMode();subs.add(trial.weapon.id);
+    if(!await waitFor(()=>arena.viewModel.current.length===1+Number(trial.weapon.dual)&&!trial.swapping,2100))throw Error('variant '+n);
+   }
+   if(n===19){a.link({...device,buttons:B.rt|B.lt});await wait(410);await shot('bow');a.link(device)}
+   cmd('pause');cmd('home');
+  }
+  ok(seen.size===29&&subs.size===12,'draw all gun models plus alternate modes');
+  log('resource counts '+JSON.stringify(arena.r.info.memory));
+  ok(arena.r.info.memory.geometries<760&&arena.r.info.memory.textures<115,'bounded geometry and texture allocation');
+  cmd('video');cmd('confirmreset');go(B.b);
+
   ok(q('#failure').hidden,'no uncaught render failure');
   log('PASS '+n);
  }catch(e){log('FAILED '+String(e)+' '+String(e.stack));try{await shot('error')}catch{}}

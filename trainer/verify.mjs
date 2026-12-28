@@ -2,8 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as pad from './controls.js';
-import {Drill,weapons,drills} from './simulation.js';
-import {timing,sections,display,mapping} from './settings.js';
+import {Drill,weapons,drills,ranges} from './simulation.js';
+import {timing,sections,display,mapping,blocked,configPage} from './settings.js';
+import {weaponFor,recoilStep,trajectory,projectPattern,spreadOffset,loadPath,basis,recoilKey,tunedPaths} from './armory.js';
+import {allowed,scopeIndex,groups,zoomSwap,solutions,compatible,resolutionList,matchResolution,viewFov,opticAngle,viewport,isLong,scopeFactor,zoomRatio} from './sights.js';
+import {Locker,signature,measure,stepped,steady,equip} from './loadout.js';
+import {place,ray} from './anatomy.js';
+import {envelope} from './contact.js';
 const {blank,defaults,B,advanceInput,mapPlay,turnRate,shape,lookStick,moveStick,layouts,rad,deg,fromProfile,options,sanitize,Input}=pad;
 const close=(a,b,t=.0001)=>assert.ok(Math.abs(a-b)<t,`${a} != ${b}`);
 const no=new Set(),make=(c,props={})=>mapPlay({...blank(),...props},c,no,no);
@@ -38,7 +43,12 @@ test('all editable settings have ranges, display labels and valid defaults',()=>
    assert.ok(String(display(k,defaults[k])).length>0);
   }
  }
- for(const k in defaults)if(!k.includes('Offset'))assert.ok(names.has(k),k);
+ const internal=['curve','version','width','height'];
+ for(const k in defaults){
+  if(!k.includes('Offset')&&!k.startsWith('custom_')&&!internal.includes(k))assert.ok(names.has(k),k);
+  assert.ok(pad.bounds[k]&&pad.bounds[k][0]<=defaults[k]&&defaults[k]<=pad.bounds[k][1],k);
+ }
+ for(const [tab] of sections.entries())assert.doesNotMatch(configPage(defaults,tab,false),/undefined|NaN/);
  assert.deepEqual(sanitize({}),defaults);
  assert.deepEqual(sanitize({look:'5',level:NaN,heading:45,zoom:Infinity}),defaults);
 });
@@ -56,26 +66,26 @@ test('editable presets, scopes and ALC acceleration',()=>{
  const c={...defaults};
  for(let i=0;i<options.length;i++){
   pad.applyPreset(c,i);assert.equal(c.preset,i);
-  for(let j=0;j<8;j++){
+  for(let j=0;j<pad.optics.length;j++){
    c.optic=j;
    assert.ok(pad.viewFov(c,0)>pad.viewFov(c,1));
-   const t=turnRate(c,shape(1,0,0,.01),1,800);
+   const t=turnRate(c,shape(1,0,0,.01),1,2500);
    assert.ok(Number.isFinite(t.x)&&t.x>0);
    close(t.x,(c.ayaw+c.aextra)*pad.scopeFactor(c)*c.ascale/100);
   }
  }
  pad.applyPreset(c,0);
  const st=shape(1,0,0,.01);
- close(turnRate(c,st,0,0).x,240);close(turnRate(c,st,0,165).x,350);close(turnRate(c,st,0,340).x,460);
+ close(turnRate(c,st,0,0).x,240);close(turnRate(c,st,0,150).x,350);close(turnRate(c,st,0,340).x,460);
  c.delay=200;c.ramp=100;
  close(turnRate(c,st,0,199).x,240);close(turnRate(c,st,0,250).x,350);close(turnRate(c,st,0,301).x,460);
  c.invert=1;assert.ok(turnRate(c,shape(0,1,0,.01),1,0).y<0);
  c.optic=0;
  assert.equal(timing(c,false,3,2348).scale,100);
- assert.equal(timing(c,true,3,9818).scale,100);
+ assert.equal(timing(c,true,3,7714).scale,100);
  assert.equal(timing(c,true,10,150).capped,true);
  c.useOptic=1;c.o3=234;c.optic=3;c.ascale=102;
- const opt=timing(c,true,1,Math.round(360000/(c.ayaw*2.34/4*1.02)));
+ const opt=timing(c,true,1,Math.round(360000/steady(c,true)));
  assert.equal(opt.key,'o3');assert.equal(opt.scale,234);
 });
 test('profile allowlist, scalars, two distinct internal layouts',()=>{
@@ -84,7 +94,7 @@ test('profile allowlist, scalars, two distinct internal layouts',()=>{
  assert.deepEqual([a.look,a.curve,a.zoom,a.useOptic,a.o0,a.o3,a.o7,a.fov],[4,0,3,1,210,230,280,119]);
  assert.equal('username' in a,false);
  const b=fromProfile({gamepad_aim_speed:2,gamepad_look_curve:0,gamepad_custom_enabled:1,gamepad_custom_hip_yaw:.75,gamepad_custom_ads_pitch:.4,gamepad_custom_deadzone_in:.05,gamepad_custom_curve:.5,gamepad_custom_assist_on:0},defaults);
- assert.deepEqual([b.yaw,b.apitch,b.dead,b.expo,b.assist,b.adhere],[375,200,5,15,0,0]);
+ assert.deepEqual([b.yaw,b.apitch,b.dead,b.expo,b.targetComp,b.assist,b.adhere],[375,200,5,15,0,30,30]);
 });
 test('standard USB button mapping and custom swaps have no duplicates',()=>{
  const p=pad.mapWeb({index:2,axes:[.8,-.7,-.4,.3],buttons:Array.from({length:16},(_,i)=>({pressed:i===0,value:i===6?.7:0}))});
@@ -134,38 +144,72 @@ test('turn speed and shot rate stay stable across 30, 60, 120, 144, 240, 275 and
   const c={...defaults,drill:2,kick:0,assist:0,adhere:0,spread:0};
   const g=new Drill(c),u=make(c,{rx:1,source:'XInput',buttons:B.rt});
   play(g,1,u,f);
-  const intended=240+220*(1-.33/2);
+  const intended=240+220*(1-.3/2);
   const d=Math.abs(g.yaw*deg+360-intended);
   errors.push(d);assert.ok(d<1e-6,'full turn '+d);
-  assert.equal(g.stats.shots,17);
-  g.zoom=1;g.yaw=0;u.aim=true;u.shoot=false;
-  play(g,1,u,f);
-  close(g.yaw*deg,110,.001);
+  assert.equal(g.stats.shots,18);assert.ok(g.reload>0);
+  const scoped=new Drill(c);scoped.zoom=1;u.aim=true;u.shoot=false;
+  play(scoped,1,u,f);
+  close(scoped.yaw*deg,110+30*.75*.75/2,.00001);
  }
  console.log('maximum deviation vs analytic ramp in degrees',Math.max(...errors).toFixed(4));
 });
-test('scope turn-rate sweep, FOV and vertical pitch limits',()=>{
- for(let i=0;i<5;i++)for(let j=0;j<8;j++){
-  const c={...defaults,assist:0,adhere:0,drill:2,optic:j};
+test('all compatible optic endpoints and ADS tiers use independent angular speed and FOV',()=>{
+ let count=0;
+ for(let i=0;i<options.length;i++)for(const w of weapons){
+  const c={...defaults,assist:0,adhere:0,drill:2,weapon:w.gun};
   pad.applyPreset(c,i);
-  const g=new Drill(c),u=make(c,{rx:1,source:'XInput',buttons:B.lt});
-  g.zoom=1;play(g,.5,u);
-  close(g.yaw*deg,.5*c.ayaw*pad.scopeFactor(c),.01);
-  play(g,1,make(c,{ry:1,source:'XInput'}));assert.ok(g.pitch<=1.49);
+  for(const j of allowed(c)){
+   pad.updateSetting(c,'optic',j);
+   assert.equal(c.optic,j);count++;
+   const g=new Drill(c),u=make(c,{rx:1,source:'XInput',buttons:B.lt});
+   g.zoom=1;play(g,.5,u);
+   const rise=(t,r)=>t<=0?0:t>=r?t-r/2:t*t/(2*r);
+   const expected=(.5*c.ayaw+rise(.5-c.adelay/1000,c.aramp/1000)*c.aextra)*scopeFactor(c);
+   close(Math.atan2(Math.sin(g.yaw-expected*rad),Math.cos(g.yaw-expected*rad)),0,1e-6);
+   assert.ok(viewFov(c,0)>viewFov(c,1));
+   assert.ok(zoomRatio(c)>1);
+   if(zoomSwap[j]!=null){g.switchOptic();assert.equal(g.optic,zoomSwap[j]);g.switchOptic();assert.equal(g.optic,j)}
+  }
  }
+ const g=new Drill(defaults);play(g,1,make(g.c,{ry:1,source:'XInput'}));assert.ok(g.pitch<=1.49);
+ console.log('preset and compatible gun/optic sweeps',count);
 });
-test('all four weapons hit, reload and swap, projectile time and recoil reset',()=>{
- for(let i=0;i<weapons.length;i++){
-  const c={...defaults,drill:2,weapon:i,kick:0,spread:0};
-  const g=new Drill(c),u=make(c,{edge:B.rt});
-  g.advance(.001,u);assert.equal(g.stats.shots,1);assert.equal(g.stats.hits,0);
-  play(g,.2);assert.equal(g.stats.hits,1);
-  g.startReload();assert.ok(g.reload>0);play(g,2.55);
-  assert.equal(g.ammo,g.weapon.capacity);
-  g.rounds[g.gun]=1;g.nextShot=0;g.advance(.01,u);
-  assert.equal(g.ammo,0);assert.ok(g.reload>0);
-  play(g,2.55);assert.equal(g.ammo,g.weapon.capacity);
-  g.swap();assert.equal(g.gun,(i+1)%4);
+function* variants(){
+ for(const w of weapons)for(let alt=0;alt<=Number(!!w.alt);alt++)yield pad.syncConfig({...defaults,drill:2,weapon:w.gun,alt,backup:(w.gun+1)%weapons.length,kick:0,spread:0,life:5,duration:3,assist:0,adhere:0});
+}
+test('all guns and variants hit, fire in the right mode, empty reload, cool or load shells and swap back',()=>{
+ const rows=[...variants()];assert.equal(weapons.length,29);assert.equal(rows.length,41);
+ assert.equal(new Set(weapons.map(w=>w.name)).size,29);
+ for(const c of rows){
+  const g=new Drill(c),w=g.weapon;tactical(g);
+  const hitInput=make(c,{edge:B.rt,buttons:B.rt|B.lt});
+  g.zoom=1;
+  for(let i=0;i<1300&&!g.stats.shots;i++){
+   const down=!w.manual||i<153;
+   g.advance(1/240,{...hitInput,tap:i===0,shoot:down});
+  }
+  assert.equal(g.stats.shots,1,w.label);assert.equal(g.stats.hits,0,w.label);
+  assert.ok(g.shots.length>0,w.label);
+  const q=g.shots[0],flight=trajectory(w,32,q.power);
+  close(Math.hypot(q.vx,q.vy+(w.manual?0:q.gravity*q.age),q.vz),flight.v,.001);
+  play(g,.3,make(c,{buttons:B.lt}));
+  assert.ok(g.stats.hits>0&&g.stats.hits<=g.stats.shots,w.label);
+  if(w.burst>1)assert.equal(g.stats.shots,w.burst,w.label);
+  assert.ok(g.stats.damage>0&&g.stats.bullets>=g.stats.shots);
+  g.rounds[g.gun]=0;g.reload=0;g.startReload();
+  assert.ok(g.reload>0,w.label);close(g.reload,w.manual?.16:g.overheat?2.2:w.empty);
+  play(g,g.reload+(w.shell?(w.capacity-1)*w.load:0)+.18);
+  assert.equal(g.ammo,w.capacity,w.label);
+  g.swap();assert.equal(g.gun,c.backup);assert.ok(g.swapping>0);
+  play(g,g.swapping+.1);g.swap();assert.equal(g.gun,c.weapon);
+  assert.equal(g.weapon.variant,w.variant);assert.equal(g.ammo,w.capacity);
+ }
+ function tactical(g){
+  const w=g.weapon;if(w.manual)return;
+  g.rounds[g.gun]--;g.startReload();
+  if(w.action==='heat'){assert.equal(g.reload,0);play(g,.6);assert.equal(g.ammo,w.capacity)}
+  else{close(g.reload,w.load);play(g,w.load+.06);assert.equal(g.ammo,w.capacity,w.label)}
  }
  const c={...defaults,drill:2,weapon:1,spread:0},g=new Drill(c),base=g.pitch;
  g.advance(.002,make(c,{buttons:B.rt}));assert.ok(g.pitch>base);
@@ -210,9 +254,10 @@ test('6 drills × 4 difficulties, moving targets, bounded state and complete cha
 });
 test('free practice and long-session memory caps',()=>{
  const c={...defaults,drill:2,duration:3,kick:0,spread:0,life:1},g=new Drill(c,54321);
- play(g,180,make(c,{source:'XInput',buttons:B.rt|B.lt}),30);
- assert.ok(!g.done&&g.time>179&&g.history.length<=60&&g.latencies.length<=512&&g.impacts.length<=48);
- assert.ok(g.stats.kills>20&&g.stats.damage>10000&&g.result().chart.length<=46);
+ play(g,360,make(c,{source:'XInput',buttons:B.rt|B.lt}),30);
+ assert.ok(!g.done&&g.time>359&&g.history.length<=60&&g.latencies.length<=512&&g.impacts.length<=48);
+ assert.ok(g.stats.kills>100&&g.stats.damage>10000&&g.result().chart.length<=46);
+ assert.equal(g.stats.damage,g.stats.hits*g.weapon.dmg);
 });
 test('deterministic exercise repeat using same seed and input stream',()=>{
  for(let k=0;k<6;k++){
@@ -220,4 +265,243 @@ test('deterministic exercise repeat using same seed and input stream',()=>{
   const a=play(new Drill(c,875428),5,u),b=play(new Drill(c,875428),5,u);
   assert.deepEqual(a.stats,b.stats);assert.deepEqual(a.targets,b.targets);
  }
+});
+
+test('repeated load and profile import preserve the two independent look banks',()=>{
+ const c=sanitize({});pad.updateSetting(c,'look',6);pad.updateSetting(c,'baseCurve',3);
+ pad.updateSetting(c,'alc',1);pad.updateSetting(c,'yaw',382);pad.updateSetting(c,'expo',13);
+ pad.updateSetting(c,'ramp',425);pad.updateSetting(c,'aextraY',133);
+ const r=sanitize(JSON.parse(JSON.stringify(c)));
+ assert.equal(r.yaw,382);assert.equal(r.curve,5);
+ pad.updateSetting(r,'alc',0);assert.equal(r.curve,3);assert.equal(r.yaw,450);
+ assert.ok(blocked('yaw',r));assert.ok(!blocked('look',r));
+ pad.updateSetting(r,'alc',1);assert.ok(!blocked('yaw',r));assert.ok(blocked('look',r));
+ assert.deepEqual([r.expo,r.ramp,r.aextraY,r.yaw],[13,425,133,382]);
+ const disabled=fromProfile({gamepad_aim_speed:3,gamepad_look_curve:4,gamepad_aim_speed_ads_0:1,
+  gamepad_custom_enabled:0,gamepad_custom_hip_yaw:.75,gamepad_custom_assist_on:0,gamepad_custom_assist_melee:1,
+  gamepad_use_per_scope_ads_settings:1,gamepad_aim_speed_ads_1:4,screenWidth:1440,screenHeight:1080,
+  gamepad_ads_advanced_sensitivity_scalar_1:2.44,gamepad_use_per_scope_sensitivity_scalars:1,cl_fovScale:1.6},r);
+ assert.deepEqual([disabled.targetComp,disabled.meleeComp,disabled.aspect,disabled.fit,disabled.fov],[0,1,3,0,112]);
+ assert.equal(disabled.ayaw,60);pad.updateSetting(disabled,'optic',1);assert.equal(disabled.ayaw,200);
+ assert.equal(disabled.o1,244);pad.updateSetting(disabled,'alc',1);assert.equal(disabled.yaw,375);
+ const v1=sanitize({preset:4,yaw:440,curve:5,expo:20,trigger:34,moveDead:3,optic:6,weapon:1});
+ assert.equal(v1.version,2);assert.equal(v1.yaw,440);assert.equal(v1.triggerMode,5);assert.equal(v1.moveZone,3);
+ assert.ok(allowed(v1).includes(v1.optic));
+});
+test('stick curves are monotone before and after piecewise calibration at 25%, 50%, 75%',()=>{
+ for(let curve=0;curve<6;curve++)for(let expo=0;expo<=30;expo+=3)for(const d of [[100,100,100],[180,35,35],[35,180,35],[180,180,160]]){
+  const c={...defaults,curve,expo,responseCal:1,cal25:d[0],cal50:d[1],cal75:d[2]};
+  let old=0;for(let p=0;p<=1000;p++){
+   const y=pad.response(c,p/1000);assert.ok(y+1e-7>=old&&y<=1.00001&&y>=0,curve+' '+p);old=y;
+  }close(old,1);
+ }
+ for(let stick=0;stick<4;stick++){
+  const p={...blank(),rx:.5,ry:.25,lx:-.75,ly:-.2},cfg={...defaults,stick};
+  const a=pad.axes(p,cfg,true),b=pad.axes(p,cfg,false);
+  assert.deepEqual([a.x,b.x].sort(),[-.75,.5].sort());assert.deepEqual([a.y,b.y].sort(),[-.2,.25].sort());
+ }
+});
+test('all fixed and custom resolutions retain exact optical angles across presentation modes',()=>{
+ let total=0;
+ for(const [w,h] of [...solutions.slice(1,-1),[1388,976],[3840,1200],[5120,3200]]){
+  const c={...defaults};assert.ok(matchResolution(c,w,h));
+  assert.ok(resolutionList(c).includes(c.res));
+  const angle=viewFov(c,1);
+  for(const size of [[1920,1080,1],[1096,607,1.25],[1536,960,2],[2560,1080,1]])for(let fit=0;fit<3;fit++){
+   c.fit=fit;const v=viewport(c,...size);total++;
+   assert.ok(v.w+v.left*2<=size[0]&&v.h+v.top*2<=size[1]);
+   assert.ok(v.rw*v.rh<9510000);close(v.aspect,w/h,1e-10);
+   if(fit)close(v.stretch,1,.004);else assert.equal(v.w,size[0]);
+   close(viewFov(c,1),angle);
+  }
+ }
+ for(const bad of [[0,350],[440,768],[8000,123],[7680,4320],[1280.1,720],[640,4320],[NaN,1080]]){
+  const c={...defaults};assert.ok(!matchResolution(c,...bad));assert.deepEqual(c,defaults);
+ }
+ const c={...defaults};pad.updateSetting(c,'aspect',3);assert.equal(c.aspect,3);
+ const seen=new Set();for(let i=0;i<resolutionList(c).length;i++){seen.add(c.res);pad.updateSetting(c,'res',stepped(c,'res',1))}
+ assert.equal(seen.size,resolutionList(c).length);console.log('resolution sweep',total);
+});
+test('every weapon, model and optic has valid close, medium or long glass and a stable gear memory',()=>{
+ const c=sanitize({}),box=new Locker(c);
+ box.pick(c,'optic',1);box.follow(c,1);assert.equal(c.weapon,1);assert.equal(c.backup,0);
+ box.pick(c,'weapon',4);box.pick(c,'optic',9);box.pick(c,'alt',1);box.pick(c,'optic',3);box.pick(c,'alt',0);
+ assert.equal(c.optic,9);box.pick(c,'alt',1);assert.equal(c.optic,3);
+ box.follow(c,2);assert.equal(c.weapon,4);
+ const other=new Locker(c,box.snapshot());assert.equal(other.manual,true);assert.equal(other.look(c,4).optic,3);
+ for(const t of variants()){
+  const list=allowed(t);assert.ok(list.length&&new Set(list).size===list.length);
+  for(const j of list){
+   assert.ok(scopeIndex[j]>=0&&scopeIndex[j]<groups.length);assert.equal(compatible(t,j),j);
+   if(zoomSwap[j]!=null)assert.ok(list.includes(zoomSwap[j]));
+   const original=signature(t);
+   const swap={...t};equip(swap,true,t.weapon,t.alt,j);
+   assert.notEqual(t.weapon,swap.weapon);assert.equal(swap.backup,t.weapon);assert.equal(swap.backupOptic,j);
+   assert.equal(signature(t),original);
+  }
+ }
+});
+test('ballistics at 10–200 m and partial draw use time from launch, not the lens or FPS',()=>{
+ let total=0;
+ for(const c of variants()){
+  const w=weaponFor(c),p=w.manual?[0,.5,1]:[1];
+  for(const power of p)for(const distance of [10,25,50,100,150,200]){
+   const g=new Drill({...c,spread:0,kick:0});
+   g.kind=1;g.targets=[];g.eye=30;g.pitch=0;g.zoom=1;g.time=1;g.fire(power);
+   const q=g.shots[0],r=trajectory(w,distance,power);
+   assert.ok(q&&r.v>0&&r.fall>=0&&r.time>0);
+   for(let i=0;i<23;i++)g.bullets(r.time/23);
+   close(q.z,-distance,.00001);close(q.y,g.eye-r.fall,.00001);
+   close(q.age,r.time,1e-9);total++;
+   for(const optic of allowed(c)){
+    const v=trajectory(weaponFor({...c,optic}),distance,power);
+    assert.deepEqual(v,r);
+   }
+  }
+ }
+ console.log('flat trajectory sweep',total);
+});
+test('all guns have independent and finite recoil/spread at every attachment tier and after loop rollover',()=>{
+ assert.equal(weapons.filter(w=>w.model).length,16);
+ let ticks=0;
+ for(const c of variants())for(let barrel=0;barrel<=3;barrel++)for(let level=0;level<=3;level++){
+  const t={...c,magLevel:level,barrel,kick:100,spread:100},w=weaponFor(t),g=new Drill(t,7770);
+  const path=projectPattern(w,t);assert.equal(path[0].x+path[0].y,0);
+  assert.ok(w.capacity>0&&w.speed>0&&w.load>0&&w.empty>0&&w.zoom>0&&w.dmg>0);
+  assert.ok(Number.isInteger(w.capacity));
+  assert.equal(path.length,Math.max(2,Math.ceil(w.capacity/w.consume)));
+  assert.ok(path.slice(1).some(p=>Math.abs(p.x)+Math.abs(p.y)>.001));
+  for(let j=0;j<112;j++){
+   const k=recoilStep(w,j,t,()=>g.random(),j*.08,j/112);
+   assert.ok(Number.isFinite(k.x+k.y)&&Math.abs(k.x)<20&&Math.abs(k.y)<20,w.label);ticks++;
+   const zero=recoilStep(w,j,{...t,kick:0},()=>g.random());
+   assert.ok(!zero.x&&!zero.y);
+  }
+  for(let j=0;j<w.pellets;j++)assert.ok(spreadOffset(w,j,g,.6,.6,[.1,.3]).every(Number.isFinite),w.label);
+ }
+ console.log('recoil sweep',ticks);
+});
+
+
+test('joint capsules cover head, upper body and lower leg in three builds and in either suit',()=>{
+ for(let body=0;body<3;body++)for(const stance of [0,1]){
+  let prior=null;
+  for(const outfit of [0,1]){
+   const g=new Drill({...defaults,drill:2,body,stance,outfit});
+   const b=g.targets[0],j=b.skeleton;
+   if(prior)assert.deepEqual(j,prior);
+   prior=j;
+   const shoot=(x,y)=>ray(b,x,y,0,0,0,-1,40)?.zone;
+   assert.equal(shoot(j[21*3],j[21*3+1]),2,body+' head');
+   assert.equal(shoot(j[4*3],j[4*3+1]),1,body+' chest');
+   assert.equal(shoot((j[16*3]+j[17*3])/2,(j[16*3+1]+j[17*3+1])/2),3,body+' lower leg');
+   assert.equal(shoot(1.28,b.center),undefined);
+   assert.equal(shoot(0,b.headY+.37),undefined);
+   assert.equal(ray(b,0,b.center,0,0,0,-1,5),null);
+   assert.equal(ray(b,0,b.center,0,0,0,1,45),null);
+  }
+ }
+});
+test('aim compensation distinguishes motion, distance, optics, style and mouse ownership',()=>{
+ function contact(patch={},zoom=0){
+  const g=new Drill({...defaults,drill:2,distance:1,...patch});
+  g.zoom=zoom;g.targets[0].vx=2;
+  g.look(make(g.c,{source:'XInput',lx:.8}),.004);return g;
+ }
+ const closeTarget=contact();assert.ok(closeTarget.guided&&closeTarget.slow>0&&closeTarget.turnHelp>0);
+ assert.ok(!contact({distance:7}).guided);
+ assert.ok(!contact({distance:5}).guided);
+ assert.ok(contact({distance:5},1).guided);
+ assert.ok(!contact({targetComp:0}).guided);
+ assert.ok(contact({look:7,zoom:7}).guided);
+ assert.ok(!contact({look:8,zoom:7}).guided);
+ assert.ok(contact({look:8,zoom:7},1).guided);
+ assert.ok(contact({look:7,zoom:8}).guided);
+ assert.ok(!contact({look:7,zoom:8},1).guided);
+ assert.ok(contact({look:8,zoom:8,alc:1},1).guided);
+ assert.ok(!contact({optic:1,standardOptic:1,s1:8},1).guided);
+ assert.ok(contact({optic:0,standardOptic:1,s1:8,zoom:8},1).guided);
+ assert.ok(!contact({assistHip:0}).guided);
+ assert.ok(contact({assistHip:0},1).guided);
+ assert.ok(!contact({assistAds:0},1).guided);
+ assert.ok(!contact({weapon:23,optic:12,assistHighHip:0}).guided);
+ assert.ok(contact({weapon:23,optic:12}).guided);
+ assert.ok(!contact({weapon:23,optic:13},1).guided);
+ assert.ok(contact({weapon:21,optic:3},1).guided);
+ assert.ok(!contact({weapon:21,optic:10},1).guided);
+ assert.ok(!contact({drill:5}).guided);
+ const a=contact({bubble:50}),b=contact({bubble:150});
+ close(b.contact.env.sx/a.contact.env.sx,3);
+ assert.ok(contact({assist:45}).slow>contact({assist:20}).slow);
+ const g=new Drill({...defaults,drill:2});g.targets[0].vx=2;
+ advanceInput(g,{batch:[]},{...blank(),source:'XInput',lx:1},.01,no,no,1,0);
+ assert.ok(!g.guided);
+ const k=new Set(['Mouse0']);assert.equal(mapPlay({...blank(),source:'XInput'},g.c,k,no).hasPad,false);
+ assert.equal(g.helpTime+g.helpArc,0);
+});
+test('scope-only speed calibration is independent per endpoint, respects ALC and the ordinary tier bank',()=>{
+ for(const lens of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]){
+  const weapon=lens===12||lens===13?23:lens===16?26:21;
+  for(const alc of [0,1]){
+   const c=sanitize({...defaults,weapon,optic:lens,standardOptic:1,alc,useOptic:1,ascale:113});
+   for(let i=0;i<8;i++){pad.updateSetting(c,'s'+i,i+1);pad.updateSetting(c,'o'+i,103+i*15)}
+   const group=scopeIndex[lens];
+   assert.equal(c.optic,lens);
+   if(!alc)assert.equal(c.ayaw,pad.ads[group][0]);
+   const measured=timing(c,true,1,360000/steady(c,true));
+   assert.deepEqual([measured.key,measured.scale],['o'+group,c['o'+group]]);
+   const prev=steady(c,true);pad.updateSetting(c,'o'+((group+1)%8),330);close(steady(c,true),prev);
+  }
+ }
+});
+test('pixel calibration works for stretched screenshots; invalid or foreign paths are rejected',()=>{
+ const c={...defaults,weapon:1,optic:2};
+ assert.ok(matchResolution(c,1440,1080));
+ const marks=[[720,540],[729,529],[737,516],[753,509]],stretch=marks.map(([x,y])=>[x*4/3,y]);
+ const p=measure(c,marks,1440,1080,true),q=measure(c,stretch,1920,1080,true);
+ assert.deepEqual(p,q);assert.ok(p[0][1]>0&&p[0][0]>0);
+ assert.notDeepEqual(p,measure(c,stretch,1920,1080,false));
+ assert.equal(measure(c,marks.slice(0,2),1440,1080),null);
+ assert.equal(measure(c,[[0,0],[720,540],[721,544]],1440,1080),null);
+ const w=weaponFor(c),id=recoilKey(w),base=signature(c);
+ assert.ok(loadPath(id,p));
+ assert.notEqual(signature(c),base);
+ assert.equal(basis(w,c),'个人描点');
+ assert.equal(basis(w,{...c,calibrated:0}),'趋势拟合');
+ assert.notEqual(basis(weaponFor(c,c.weapon,1),c),'个人描点');
+ assert.deepEqual(recoilStep(w,0,c),{x:p[0][0],y:p[0][1]});
+ assert.ok(!loadPath('unknown.1',p));assert.ok(!loadPath('r-301.x',p));
+ assert.ok(!loadPath(id,[p[0],[NaN,0]]));assert.ok(!loadPath(id,[[Infinity,2],p[0]]));
+ assert.ok(!loadPath(id,[[1,18],p[0]]));assert.ok(!loadPath(id,Array(83).fill([0,1])));
+ assert.deepEqual(tunedPaths.get(id),p);tunedPaths.delete(id);assert.equal(signature(c),base);
+});
+test('held reload, wind-up, three-shot gate, ADS choke and melee each respect their own trigger rules',()=>{
+ const g=new Drill({...defaults,drill:2,modeTap:1});
+ g.rounds[0]--;play(g,.21,make(g.c,{buttons:B.x}));assert.equal(g.reload,0);
+ play(g,.09,make(g.c,{buttons:B.x}));assert.ok(g.reload>0);
+ const r=new Drill({...defaults,weapon:28,drill:2});
+ play(r,.375,make(r.c,{buttons:B.rt}));assert.equal(r.stats.shots,0);
+ play(r,.05,make(r.c,{buttons:B.rt}));assert.equal(r.stats.shots,1);
+ play(r,.3);assert.equal(r.stats.shots,3);
+ const pk=new Drill({...defaults,weapon:2,drill:2});
+ play(pk,1.5,make(pk.c,{buttons:B.lt}));close(pk.power,1);
+ play(pk,.4);assert.equal(pk.power,0);
+ const melee=new Drill({...defaults,drill:2,distance:7});
+ melee.advance(.01,make(melee.c,{source:'XInput',edge:B.rs}));play(melee,.3);
+ assert.equal(melee.stats.damage,30);assert.equal(melee.stats.melee,1);
+ assert.equal(melee.stats.shots+melee.stats.hits,0);
+});
+
+test('keyboard movement or taps never qualify as controller input, including split samples',()=>{
+ const p={...blank(),source:'XInput',lx:.45,span:4800},frame=[];
+ const g={c:defaults,advance(dt,u){frame.push(u.hasPad)}};
+ for(const key of ['KeyW','KeyA','KeyS','KeyD','KeyF','Mouse2','ShiftLeft']){
+  const set=new Set([key]);
+  assert.equal(mapPlay(p,defaults,set,no).hasPad,false);
+  assert.equal(mapPlay(p,defaults,no,set).hasPad,false);
+  advanceInput(g,{batch:[p,{...p,rx:.01}]},p,.0096,no,set);
+ }
+ assert.equal(frame.length,14);assert.equal(frame.some(Boolean),false);
+ advanceInput(g,{batch:[p,{...p,rx:.01}]},p,.0096,no,no);
+ assert.deepEqual(frame.slice(-2),[true,true]);
 });

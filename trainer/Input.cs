@@ -11,9 +11,9 @@ using System.Collections.Generic;
 
 [assembly: AssemblyTitle("脉场 · Pulse Range")]
 [assembly: AssemblyProduct("脉场 / PULSE RANGE")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyInformationalVersion("2.0.0")]
 
 static class EntryPoint {
     internal static byte[] Asset(string key){
@@ -146,7 +146,7 @@ sealed class PadSampler:IDisposable {
 // No paths from web content. No bindings, ids, player names or arbitrary
 // text. Only a numeric subset of the local controller profile is read.
 static class ProfileSettings {
-    const string Fields=@"^(?:cl_fovScale|joy_inverty|gamepad_(?:aim_speed|aim_speed_ads_[0-7]|ads_advanced_sensitivity_scalar_[0-7]|look_curve|deadzone_index_(?:move|look)|stick_layout|toggle_ads|togglecrouch_hold|trigger_threshold|use_per_scope_(?:ads_settings|sensitivity_scalars)|custom_(?:enabled|deadzone_in|deadzone_out|curve|assist_on|(?:ads|hip)_(?:pitch|yaw|turn_(?:delay|pitch|time|yaw)))))$";
+    const string Fields=@"^(?:cl_fovScale|joy_inverty|joy_rumble|player_setting_(?:autosprint|holdtosprint)|gamepad_(?:button_layout|aim_assist_(?:melee|(?:hip|ads)_(?:low|high)_power_scopes)|aim_speed|aim_speed_ads_[0-7]|ads_advanced_sensitivity_scalar_[0-7]|look_curve|deadzone_index_(?:move|look)|stick_layout|toggle_ads|togglecrouch_hold|trigger_threshold|use_per_scope_(?:ads_settings|sensitivity_scalars)|custom_(?:enabled|deadzone_in|deadzone_out|curve|assist_on|assist_melee|(?:ads|hip)_(?:pitch|yaw|turn_(?:delay|pitch|time|yaw)))))$";
     public static Dictionary<string,double> Read(){
         var result=new Dictionary<string,double>();
         try{
@@ -160,6 +160,18 @@ static class ProfileSettings {
                     var m=Regex.Match(line.Trim(),"^([a-zA-Z0-9_]+)\\s+\"?([0-9]{1,4}(?:\\.[0-9]{1,10})?)\"?$");
                     double v;
                     if(m.Success&&Regex.IsMatch(m.Groups[1].Value,Fields)&&Double.TryParse(m.Groups[2].Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out v))result[m.Groups[1].Value]=v;
+                }
+            }
+            var video=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@"Saved Games\Respawn\Apex\local\videoconfig.txt");
+            var config=new FileInfo(video);
+            if(config.Exists&&config.Length<200000&&(config.Attributes&FileAttributes.ReparsePoint)==0){
+                using(var vs=new FileStream(video,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+                using(var sr=new StreamReader(vs)){
+                    for(string line;(line=sr.ReadLine())!=null;){
+                        if(line.Length>128)continue;
+                        var m=Regex.Match(line.Trim(),"^\"setting\\.defaultres(height)?\"\\s+\"([0-9]{3,4})\"$");
+                        if(m.Success)result[m.Groups[1].Success?"screenHeight":"screenWidth"]=int.Parse(m.Groups[2].Value);
+                    }
                 }
             }
         }catch{}

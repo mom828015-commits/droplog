@@ -1,5 +1,8 @@
 import {clamp,mag,optics,layoutFor,labelKey} from './controls.js';
 import {drills} from './simulation.js';
+import {isLong,zoomSwap} from './sights.js';
+import {projectPattern,sprayCone} from './armory.js';
+import {deg,rad} from './controls.js';
 
 export const clock=s=>Math.floor(s/60).toString().padStart(2,'0')+' : '+Math.floor(s%60).toString().padStart(2,'0');
 const white='#fff7e7',teal='#8bf5db',hot='#ff7845',coal='rgba(8,20,28,.83)';
@@ -58,8 +61,9 @@ export class Hud {
   this.el=el;this.ctx=el.getContext('2d');
   this.resize();this.reset();
  }
- resize(){
-  this.w=innerWidth;this.h=innerHeight;
+ resize(v){
+  this.w=v?.w||innerWidth;this.h=v?.h||innerHeight;
+  Object.assign(this.el.style,{left:(v?.left||0)+'px',top:(v?.top||0)+'px',width:this.w+'px',height:this.h+'px'});
   const r=Math.min(devicePixelRatio,2);
   this.el.width=this.w*r;this.el.height=this.h*r;
   this.ctx.setTransform(r,0,0,r,0,0);
@@ -96,16 +100,70 @@ export class Hud {
    c.strokeStyle=color;c.lineWidth=u*weight;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.stroke();
   };
   const s=g.stats,dotColor=[teal,'#ff6544','#fcff7e'][g.c.accent],rt=g.c.reticle,layout=layoutFor(g.c);
-  if(g.zoom>.9&&g.optic>0&&g.optic!==7){
-   c.save();c.globalAlpha=clamp((g.zoom-.9)*10,0,1);
-   const r=Math.min(x,y)*.87;
-   c.beginPath();c.rect(0,0,w,h);c.arc(x,y,r,0,Math.PI*2,true);
-   c.fillStyle='rgba(8,16,21,.79)';c.fill('evenodd');
-   circle(x,y,r,'#14242b',6);circle(x,y,r-5*u,'#9bb6ba',1.4);
-   for(let i=1;i<=4;i++)for(const sign of [-1,1]){
-    line(x+sign*r*i*.17,y-4*u,x+sign*r*i*.17,y+4*u,'#15202f',1.15);
+  const op=g.optic,magnification=mag[op],long=isLong(op),lens=long||magnification>=3;
+  const stretch=arena.box?.stretch||1,fy=y/Math.tan(arena.cam.fov*rad*.5),fx=x/(Math.tan(arena.cam.fov*rad*.5)*arena.cam.aspect);
+  if(g.zoom>.865&&op!==16){
+   const a=clamp((g.zoom-.865)/.135,0,1),col='#112228d9';
+   c.save();c.globalAlpha=a;
+   if(lens){
+    const r=Math.min(x/stretch,y)*(long?.875:.932);
+    c.save();c.translate(x,y);c.scale(stretch,1);
+    c.beginPath();c.rect(-x/stretch,-y,w/stretch,h);c.moveTo(r,0);c.arc(0,0,r,0,Math.PI*2);
+    c.fillStyle=long?'rgba(5,12,17,.965)':'rgba(8,19,28,.7)';c.fill('evenodd');
+    circle(0,0,r,'#10191f',9);circle(0,0,r-5*u,'#a2b6b8',1.3);
+    circle(0,0,r+8*u,'#455963',long?4:2);
+    const mark=long?.095:.134;
+    for(const sign of [-1,1]){
+     line(sign*r*.056,0,sign*r*.96,0,col,1.16);
+     if(long||sign===1)line(0,sign*r*.056,0,sign*r*.96,col,1.16);
+     line(sign*r*.7,0,sign*r*.99,0,'#162c37',4.4);
+     for(let i=1;i<=(long?7:5);i++){
+      const at=sign*r*i*mark,d=(i%2===0?6.1:3.4)*u;
+      line(at,-d,at,d,col,1.14);
+      if(long||sign===1)line(-d,at,d,at,col,1.14);
+     }
+     if(long)line(0,sign*r*.72,0,sign*r*.985,'#162c37',4.3);
+    }
+    if(long){
+     c.shadowColor='#0d1d29';c.shadowBlur=3;
+     text(g.distance+' m',r*.51,-r*.38,13,teal,'center');
+     text(magnification+'×',-r*.54,-r*.38,14,white,'center');
+    }
+    if(!long&&rt===0){
+     line(-8*u,7*u,0,0,dotColor,1.55);line(8*u,7*u,0,0,dotColor,1.55);
+    }
+    c.restore();
+   }else if(rt===0){
+    // The physical 1x/2x housing is already in the viewmodel.
+    c.save();c.translate(x,y);c.scale(stretch,1);
+    if(op===14||op===8||op===15){
+     circle(0,0,(op===14?13:19)*u,'#13302dbb',2.65);circle(0,0,(op===14?13:19)*u,dotColor,1.25);
+    }
+    if(magnification===2||op===8){
+     for(const s of [-1,1])line(s*8*u,0,s*32*u,0,dotColor,1.44);
+     line(0,9*u,0,31*u,dotColor,1.42);
+     line(-4*u,20*u,4*u,20*u,dotColor,1.24);
+    }
+    c.restore();
    }
    c.restore();
+  }
+  const ct=g.contact;
+  if(g.c.assistGuide&&g.c.targetComp&&ct?.b.live&&!ct.b.plate&&ct.env.fade>.002&&Math.abs(ct.ax)<1.42){
+   const target=ct.b,e=ct.env;
+   const yaw=g.yaw+ct.ax;
+   const P=arena.project(g.mx+Math.sin(yaw)*ct.d,target.mid,g.mz-Math.cos(yaw)*ct.d);
+   if(P){
+    const rx=fx*e.sx/ct.d,ry=fy*e.sy/ct.d,cap=fy*e.cap/ct.d;
+    c.save();c.translate(P.x,P.y);c.scale(rx,ry);
+    const j=cap/ry;
+    c.beginPath();c.moveTo(1,-j);c.arc(0,-j,1,0,Math.PI,true);c.lineTo(-1,j);c.arc(0,j,1,Math.PI,0,true);c.closePath();
+    c.restore();
+    c.save();c.globalAlpha=.52+.35*e.fade;
+    c.strokeStyle=g.guided?teal:'#fff6cc';c.lineWidth=1.33*u;
+    if(!g.guided)c.setLineDash([4*u,4*u]);
+    c.stroke();c.fillStyle=g.guided?'#6ceeed13':'#fffadc08';c.fill();c.restore();
+   }
   }
   // Impact clouds are small, bounded and use the same camera as the targets.
   for(const b of g.targets){
@@ -114,7 +172,7 @@ export class Hud {
    if(!p||p.y<85*u||p.y>h-90*u)continue;
    const bar=clamp(90/Math.sqrt(Math.max(1,g.distance/6)),30,86)*u;
    const ox=p.x-bar*.5;
-   if(b.max<10000){
+   if(g.c.hpLabel&&b.max<10000){
     rect(ox-2*u,p.y-2*u,bar+4*u,8*u,coal,2);
     rect(ox,p.y,bar*clamp(b.hp/b.max,0,1),4*u,b.flash>0?white:hot,1);
     for(let i=1;i<Math.ceil(b.max/50);i++){
@@ -144,10 +202,10 @@ export class Hud {
     c.fillStyle=hot;c.beginPath();c.moveTo(d+13*u,0);c.lineTo(d,-9*u);c.lineTo(d,9*u);c.closePath();c.fill();c.restore();
    }
   }
-  const spread=(7+(g.bloom*9+g.speedNow*.56)*(1-g.zoom))*u;
+  const spread=clamp(6*u+Math.tan(sprayCone(g.weapon,g)*rad)*fy,6*u,49*u);
   const dt=g.time-this.hitAt;
   if(rt===2)circle(x,y,spread+7*u,'#faf5decc',1.55);
-  if((rt===0&&g.zoom<.86)||rt===3){
+  if((rt===0&&(g.zoom<.86||op===16))||rt===3){
    for(let i=0;i<4;i++){
     const a=i*Math.PI*.5,s=Math.sin(a),k=Math.cos(a);
     line(x+spread*k,y+spread*s,x+(spread+7*u)*k,y+(spread+7*u)*s,'#13292dbb',3.74);
@@ -166,9 +224,9 @@ export class Hud {
    text('击破  +1',x,y+u*88,14,hot,'center');
   }
   if(g.reload>0){
-   const f=1-g.reload/g.weapon.load;
+   const f=clamp(1-g.reload/g.loadTotal,0,1);
    rect(x-58*u,y+105*u,116*u,23*u);rect(x-55*u,y+125*u,110*u*f,3*u,teal,1);
-   text('换弹  '+g.reload.toFixed(1)+'s',x,y+116*u,12,white,'center');
+   text((g.overheat?'散热  ':g.weapon.manual?'上箭  ':'换弹  ')+g.reload.toFixed(1)+'s',x,y+116*u,12,white,'center');
   }
   const pad=24*u;
   rect(x-173*u,pad,346*u,60*u);
@@ -182,15 +240,43 @@ export class Hud {
   text(drills[g.kind][0],pad+14*u,pad+19*u,15);
   text(g.distance+' m',pad+161*u,pad+19*u,14,teal,'right');
   const t=h-pad;
-  rect(w-pad-228*u,t-78*u,228*u,78*u);
-  text(g.weapon.name,w-pad-209*u,t-52*u,15);
-  text(optics[g.optic]+'    '+labelKey(layout.reload)+'  换弹',w-pad-209*u,t-25*u,13,'#acbcc4');
-  text(g.ammo,w-pad-53*u,t-41*u,38,g.ammo<g.weapon.capacity*.27?hot:white,'right');
-  text('/ '+g.weapon.capacity,w-pad-46*u,t-34*u,15,'#b4c8cc');
-  const ax=w-pad-209*u;
-  for(let i=0;i<g.weapon.capacity;i++){
-   const each=190/g.weapon.capacity;
-   rect(ax+i*each*u,t-9*u,(each-1.6)*u,3*u,i<g.ammo?teal:'#344653',1);
+  const wep=g.weapon;
+  const mode=wep.variant?wep.alt:wep.mode;
+  const canZoom=zoomSwap[g.optic]!=null;
+  rect(w-pad-277*u,t-94*u,277*u,94*u);
+  text(wep.name,w-pad-262*u,t-73*u,15);
+  text(mode+(wep.alt?'　'+labelKey(layout.switchMode)+' 切模式':''),w-pad-262*u,t-50*u,12.5,teal);
+  text(optics[g.optic]+(canZoom?'　'+labelKey(layout.sprint)+' 切倍率':wep.manual?'　松开射击':g.overheat?'　停火散热':'　'+labelKey(layout.reload)+' '+(g.c.modeTap?'长按':'')+'换弹'),w-pad-262*u,t-27*u,12.5,'#c4d4d5');
+  text(g.ammo,w-pad-54*u,t-54*u,35,g.ammo<wep.capacity*.27?hot:white,'right');
+  text('/ '+wep.capacity,w-pad-48*u,t-46*u,14,'#b4c8cc');
+  const ax=w-pad-262*u;
+  for(let i=0;i<wep.capacity;i++){
+   const each=247/wep.capacity;
+   rect(ax+i*each*u,t-10*u,(each-1.4)*u,3*u,i<g.ammo?teal:'#344653',1);
+  }
+  const meter=wep.id==='nemesis'?['加速',g.savedEnergy]:g.overheat?['热量',1-g.ammo/wep.capacity]:
+    wep.action==='wind'?['转速',g.wind]:wep.manual?['拉弓',g.charge]:
+    wep.action==='spin'||wep.action==='charge'||wep.id==='re-45'&&wep.charge?['蓄能',g.charge]:g.power>0?[wep.id==='30-30'?'蓄力':'收束',g.power]:null;
+  if(meter&&meter[1]>.005&&!g.reload){
+   const left=w-pad-165*u,m=clamp(meter[1],0,1);
+   rect(left,t-128*u,165*u,28*u);
+   text(meter[0]+' '+Math.round(m*100)+'%',left+9*u,t-113*u,12,white);
+   rect(left+80*u,t-116*u,73*u,5*u,'#42525a',1);
+   rect(left+80*u,t-116*u,73*u*m,5*u,g.overheat?hot:teal,1);
+  }
+  if(g.c.assistGuide===2){
+   rect(pad,pad+44*u,197*u,57*u);
+   text(g.helpState||'等待输入',pad+13*u,pad+61*u,14,g.guided?teal:white);
+   text('减速 '+Math.round(g.slow*100)+'%　跟随 '+(Math.hypot(g.turnHelp,g.tipHelp)*deg).toFixed(1)+'°/s',pad+13*u,pad+84*u,12,'#c5d7da');
+  }
+  if(g.c.stickGuide){
+   const px=w-pad-53*u,py=pad+100*u;
+   rect(px-52*u,py-56*u,105*u,127*u);
+   circle(px,py,41*u,'#acc4d6aa',1.25);
+   line(px-41*u,py,px+41*u,py,'#72838acc',1);line(px,py-41*u,px,py+41*u,'#72838acc',1);
+   const sx=px+g.stickX*41*u,sy=py-g.stickY*41*u;
+   line(px,py,sx,sy,teal,1.65);rect(sx-4*u,sy-4*u,8*u,8*u,hot,4);
+   text(Math.round(g.spin)+'°/s',px,py+55*u,13,white,'center');
   }
   rect(pad,t-62*u,212*u,62*u);
   text('击破  '+s.kills+'       连中  '+g.streak,pad+15*u,t-42*u,15);
@@ -202,12 +288,21 @@ export class Hud {
    const X=pad+79*u,Y=t-164*u;
    rect(pad,Y-78*u,158*u,158*u);
    for(const r of [12,30,48])circle(X,Y, r*u,'#b9d0d54d');
+   if(g.c.drawTrace){
+    if(this.traced!==g.weapon){
+     this.trace=projectPattern(g.weapon,g.c);this.traced=g.weapon;
+    }
+    c.save();c.beginPath();c.rect(pad+4*u,Y-65*u,150*u,118*u);c.clip();
+    c.beginPath();c.strokeStyle='#f4f1d977';c.lineWidth=1.1*u;
+    for(const p of this.trace)c.lineTo(X+Math.tan(p.x*rad)*g.base*34*u,Y-Math.tan(p.y*rad)*g.base*34*u);
+    c.stroke();c.restore();
+   }
    for(const m of g.impacts){
     const l=clamp(m.x*34,-71,71),j=clamp(-m.y*34,-61,61);
     c.globalAlpha=clamp(1-(g.time-m.t)*.095,.22,1);
     rect(X+(l-2)*u,Y+(j-2)*u,4.1*u,4.1*u,m.hit?teal:hot,3);
    }
-   c.globalAlpha=1;text('最近弹着',X,Y+67*u,12,'#c7d7d8','center');
+   c.globalAlpha=1;text(g.c.drawTrace?'弹着 · 参考走势':'最近弹着',X,Y+67*u,12,'#c7d7d8','center');
   }
   if(count>0){
    rect(0,0,w,h,'#0d1a265e',0);

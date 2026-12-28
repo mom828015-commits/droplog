@@ -1,110 +1,195 @@
-// All angular rates are degrees/second. These profiles are editable models,
-// not internal constants or code from any commercial game.
+// Pulse Range. Angular velocity is in degrees/s, ramp times in ms.
+import {optics,mag,scopeIndex,scopeFactor,viewFov,compatible,matchResolution,setRatio,solutions,resolutionList} from './sights.js';
+import {catalog} from './catalog.js';
+export {optics,mag,viewFov,scopeFactor};
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t;
 export const rad=Math.PI/180,deg=180/Math.PI;
 export const B={up:1,down:2,left:4,right:8,start:16,back:32,ls:64,rs:128,lb:256,rb:512,a:4096,b:8192,x:16384,y:32768,lt:65536,rt:131072};
-export const options=['4–3 线性','4–1 分镜','4–2 线性','4–3 经典','自定 ALC'];
-export const optics=['1×','2×','3×','4×','6×','8×','10×','特殊镜'];
-export const mag=[1,2,3,4,6,8,10,1.5];
-export const curves=['线性','经典','稳定','灵敏','精细','自定'];
-const hip=[[70,56,180],[110,85,200],[160,120,220],[240,200,220],[300,240,200],[350,295,180],[410,360,155],[500,435,140]];
-const ads=[[55,40],[80,60],[110,75],[150,105],[195,144],[245,192],[320,263],[420,360]];
+export const options=['4–3 线性','4–1 分镜','4–2 线性','4–3 经典','自定义','3–3 经典','5–4 线性','4–4 经典','4–3 线性 · 小死区','6–4 线性'];
+export const curves=['线性','传统','稳定','高速','精细瞄准','自定义'];
+// Public controller measurements. See SOURCES.md. Normal and ADS have independent
+// yaw/pitch, extra yaw/pitch, delay and acceleration duration. These are estimates.
+export const hip=[
+ [50,50,60,0,50,500],[80,50,150,120,0,300],[160,120,220,0,0,330],[240,200,220,0,0,300],
+ [380,240,0,0,0,0],[450,300,0,0,0,0],[500,500,0,0,0,0],[500,500,0,0,0,0]];
+export const ads=[
+ [35,35,20,0,50,500],[60,50,35,35,0,500],[110,75,30,30,250,1000],[150,80,0,0,0,0],
+ [200,90,0,0,0,0],[450,300,0,0,0,0],[500,500,0,0,0,0],[500,500,0,0,0,0]];
+const presetTable=[[4,3,0,0],[4,1,0,0],[4,2,0,0],[4,3,1,6],null,[3,3,1,6],[5,4,0,0],[4,4,1,6],[4,3,0,6],[6,4,0,0]];
+export const actions=['aim','fire','hop','slide','reload','swap','sprint','melee','switchMode'];
+export const pads=['lt','rt','a','b','x','y','ls','rs','lb','rb','up','down','left','right'];
 export const defaults={
  preset:0,look:4,zoom:3,dead:0,outer:1,moveDead:12,curve:0,expo:0,trigger:8,stick:0,invert:0,toggle:0,crouch:0,layout:0,
- yaw:240,pitch:200,extra:220,extraY:0,delay:0,ramp:330,ayaw:110,apitch:75,aextra:0,aextraY:0,adelay:0,aramp:0,
- useOptic:0,scale:100,ascale:100,assist:30,adhere:26,fov:110,optic:0,
+ yaw:240,pitch:200,extra:220,extraY:0,delay:0,ramp:300,ayaw:110,apitch:75,aextra:30,aextraY:30,adelay:250,aramp:1000,
+ useOptic:0,scale:100,ascale:100,assist:30,adhere:30,fov:110,optic:0,
  drill:0,weapon:0,duration:1,level:1,volume:35,dynamic:1,quality:1,fps:0,reticle:0,device:0,mouse:100,
  leftOffsetX:0,leftOffsetY:0,rightOffsetX:0,rightOffsetY:0,autoReload:1,kick:100,record:1,spread:100,
- distance:0,speed:100,life:0,accent:0,autoNext:0,shotDisplay:1,botStyle:0
+ distance:0,speed:100,life:0,accent:0,autoNext:0,shotDisplay:1,botStyle:0,
+ version:2,alc:0,baseCurve:0,baseDead:0,standardOptic:0,scopeMode:0,triggerMode:1,moveZone:0,
+ targetComp:1,meleeComp:1,assistHip:1,assistAds:1,assistHighHip:1,assistHighAds:1,compStyle:0,bubble:100,assistGuide:0,near:30,hipReach:33,fovType:0,
+ body:0,outfit:0,alt:0,magLevel:0,barrel:0,backup:1,backupOptic:0,backupAlt:0,
+ aspect:0,res:0,width:1920,height:1080,fit:0,vibrate:0,autoSprint:0,sprintHold:1,responseCal:0,cal25:100,cal50:100,cal75:100,
+ vertical:100,verticalAds:100,stickGuide:0,smoothing:1,scatter:0,hpLabel:1,
+ modeTap:0,stance:0,drawTrace:0,calibrated:1
 };
-export const actions=['aim','fire','hop','slide','reload','swap','sprint'];
-export const pads=['lt','rt','a','b','x','y','ls','rs','lb','rb','up','down','left','right'];
-for(const [i,k] of actions.entries())defaults['bind_'+k]=i;
-for(let i=0;i<8;i++)defaults['o'+i]=100;
-export const bounds={preset:[0,4],look:[1,8],zoom:[1,8],dead:[0,35],outer:[0,20],moveDead:[0,45],curve:[0,5],expo:[0,30],
- trigger:[0,80],stick:[0,1],invert:[0,1],toggle:[0,1],crouch:[0,1],layout:[0,4],yaw:[1,500],pitch:[1,500],extra:[0,300],extraY:[0,300],
- delay:[0,1000],ramp:[0,1000],ayaw:[1,500],apitch:[1,500],aextra:[0,300],aextraY:[0,300],adelay:[0,1000],aramp:[0,1000],
- useOptic:[0,1],scale:[25,220],ascale:[25,220],assist:[0,65],adhere:[0,60],fov:[70,125],optic:[0,7],drill:[0,5],weapon:[0,3],duration:[0,3],
- level:[0,3],volume:[0,100],dynamic:[0,1],quality:[0,3],fps:[0,4],reticle:[0,3],device:[0,5],mouse:[10,300],autoReload:[0,1],kick:[0,150],record:[0,1],
- spread:[0,150],distance:[0,6],speed:[50,180],life:[0,3],accent:[0,2],autoNext:[0,1],shotDisplay:[0,1],botStyle:[0,2]};
+for(const [i,k] of actions.entries())defaults['bind_'+k]=k==='switchMode'?12:i;
+for(let i=0;i<8;i++){defaults['o'+i]=100;defaults['s'+i]=3}
+export const bounds={preset:[0,options.length-1],look:[1,8],zoom:[1,8],dead:[0,50],outer:[0,40],moveDead:[0,50],curve:[0,5],expo:[0,30],
+ trigger:[0,90],stick:[0,3],invert:[0,1],toggle:[0,1],crouch:[0,1],layout:[0,10],yaw:[0,500],pitch:[0,500],extra:[0,300],extraY:[0,300],
+ delay:[0,1000],ramp:[0,1000],ayaw:[0,500],apitch:[0,500],aextra:[0,300],aextraY:[0,300],adelay:[0,1000],aramp:[0,1000],
+ useOptic:[0,1],scale:[15,350],ascale:[15,350],assist:[0,80],adhere:[0,80],fov:[70,125],optic:[0,optics.length-1],drill:[0,5],weapon:[0,catalog.length-1],duration:[0,3],
+ level:[0,3],volume:[0,100],dynamic:[0,1],quality:[0,3],fps:[0,6],reticle:[0,3],accent:[0,2],device:[0,5],mouse:[10,300],autoReload:[0,1],kick:[0,200],record:[0,1],
+ spread:[0,150],distance:[0,12],speed:[50,180],life:[0,5],autoNext:[0,1],shotDisplay:[0,1],botStyle:[0,4],
+ version:[2,2],baseCurve:[0,4],baseDead:[0,2],scopeMode:[0,3],triggerMode:[0,5],moveZone:[0,3],
+ compStyle:[0,4],bubble:[50,165],assistGuide:[0,2],near:[0,60],hipReach:[8,100],body:[0,4],
+ magLevel:[0,3],barrel:[0,3],backup:[0,catalog.length-1],backupOptic:[0,optics.length-1],
+ aspect:[0,9],res:[0,solutions.length-1],width:[480,7680],height:[360,4320],fit:[0,2],vibrate:[0,100],
+ cal25:[35,180],cal50:[35,180],cal75:[35,160],vertical:[15,300],verticalAds:[15,300],stance:[0,3]};
 for(const k of actions)bounds['bind_'+k]=[0,pads.length-1];
-for(const k of Object.keys(defaults))if(!bounds[k])bounds[k]=k[0]==='o'?[20,500]:[-150,150];
+for(const k of Object.keys(defaults))if(!bounds[k])bounds[k]=/^o\d$/.test(k)?[20,1000]:/^s\d$/.test(k)?[1,8]:k.includes('Offset')?[-150,150]:[0,1];
+const fields=['dead','outer','expo','yaw','pitch','extra','extraY','delay','ramp','ayaw','apitch','aextra','aextraY','adelay','aramp'];
+for(const k of fields){defaults['custom_'+k]=defaults[k];bounds['custom_'+k]=bounds[k]}
+const B1=[0,6,14],B2=[12,22,0],B3=[0,8,18,30,50];
+export function speedOf(c,i=c.optic){
+ return ads[(c.standardOptic?c['s'+scopeIndex[i]]:c.zoom)-1]||ads[2];
+}
+function standard(c){
+ [c.yaw,c.pitch,c.extra,c.extraY,c.delay,c.ramp]=hip[c.look-1]||hip[3];
+ [c.ayaw,c.apitch,c.aextra,c.aextraY,c.adelay,c.aramp]=speedOf(c);
+ c.curve=c.baseCurve;c.dead=B1[c.baseDead]??0;c.outer=1;c.expo=exponent(c);
+}
+function storeAlc(c){for(const k of fields)c['custom_'+k]=c[k]}
+function switchAlc(c,v){
+ c.alc=v?1:0;
+ if(v){for(const k of fields)c[k]=c['custom_'+k];c.curve=5}
+ else standard(c);
+}
+export function syncConfig(c){
+ if(!catalog[c.weapon].alt)c.alt=0;
+ if(!catalog[c.backup].alt)c.backupAlt=0;
+ c.optic=compatible(c);
+ c.backupOptic=compatible({weapon:c.backup,optic:c.backupOptic,alt:c.backupAlt});
+ if(!c.alc)standard(c);else c.curve=5;
+ if(c.fov>110)c.fovType=1;
+ if(!resolutionList(c).includes(c.res))setRatio(c,c.aspect);
+ return c;
+}
 export function sanitize(data,seed=defaults){
  const out={...seed};
  for(const [key,[a,b]] of Object.entries(bounds))if(Number.isFinite(data?.[key]))out[key]=clamp(Math.round(data[key]),a,b);
- if(new Set(actions.map(k=>out['bind_'+k])).size!==actions.length)for(const [i,k] of actions.entries())out['bind_'+k]=i;
- return out;
-}
-function speeds(c){
- const [y,p,e]=hip[c.look-1],[a,b]=ads[c.zoom-1];
- Object.assign(c,{yaw:y,pitch:p,extra:e,extraY:0,ramp:330,delay:0,ayaw:a,apitch:b,aextra:0,aextraY:0,aramp:0,adelay:0});
+ if(new Set(actions.map(k=>out['bind_'+k])).size!==actions.length){
+  const used=new Set();
+  for(const k of actions){
+   const which='bind_'+k;
+   if(used.has(out[which]))out[which]=pads.findIndex((_,i)=>!used.has(i));
+   used.add(out[which]);
+  }
+ }
+ if(data&&data.version!==2&&Number.isFinite(data.preset)){
+  out.fovType=1;out.baseCurve=Math.min(4,out.curve);out.baseDead=out.dead>10?2:out.dead>0?1:0;
+  out.alc=out.preset===4||out.curve===5?1:0;
+  out.expo=exponent(out);storeAlc(out);
+  out.triggerMode=B3.includes(out.trigger)?B3.indexOf(out.trigger):5;
+  out.moveZone=B2.includes(out.moveDead)?B2.indexOf(out.moveDead):3;
+  out.compStyle=4;
+ }
+ if(out.alc)storeAlc(out);
+ return syncConfig(out);
 }
 export function applyPreset(c,n){
- c.preset=clamp(n|0,0,4);
- if(c.preset===4)return;
- Object.assign(c,{look:4,zoom:[3,1,2,3][n],curve:n===3?1:0,expo:n===3?10:0,outer:1,dead:n===3?6:0,scale:100,ascale:100,useOptic:n===1?1:0});
- if(n===1)for(let i=0;i<8;i++)c['o'+i]=[210,230,230,230,280,280,280,280][i];
- speeds(c);
+ c.preset=clamp(n|0,0,options.length-1);
+ if(c.preset===4){switchAlc(c,1);return}
+ const [look,zoom,curve,dead]=presetTable[c.preset];
+ Object.assign(c,{look,zoom,baseCurve:curve,baseDead:B1.indexOf(dead),scale:100,ascale:100,vertical:100,verticalAds:100,responseCal:0,standardOptic:0,useOptic:c.preset===1?1:0});
+ if(c.preset===1)for(let i=0;i<8;i++)c['o'+i]=[210,230,230,230,280,280,280,280][i];
+ switchAlc(c,0);
 }
 export function updateSetting(c,k,value){
  if(!Object.hasOwn(bounds,k)||!Number.isFinite(value))return;
  value=clamp(Math.round(value),...bounds[k]);
  if(k.startsWith('bind_')){
+  if(c.layout!==4){
+   const active=layoutFor(c);
+   for(const a of actions)c['bind_'+a]=pads.findIndex(p=>B[p]===active[a]);
+  }
   const other=actions.map(a=>'bind_'+a).find(a=>a!==k&&c[a]===value);
   if(other)c[other]=c[k];
   c.layout=4;
  }
- c[k]=value;
- if(k==='preset')applyPreset(c,c.preset);
- else if(k==='look'||k==='zoom'){speeds(c);c.preset=4}
- else if(['yaw','pitch','extra','extraY','ramp','delay','ayaw','apitch','aextra','aextraY','aramp','adelay','dead','outer','curve','expo','scale','ascale','useOptic'].includes(k)||/^o\d$/.test(k)){
-  if(k==='expo')c.curve=5;
-  c.preset=4;
+ if(k==='layout'&&value===4&&c.layout!==4){
+  const m=layoutFor(c);
+  for(const a of actions)c['bind_'+a]=pads.findIndex(p=>B[p]===m[a]);
  }
+ if(k==='alc'&&c.alc===value)return;
+ if(k==='preset'){applyPreset(c,value);return}
+ if(k==='alc'){if(c.alc)storeAlc(c);switchAlc(c,value);c.preset=4;return}
+ if(k==='weapon'&&c.weapon!==value)c.alt=0;
+ if(k==='backup'&&c.backup!==value)c.backupAlt=0;
+ c[k]=value;
+ if(k==='aspect')setRatio(c,value);
+ if(k==='fovType'&&!value)c.fov=Math.min(110,c.fov);
+ if(k==='triggerMode'&&value!==5)c.trigger=B3[value];
+ if(k==='trigger')c.triggerMode=5;
+ if(k==='moveZone'&&value!==3)c.moveDead=B2[value];
+ if(k==='moveDead')c.moveZone=3;
+ if(k==='compStyle'&&value!==4){
+  [c.assist,c.adhere]=[[30,30],[46,52],[37,40],[26,27]][value];
+ }
+ if(k==='assist'||k==='adhere')c.compStyle=4;
+ if(k==='curve'&&value!==5){c.baseCurve=value;switchAlc(c,0);c.preset=4}
+ if(fields.includes(k)){
+  c.alc=1;c.curve=5;storeAlc(c);c.preset=4;
+ }else if(['look','zoom','baseDead','baseCurve','standardOptic','useOptic','scale','ascale','responseCal'].includes(k)||/^[os]\d$/.test(k))c.preset=4;
+ syncConfig(c);
 }
 export function fromProfile(data,current){
  if(!data||!Number.isFinite(data.gamepad_aim_speed)||!Number.isFinite(data.gamepad_look_curve))return null;
  const d={...current};
  const val=(k,def)=>Number.isFinite(data['gamepad_'+k])?data['gamepad_'+k]:def;
- const alc=val('custom_enabled',0)===1;
- d.look=clamp(val('aim_speed',3)+1,1,8);
- d.zoom=clamp(val('aim_speed_ads_0',2)+1,1,8);
- d.curve=[1,2,4,3,0][val('look_curve',0)]??0;
- d.dead=[0,6,14][val('deadzone_index_look',0)]??0;d.outer=1;
- d.moveDead=[6,12,20][val('deadzone_index_move',1)]??12;
- d.trigger=[5,12,18,28][val('trigger_threshold',0)]??8;
- d.toggle=val('toggle_ads',0)?1:0;d.invert=data.joy_inverty?1:0;
- d.crouch=val('togglecrouch_hold',1)?0:1;
- d.stick=val('stick_layout',0)===1?1:0;
- d.fov=Math.round(clamp((data.cl_fovScale||110/70)*70,70,125));
- d.scale=d.ascale=100;
- speeds(d);
- d.useOptic=val('use_per_scope_sensitivity_scalars',0)===1?1:0;
+ const num=(k,b,def)=>clamp(Math.round(val(k,def)),0,b);
+ d.look=num('aim_speed',7,3)+1;d.zoom=num('aim_speed_ads_0',7,2)+1;
+ d.baseCurve=[1,2,4,3,0][num('look_curve',4,4)];
+ d.baseDead=num('deadzone_index_look',2,0);
+ d.moveZone=[2,0,1][num('deadzone_index_move',2,1)];
+ d.moveDead=B2[d.moveZone];d.triggerMode=num('trigger_threshold',4,0);d.trigger=B3[d.triggerMode];
+ d.toggle=val('toggle_ads',0)?1:0;d.invert=data.joy_inverty?1:0;d.crouch=val('togglecrouch_hold',1)?0:1;
+ d.stick=num('stick_layout',3,0);
+ if(Number.isFinite(data.cl_fovScale)){d.fov=Math.round(clamp(data.cl_fovScale*70,70,125));d.fovType=1}
+ d.scale=d.ascale=d.vertical=d.verticalAds=100;d.responseCal=0;
+ d.useOptic=num('use_per_scope_sensitivity_scalars',1,0);
+ d.standardOptic=num('use_per_scope_ads_settings',1,0);
  for(let i=0;i<8;i++){
   const s=val('ads_advanced_sensitivity_scalar_'+i,1);
   d['o'+i]=Math.round(100*(s>0?s:1));
+  d['s'+i]=num('aim_speed_ads_'+i,7,d.zoom-1)+1;
  }
- if(val('use_per_scope_ads_settings',0)&&!alc){
-  d.useOptic=1;
-  for(let i=0;i<8;i++){
-   const n=val('aim_speed_ads_'+i,-1);
-   d['o'+i]=n<0?100:Math.round(100*ads[clamp(n,0,7)][0]/d.ayaw);
+ d.targetComp=num('custom_assist_on',1,1);
+ d.meleeComp=num('aim_assist_melee',1,num('custom_assist_melee',1,d.meleeComp));
+ for(const [id,part] of [['assistHip','hip_low'],['assistAds','ads_low'],['assistHighHip','hip_high'],['assistHighAds','ads_high']]){
+  d[id]=num('aim_assist_'+part+'_power_scopes',1,d[id]);
+ }
+ if(Number.isFinite(data.player_setting_autosprint))d.autoSprint=data.player_setting_autosprint?1:0;
+ if(Number.isFinite(data.player_setting_holdtosprint))d.sprintHold=data.player_setting_holdtosprint?1:0;
+ // Respect a local choice to disable vibration. Turning it on is opt-in.
+ if(data.joy_rumble===0)d.vibrate=0;
+ // A custom game layout is not encoded in the ordinary numeric profile.
+ // Preserve existing assignments for custom or unrecognized layout indices.
+ if(Number.isInteger(data.gamepad_button_layout)&&data.gamepad_button_layout>=0&&data.gamepad_button_layout<6)
+  d.layout=[0,5,6,7,10,8][data.gamepad_button_layout];
+ const enabled=val('custom_enabled',0)===1;
+ const norm=(v,max)=>v<=1?v*max:v;
+ const temp={...d};standard(temp);
+ for(const [field,prefix] of [['hip',''],['ads','a']]){
+  for(const [prop,label,max] of [['yaw','yaw',500],['pitch','pitch',500],['extra','turn_yaw',300],['extraY','turn_pitch',300],['delay','turn_delay',1000],['ramp','turn_time',1000]]){
+   const raw=val('custom_'+field+'_'+label,NaN);
+   if(Number.isFinite(raw)&&(enabled||raw>0))temp[prefix+prop]=norm(raw,max);
   }
  }
- if(alc){
-  const norm=(v,max)=>v<=1?v*max:v;
-  d.dead=norm(val('custom_deadzone_in',0),100);
-  d.outer=norm(val('custom_deadzone_out',.01),100);
-  d.curve=5;d.expo=norm(val('custom_curve',0),30);
-  for(const [field,prefix] of [['hip',''],['ads','a']]){
-   for(const [prop,label,max] of [['yaw','yaw',500],['pitch','pitch',500],['extra','turn_yaw',300],['extraY','turn_pitch',300],['delay','turn_delay',1000],['ramp','turn_time',1000]]){
-    const raw=val('custom_'+field+'_'+label,NaN);
-    if(Number.isFinite(raw)&&(raw>0||!['yaw','pitch'].includes(prop)))d[prefix+prop]=norm(raw,max);
-   }
-  }
-  if(val('custom_assist_on',1)===0)d.assist=d.adhere=0;
- }
- d.preset=4;
+ temp.dead=norm(val('custom_deadzone_in',0),100);temp.outer=norm(val('custom_deadzone_out',.01),100);
+ temp.expo=norm(val('custom_curve',0),30);
+ for(const k of fields)d['custom_'+k]=temp[k];
+ d.preset=4;switchAlc(d,enabled);
+ if(matchResolution(d,data.screenWidth,data.screenHeight))d.fit=0;
  return sanitize(d);
 }
 export function shape(x,y,dead,outer,expo=0){
@@ -114,34 +199,54 @@ export function shape(x,y,dead,outer,expo=0){
  return {x:x*factor,y:y*factor,r:n,edge:n>=.998};
 }
 export const exponent=c=>c.curve===5?c.expo:[0,10,14,3,19][c.curve];
-export const scopeFactor=(c,i=c.optic)=>(c.useOptic?c['o'+i]/100:1)/mag[i];
-export const viewFov=(c,blend)=>2*Math.atan(Math.tan(c.fov*rad/2)*.75/mix(1,1.31*mag[c.optic],blend))*deg;
+export function response(c,n){
+ n=clamp(n,0,1);
+ // Continuous, monotone transfer. Four non-linear shapes have different knees.
+ let y=n;
+ if(c.curve===1)y=n*(.067+.933*Math.pow(n,1.15));
+ if(c.curve===2)y=n*n*(.58+.42*n);
+ if(c.curve===3)y=n*(1.42-.42*n*n);
+ if(c.curve===4)y=.12*n+.88*n*n*n;
+ if(c.curve===5)y=Math.pow(n,1+exponent(c)*.103);
+ if(c.responseCal){
+  const a=.25*c.cal25/100,b=Math.max(a,.5*c.cal50/100),d=Math.max(b,Math.min(.999,.75*c.cal75/100));
+  y=y<.25?mix(0,a,y*4):y<.5?mix(a,b,y*4-1):y<.75?mix(b,d,y*4-2):mix(d,1,y*4-3);
+ }
+ return y;
+}
+export function axes(raw,c,eye){
+ const flip=c.stick===1||c.stick===3,legacy=c.stick>=2;
+ const up=eye!==flip,right=legacy?!up:up;
+ return {x:right?raw.rx-c.rightOffsetX/1000:raw.lx-c.leftOffsetX/1000,
+         y:up?raw.ry-c.rightOffsetY/1000:raw.ly-c.leftOffsetY/1000};
+}
 export function lookStick(raw,c){
- const x=(c.stick?raw.lx:raw.rx)-(c.stick?c.leftOffsetX:c.rightOffsetX)/1000;
- const y=(c.stick?raw.ly:raw.ry)-(c.stick?c.leftOffsetY:c.rightOffsetY)/1000;
- return shape(x,y,c.dead*.01,c.outer*.01,exponent(c));
+ const a=axes(raw,c,true),s=shape(a.x,a.y,c.dead*.01,c.outer*.01);
+ if(s.r){const gain=response(c,s.r)/s.r;s.x*=gain;s.y*=gain}
+ return s;
 }
 export function moveStick(raw,c){
- return shape((c.stick?raw.rx:raw.lx)-(c.stick?c.rightOffsetX:c.leftOffsetX)/1000,(c.stick?raw.ry:raw.ly)-(c.stick?c.rightOffsetY:c.leftOffsetY)/1000,c.moveDead*.01,.012);
+ const a=axes(raw,c,false);
+ return shape(a.x,a.y,c.moveDead*.01,.012);
 }
-export function turnRate(c,st,zoom,hold,elapsedMs=0){
+export function turnRate(c,st,zoom,hold,elapsedMs=0,adsHold=hold,extraFactor=1){
  const f=scopeFactor(c);
- // Integrate a delayed linear ramp over the sample. Evaluating only at
- // its endpoint makes the turn systematically faster on low refresh screens.
- const rise=(delay,ramp)=>{
-  const t=hold-delay;
+ // Exact integral of a delayed linear acceleration over this sample.
+ const rise=(delay,ramp,h)=>{
+  const t=h-delay;
   if(elapsedMs<=0)return t<0?0:ramp?clamp(t/ramp,0,1):1;
   if(t<=0)return 0;
   if(t-elapsedMs>=ramp)return 1;
   const area=x=>x<=0?0:x>=ramp?x-ramp/2:x*x/(2*ramp);
   return clamp((area(t)-area(t-elapsedMs))/elapsedMs,0,1);
  };
- const hipExtra=st.edge?rise(c.delay,c.ramp):0,adsExtra=st.edge?rise(c.adelay,c.aramp):0;
+ const h=st.edge?rise(c.delay,c.ramp,hold)*extraFactor:0,z=st.edge?rise(c.adelay,c.aramp,adsHold)*extraFactor:0;
  return {
-  x:st.x*mix((c.yaw+c.extra*hipExtra)*c.scale*.01,(c.ayaw+c.aextra*adsExtra)*f*c.ascale*.01,zoom),
-  y:st.y*(c.invert?-1:1)*mix((c.pitch+c.extraY*hipExtra)*c.scale*.01,(c.apitch+c.aextraY*adsExtra)*f*c.ascale*.01,zoom)
+  x:st.x*mix((c.yaw+c.extra*h)*c.scale*.01,(c.ayaw+c.aextra*z)*f*c.ascale*.01,zoom),
+  y:st.y*(c.invert?-1:1)*mix((c.pitch+c.extraY*h)*c.scale*c.vertical*.0001,(c.apitch+c.aextraY*z)*f*c.ascale*c.verticalAds*.0001,zoom)
  };
 }
+
 export const blank=()=>({lx:0,ly:0,rx:0,ry:0,lt:0,rt:0,buttons:0,edge:0,slot:-1,source:'',micros:0,mask:0});
 const webMasks=[B.a,B.b,B.x,B.y,B.lb,B.rb,B.lt,B.rt,B.back,B.start,B.ls,B.rs,B.up,B.down,B.left,B.right];
 export function mapWeb(p){
@@ -211,15 +316,23 @@ export class Input {
 function addTriggers(p,c){
  if(p.lt>c.trigger*.01)p.buttons|=B.lt;if(p.rt>c.trigger*.01)p.buttons|=B.rt;
 }
+const standardLayout={fire:B.rt,aim:B.lt,hop:B.a,slide:B.b,reload:B.x,swap:B.y,sprint:B.ls,melee:B.rs,switchMode:B.left};
 export const layouts=[
- {fire:B.rt,aim:B.lt,hop:B.a,slide:B.b,reload:B.x,swap:B.y},
- {fire:B.rt,aim:B.lt,hop:B.lb,slide:B.rs,reload:B.x,swap:B.y},
- {fire:B.rb,aim:B.lb,hop:B.a,slide:B.b,reload:B.x,swap:B.y},
- {fire:B.rt,aim:B.lt,hop:B.rb,slide:B.lb,reload:B.x,swap:B.y}
+ standardLayout,
+ {...standardLayout,hop:B.lb,slide:B.rs,melee:B.b},
+ {...standardLayout,fire:B.rb,aim:B.lb},
+ {...standardLayout,hop:B.rb,slide:B.lb},
+ {...standardLayout},
+ {...standardLayout,hop:B.lb},
+ {...standardLayout,slide:B.rs,melee:B.b},
+ {...standardLayout,hop:B.lb,slide:B.rs,melee:B.b},
+ {...standardLayout,hop:B.lb,slide:B.rb},
+ {...standardLayout,slide:B.rs,melee:B.b,hop:B.rb},
+ {...standardLayout,switchMode:B.left}
 ];
 const customLayout={};
 export function layoutFor(c){
- if(c.layout!==4)return layouts[c.layout];
+ if(c.layout!==4)return layouts[c.layout]||standardLayout;
  for(const k of actions)customLayout[k]=B[pads[c['bind_'+k]]];
  return customLayout;
 }
@@ -233,9 +346,9 @@ export function mapPlay(p,c,keys,pressed){
   shoot:down('fire')||keys.has('Mouse0'),tap:hit('fire')||pressed.has('Mouse0'),
   aim:down('aim')||keys.has('Mouse2'),adsTap:hit('aim')||pressed.has('Mouse2'),
   hop:hit('hop')||pressed.has('Space'),slide:down('slide')||keys.has('KeyC')||keys.has('ControlLeft'),slideTap:hit('slide')||pressed.has('KeyC')||pressed.has('ControlLeft'),
-  reload:hit('reload')||pressed.has('KeyR'),swap:hit('swap')||pressed.has('KeyQ'),
-  sprint:!!(held&(layout.sprint||B.ls))||keys.has('ShiftLeft'),hasPad:!!p.source
- };
+  reload:hit('reload')||pressed.has('KeyR'),reloadHold:down('reload')||keys.has('KeyR'),swap:hit('swap')||pressed.has('KeyQ'),
+  sprint:down('sprint')||keys.has('ShiftLeft')||!!c.autoSprint&&y>.8,zoomTap:hit('sprint')||pressed.has('ShiftLeft'),
+  melee:hit('melee')||pressed.has('KeyF'),switchMode:hit('switchMode')||pressed.has('KeyB'),hasPad:!!p.source&&!keys.size&&!pressed.size};
 }
 
 // The display clock owns the round clock. XInput intervals determine the
@@ -247,7 +360,7 @@ export function advanceInput(game,input,p,dt,keys,pressed,dx=0,dy=0,mouse=false)
  if(!split){
   const u=mapPlay(p,game.c,keys,pressed);
   if(dx||dy)u.pointer={x:dx,y:dy};
-  if(mouse)u.hasPad=false;
+  if(mouse||dx||dy)u.hasPad=false;
   game.advance(dt,u);return;
  }
  const available=Math.min(.067,dt);
@@ -260,6 +373,7 @@ export function advanceInput(game,input,p,dt,keys,pressed,dx=0,dy=0,mouse=false)
    m+=b.span;
   }
   const u=mapPlay(a,game.c,keys,previous?noKey:pressed);
+  if(pressed.size)u.hasPad=false;
   game.advance(available*m/span,u);previous++;i=j;
  }
 }

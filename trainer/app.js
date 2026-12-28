@@ -1,8 +1,13 @@
-import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
+import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
+import {actions,pads,labelKey,layoutFor} from './controls.js';
 import {Drill,drills,weapons,ranges,lengths} from './simulation.js';
 import {Arena} from './arena.js';
 import {Sound,Hud,clock} from './hud.js';
-import {levels,caps,key,button,configPage,display,sections,meter,timing,mapping} from './settings.js';
+import {levels,caps,key,button,configPage,display,sections,meter,timing,mapping,fmt,blocked,describe} from './settings.js';
+import {matchResolution,groups,resolution,ratios,compatible} from './sights.js';
+import {weaponFor,loadPath,tunedPaths} from './armory.js';
+import {Locker,stepped,keep,carry,steady,signature} from './loadout.js';
+import {Workshop} from './workshop.js';
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const ui=$('#ui'),bridge=window.chrome?.webview,send=s=>bridge?.postMessage(s);
 function read(k,d){
@@ -18,6 +23,9 @@ function save(k,v){
 }
 const config=sanitize(read('config',{})),sound=new Sound(),input=new Input(),hud=new Hud($('#hud'));
 sound.volume=config.volume;
+let locker=new Locker(config,read('equipment',null)),workshop;
+const personal=read('paths',null);
+if(personal&&typeof personal==='object')for(const [k,path] of Object.entries(personal))loadPath(k,path);
 const list=read('history',[]);
 const valid=h=>h&&[h.ts,h.gun,h.tier,h.score,h.duration,h.secs,h.follow,h.accuracy,h.drill,h.seed,h.shots,h.hits,h.streak,h.damage,h.kills,h.heads,h.delay,h.move].every(Number.isFinite)&&drills[h.drill]&&weapons[h.gun]&&levels[h.tier]&&Array.isArray(h.chart)&&h.chart.every(Number.isFinite);
 let history=(Array.isArray(list)?list:[]).filter(valid).slice(0,120);
@@ -25,6 +33,7 @@ const stash=read('slots',[]),slots=[0,1,2].map(i=>stash?.[i]?sanitize(stash[i]):
 let view='home',game,arena,resting=false,tab=0,line=0,nav=0,modal=null,runSettings=false,preview=null,center=null,turn=null,seed=0;
 let fps=0,frameInfo=0,displayHz=60,archivedView=false,listOrigin='home',stored=false,sampling=[],frames=0,dynamic=1,resize=true,background=-800,now=0,prevNow=0,count=0,again=0,summary=null,wasPad=false;
 let p=blank(),held=new Set(),pressed=new Set(),mx=0,my=0,savedAt=0,lastAxis=0,nextAxis=0,axisStart=0,pausedMessage='',listIndex=0;
+let wizard=null;
 const active=()=>view==='run'||view==='count',slot=p=>p.source+'_'+p.slot;
 function device(){
  const el=$('#deviceStatus');
@@ -40,11 +49,11 @@ function commit(){
  savedAt=0;
  const value={...config};
  for(const k of ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'])delete value[k];
- save('config',value);
+ save('config',value);save('equipment',locker.snapshot());
 }
 function changed(k){
  sound.volume=config.volume;
- if(['quality','dynamic','fps','all'].includes(k)){resize=true;dynamic=1}
+ if(['quality','dynamic','fps','all','aspect','res','fit','body','outfit'].includes(k)){resize=true;dynamic=1}
  if(k==='device'||k==='all')send('slot'+(config.device===5?0:config.device));
  if(k==='all')offsets();
  savedAt=performance.now()+150;
@@ -73,7 +82,7 @@ function vent(){
 function screen(name,body='',index=0){
  const old=active();view=name;document.body.dataset.view=name;
  ui.innerHTML=body;nav=index;
- if(!active()){vent();if(name!=='pause'&&name!=='recap')hud.clear()}
+ if(!active()){stopRumble();vent();if(name!=='pause'&&name!=='recap')hud.clear()}
  if(active()!==old){
   send(active()?'fast':'idle');resize=true;dynamic=1;frameInfo=performance.now();frames=0;pulseAt=0;fps=0;
  }
@@ -94,11 +103,12 @@ function home(f=0){
  screen('home',`<section class="home">
  <div class="titleblock"><div class="eyebrow">${num(c.drill+1)} &nbsp;/&nbsp; ${d[1]}</div><h1>${d[0]}</h1><p>${d[2]}</p></div>
  <div class="modecard"><div class="row"><div class="mini">起始靶距 <b>${ranges[c.distance]||d[3]} m</b></div><span class="spacer"></span><div class="mini">同配置最佳 <b>${best||'—'}</b></div></div>
- <div class="choices">${quick.map(([k,s,path])=>`<button data-choice="${k}" data-cmd="next:${k}" class="choice">${ic(path)}<span><em>${s}</em><b>${display(k,c[k])}</b></span></button>`).join('')}</div></div>
+ <div class="choices">${quick.map(([k,s,path])=>`<button data-choice="${k}" data-cmd="${k==='weapon'?'armory':'next:'+k}" class="choice">${ic(path)}<span><em>${s}</em><b>${k==='weapon'?weaponFor(c).label:display(k,c[k],c)}</b></span></button>`).join('')}</div></div>
  <div class="cta">${homeBtn('start','开始训练','A',true)}${homeBtn('settings','手感调校','Y')}</div>
- <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>FOV ${c.fov}　·　死区 ${c.dead}%</aside>
+ <div class="direct"><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
+ <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>${c.alc?'高级视角':c.look+'–'+c.zoom}　·　死区 ${c.dead}%　·　FOV ${c.fov}</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v1.0</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.0</span></div>
  </section>`,f);
  choose(f);
 }
@@ -108,26 +118,66 @@ function choose(n){
  (nav?all('#ui .choice')[nav-1]:$('.cta .mainbtn'))?.classList.add('navFocus');
 }
 function moveChoice(k,n){
- const [a,b]=bounds[k];
- const v=(((config[k]+n-a)%(b+1-a))+(b+1-a))%(b+1-a)+a;
- set(k,v);if(view==='home')home(nav);
+ if(!Object.hasOwn(bounds,k))return;
+ const lock=blocked(k,config);
+ if(lock){toast(lock);return}
+ const current=k.startsWith('bind_')?{...config,[k]:pads.findIndex(s=>B[s]===layoutFor(config)[k.slice(5)])}:config;
+ set(k,stepped(current,k,n,bounds[k]));if(view==='home')home(nav);
 }
 function set(k,v){
- if(!Object.hasOwn(bounds,k))return;
- updateSetting(config,k,v);
- if(k==='drill')config.weapon=drills[config.drill][4];
- if(/^o\d$/.test(k))config.useOptic=1;
+ if(!Object.hasOwn(bounds,k)||!Number.isFinite(v))return;
+ const lock=blocked(k,config);
+ if(lock&&!/^o\d$/.test(k)){toast(lock);return}
+ locker.pick(config,k,clamp(Math.round(v),...bounds[k]));
+ if(k==='drill')locker.follow(config,drills[config.drill][4]);
+ if(k==='vibrate'&&config.vibrate>0)rumble(1,true);
  changed(k);
  if(view==='settings')updateRows();
+}
+function hint(){
+ const el=$('#notice'),item=sections[tab][2][line];
+ if(el&&item)el.textContent=describe(config,item[0])||sections[tab][1];
 }
 function selectRow(index,snap=true){
  const rows=all('#ui [data-row]');
  if(!rows.length)return;
  line=(index+rows.length)%rows.length;
  rows.forEach((b,i)=>{b.classList.toggle('active',i===line);b.classList.toggle('navFocus',i===line)});
- if(snap)rows[line].scrollIntoView({block:'nearest'});
+ hint();if(snap)rows[line].scrollIntoView({block:'nearest'});
+}
+const directions=['瞄准','开火','跳跃','蹲下 / 滑铲','换弹','换枪','冲刺 / 开镜切倍率','近战攻击','切换射击模式'];
+function setupWizard(){
+ if(!p.source){toast('请先连接手柄，也可以逐项修改按键。');return}
+ wizard={device:slot(p),buttons:[],released:false};wizardStep();
+}
+function wizardStep(){
+ const n=wizard.buttons.length;
+ if(n===actions.length){
+  dialog('确认按键方案','应用后只修改脉场。随时可在按键布局里换回预设。',[['bindsave','应用自定义布局','A',true],['bindredo','重新录入','X'],['back','取消','B']],
+   '<div class="binds">'+directions.map((s,i)=>'<div class="split"><span>'+s+'</span><b>'+labelKey(B[pads[wizard.buttons[i]]])+'</b></div>').join('')+'</div>','settings');
+  return;
+ }
+ screen('binding',`<section class="sheet modal keyWizard"><div class="eyebrow">手柄按键　/　${n+1} · ${actions.length}</div>
+ <h2>按下「${directions[n]}」对应的键</h2>
+ <p class="sub">每次只按一个键，松开后继续。支持十字键、左右扳机、肩键与摇杆按下。菜单键或查看键取消。</p>
+ <div class="keySteps">${directions.map((s,i)=>`<div class="${i===n?'next':i<n?'done':''}"><small>${s}</small><b>${i<n?labelKey(B[pads[wizard.buttons[i]]]):i===n?'等待按键':'—'}</b></div>`).join('')}</div>
+ <div class="row">${n?button('bindundo','退回上一步'):''}${button('back','取消','查看')}</div></section>`);
+}
+function readBind(){
+ if(!wizard)return;
+ if(!p.source||slot(p)!==wizard.device){settings();toast('手柄已切换，未修改原方案。');return}
+ if(p.edge&(B.start|B.back)){back();return}
+ if(!p.buttons&&!p.edge){wizard.released=true;return}
+ if(!wizard.released||!p.edge)return;
+ wizard.released=false;
+ const down=pads.map((s,i)=>p.edge&B[s]?i:-1).filter(i=>i!==-1);
+ if(down.length!==1){toast('松开后只按一个键');return}
+ const i=wizard.buttons.indexOf(down[0]);
+ if(i!==-1){toast('这个键已经用于'+directions[i]+'，请换一个键。');return}
+ wizard.buttons.push(down[0]);wizardStep();
 }
 function settings(t=tab,n=line){
+ wizard=null;
  modal=null;center=null;turn=null;
  tab=(t+sections.length)%sections.length;
  screen('settings',configPage(config,tab,runSettings));
@@ -136,10 +186,12 @@ function settings(t=tab,n=line){
 }
 function updateRows(){
  for(const row of all('#ui [data-setting]')){
-  const k=row.dataset.setting;
-  row.querySelector('.value').textContent=display(k,config[k]);
-  const r=row.querySelector('input');if(r)r.value=config[k];
+  const k=row.dataset.setting,lock=blocked(k,config);
+  row.querySelector('.value').textContent=display(k,config[k],config);
+  row.classList.toggle('locked',!!lock);row.setAttribute('aria-disabled',!!lock);
+  const r=row.querySelector('input');if(r){r.value=config[k];r.disabled=!!lock}
  }
+ hint();
 }
 function dialog(title,desc,items,detail='',back='home',idx=0){
  modal={back};
@@ -155,13 +207,48 @@ function previewProfile(data){
  preview=fromProfile(data,config);
  if(!preview){toast('没有找到可读的手柄参数。可用预设和整圈计时手动校准。');return}
  const d=preview,raw=k=>Number.isFinite(data[k])?data[k]:'—';
- dialog('应用本机手柄设置？','只读取视角、手柄和倍镜数值。游戏内部编号与菜单档位可能不同，应用后仍可调整。',[['apply','应用到脉场','A',true],['back','取消','B']],
+ dialog('应用本机手柄设置？','只读取视角、手柄、分镜和分辨率数值。游戏内部编号与菜单档位可能不同，应用后仍可调整。',[['apply','应用到脉场','A',true],['back','取消','B']],
  `<div class="binds"><div class="split"><span>估算档位</span><b>${d.look}–${d.zoom}　${curves[d.curve]}</b></div><div class="split"><span>原始编号</span><b>${raw('gamepad_aim_speed')} / ${raw('gamepad_aim_speed_ads_0')} / ${raw('gamepad_look_curve')}</b></div>
  <div class="split"><span>死区 / FOV</span><b>${d.dead}%　/　${d.fov}°</b></div>
  <div class="split"><span>腰射 / 开镜</span><b>${d.yaw} / ${d.ayaw} °/s</b></div>
- <p class="sub">${d.useOptic?'分镜倍率　'+optics.map((s,i)=>s+' '+(d['o'+i]/100).toFixed(2)).join('　'):'分镜倍率关闭'}</p></div>`,'settings');
+ <div class="split"><span>按键方案</span><b>${Number.isFinite(data.gamepad_button_layout)&&data.gamepad_button_layout>=6?'自定义 · 保留当前映射':fmt.layout[d.layout]}</b></div>
+ <div class="split"><span>自动冲刺 / 近战补偿</span><b>${fmt.autoSprint[d.autoSprint]} / ${fmt.meleeComp[d.meleeComp]}</b></div>
+ <div class="split"><span>高级视角控制</span><b>${d.alc?'开启':'关闭'}</b></div>
+ <div class="split"><span>训练分辨率</span><b>${display('res',d.res,d)} · ${fmt.fit[d.fit]}</b></div>
+ ${d.standardOptic&&!d.alc?'<p class="sub">分镜档位　'+groups.map((s,i)=>s+' '+d['s'+i]).join('　')+'</p>':''}
+ <p class="sub">${d.useOptic?'分镜倍率　'+groups.map((s,i)=>s+' '+(d['o'+i]/100).toFixed(2)).join('　'):'分镜倍率关闭'}</p></div>`,'settings');
 }
 
+function customScreen(){
+ const [w,h]=resolution(config);
+ const values=[w||Math.round(innerWidth*devicePixelRatio),h||Math.round(innerHeight*devicePixelRatio)];
+ dialog('自定义分辨率','只调整训练画面。在视频设置里选择拉伸、黑边或原大居中。',[['submitres','应用','A',true],['back','取消','B']],
+  `<div class="binds" id="screenForm">${['宽度','高度'].map((s,i)=>`<div class="split"><span>${s}</span><span class="inline"><button data-cmd="resLess:${i}">−</button><input type="number" step="1" min="${i?360:480}" max="${i?4320:7680}" value="${values[i]}" aria-label="${s}"><button data-cmd="resMore:${i}">＋</button></span></div>`).join('')}<p class="sub">LB / RB 调宽度，← → 调高度，按住 RT 快调。<br>480 × 360 至 7680 × 4320，最多 1900 万像素。</p></div>`,'settings');
+}
+function changeScreen(i,n){
+ const a=all('#screenForm input')[i];if(a)a.value=clamp(Math.round(+a.value+n),+a.min,+a.max);
+}
+function applyScreen(){
+ const [w,h]=all('#screenForm input').map(el=>+el.value);
+ if(!matchResolution(config,w,h)){toast('请输入有效整数，宽高比需在 0.65 至 5.4 之间。');return}
+ changed('res');settings();toast(w+' × '+h+'　·　'+ratios[config.aspect]);
+}
+let motor=null,buzzTime=-1,buzzTip=0;
+function stopRumble(){try{motor?.reset()?.catch(()=>{})}catch{}motor=null}
+function rumble(weight,test=false){
+ if(!config.vibrate||!p.source||document.hidden||resting||(!test&&now-buzzTime<65))return;
+ try{
+  const pads=Array.from(navigator.getGamepads()).filter(v=>v?.connected&&v.mapping==='standard');
+  const dev=p.source==='USB'?pads.find(v=>v.index===p.slot):pads.length===1?pads[0]:null;
+  const act=dev?.vibrationActuator;
+  if(!act?.playEffect)throw Error('unavailable');
+  const level=weight*config.vibrate/100;
+  motor=act;buzzTime=now;
+  act.playEffect('dual-rumble',{duration:test?86:46,weakMagnitude:level,strongMagnitude:level*.38}).catch(()=>{if(test)toast('当前设备不支持振动测试')});
+ }catch{
+  if(test&&now>=buzzTip){toast('未检测到可振动的手柄。请只连接一只支持振动的手柄。');buzzTip=now+2000}
+ }
+}
 function slotPicker(writing){
  const buttons=slots.map((s,i)=>[`${writing?'put':'get'}:${i}`,`方案 ${i+1}　${s?preset(s)+' · FOV '+s.fov:'空'}`]);
  dialog(writing?'保存手感方案':'切换手感方案','保存视角、按键、倍镜与辅助参数，不改变训练项目和显示器设置。',[...buttons,['back','返回','B']],'','settings');
@@ -192,7 +279,8 @@ function sampleCenter(){
  save('offset.'+c.device,data);Object.assign(config,data);settings();toast('中心位置已校准。若仍有漂移，可稍微加大视角死区。',3200);
 }
 function timeTurn(ads){
- const turns=3,rate=ads?(config.ayaw+config.aextra)*(config.useOptic?config['o'+config.optic]/100:1)/[1,2,3,4,6,8,10,1.5][config.optic]*config.ascale/100:(config.yaw+config.extra)*config.scale/100;
+ const turns=3,rate=steady(config,ads);
+ if(rate<.001){toast('满杆转速为零。请先调高左右移动速度。');return}
  turn={ads,turns,ms:clamp(Math.round(turns*360000/rate),100,120000)};
  dialog('整圈计时 · '+(ads?optics[config.optic]+' 开镜':'腰射'),'在原游戏的空旷位置，水平推满摇杆，等转速稳定后，选地标计时。将经过的整圈数和总用时填在下方。',[['accepttime','应用校准','A',true],['back','取消','B']],
  `<div class="binds" id="turnForm">${['整圈数','总用时（毫秒）'].map((s,i)=>`<div class="split" data-clock="${i}"><span>${s}</span><span class="inline"><button data-cmd="dec:${i}">−</button><input type="number" step="1" min="${i?100:1}" max="${i?120000:10}" value="${i?turn.ms:turn.turns}"><button data-cmd="inc:${i}">＋</button></span></div>`).join('')}<div id="newRate" class="sub"></div><p class="sub">LB / RB 选圈数，← → 调用时，按住 RT 快调。</p></div>`,'settings');
@@ -208,9 +296,8 @@ function calculate(i=-1,n=0){
  turn.factor=out.scale;turn.key=out.key;
  $('#newRate').textContent=!turn.valid?'整圈数 1 至 10，用时 100 至 120000 毫秒':`目标 ${out.rate.toFixed(1)} °/s　${turn.ads?(config.useOptic?'当前瞄具':'全部开镜'):'腰射'}倍率 ${out.scale}%${out.capped?'（超出范围，已限幅）':''}`;
 }
-function signature(c){
- return [c.drill,c.weapon,c.duration,c.level,c.optic,c.distance,c.life,c.botStyle,c.speed,c.kick,c.spread,c.assist,c.adhere,c.autoReload].join('/');
-}
+const oldNames=['岚 · 冲锋枪','逐日 · 步枪','燧石 · 霰弹枪','隼 · 单发手枪'];
+function recordName(r){return r.version===2?weaponFor(config,r.gun,r.primaryAlt).label:(oldNames[r.gun]||'旧版')+'（1.0）'}
 function recordPage(f=0){
  if(view==='settings'||view==='home')listOrigin=view;
  modal={back:listOrigin};
@@ -249,17 +336,17 @@ function recap(r,archived=false){
  const timing=r.delay?r.delay+' ms':'—';
  const stats=[['命中率',r.accuracy+'%'],['准星在靶时间',r.follow+'%'],['击破 / 伤害',r.kills+' / '+r.damage],['首次命中耗时中位数',timing]];
  screen('recap',`<section class="sheet results"><div class="split"><div><span class="eyebrow">${archived?'SESSION LOG':'SESSION COMPLETE'}</span>
- <h2>${drills[r.drill][0]}　${clock(r.secs)}</h2><p class="sub">${weapons[r.gun].name}　/　${levels[r.tier]}　/　开火 ${r.shots} 次 · 命中 ${r.hits} 次 · 爆头 ${r.heads} 颗</p></div>
+ <h2>${drills[r.drill][0]}　${clock(r.secs)}</h2><p class="sub">${recordName(r)}　/　${levels[r.tier]}　/　开火 ${r.shots} 次 · 命中 ${r.hits} 次 · 爆头 ${r.heads} 颗</p></div>
  <div><div class="score">${r.score}</div><span class="mini">${note}</span></div></div>
  <div class="four">${stats.map(([a,b])=>`<div class="stat"><small>${a}</small><b>${b}</b></div>`).join('')}</div>
  <div class="topLabel">每 2 秒造成的伤害　/　最近 ${r.chart.length} 段</div><div class="chart">${r.chart.map(n=>`<i style="height:${Math.max(1,n*100/max)}%" title="${n}"></i>`).join('')}</div>
- <div class="coach">${coach(r)}</div>
+ <div class="coach">${r.version===2?'目标补偿 '+r.assistSec+' 秒　·　跟随 '+r.assistArc+'°　·　近战 '+r.melee+' 次<br>':''}${coach(r)}</div>
  <div class="row">${archived?button('backlist','返回记录','B',true)+button('remove','删除本条'):button('start','再来一轮','A',true)+button('repeat','同种子重试','X')+button('home','返回','B')}<span class="spacer"></span><span class="sub" id="nextTime">${archived?'历史记录':stored?'已保存到本机':config.record?'仅当前会话':'未开启成绩保存'}</span></div></section>`);
 }
 function finish(){
  if(!game||!active()&&view!=='pause')return;
  sound.play({kind:'end'});
- const r=game.result();r.kind=signature(game.c);
+ const r=game.result();r.primaryAlt=game.initial.alt;r.kind=game.customRun?game.key+'.changed':game.key;
  if(game.time<2||r.secs<2){home();toast('训练不足 2 秒，没有保存成绩。');return}
  stored=false;
  if(config.record){
@@ -271,7 +358,7 @@ function finish(){
 function begin(repeat=false){
  if(!repeat)seed=crypto.getRandomValues(new Uint32Array(1))[0]||1;
  again=0;count=2.9;runSettings=false;pausedMessage='';summary=null;
- game=new Drill(config,seed);wasPad=!!p.source;modal=null;hud.reset();vent();
+ game=new Drill(config,seed);game.initial={...config};game.key=signature(config);wasPad=!!p.source;modal=null;hud.reset();vent();
  sound.open();sound.play({kind:'tick'});screen('count');
  $('#toast').classList.remove('show');
 }
@@ -284,8 +371,13 @@ function pause(msg=''){
 }
 function resume(){
  if(!game)return home();
- for(const k of Object.keys(config))if(!['drill','level','duration','distance','speed','botStyle','life','weapon','assist','adhere','kick','spread','autoReload'].includes(k))game.c[k]=config[k];
- game.optic=game.c.optic;game.adsOn=false;game.duckOn=false;
+ const before=game.initial;
+ for(const k of Object.keys(config))if(carry(k))game.c[k]=config[k];
+ if(config.weapon===game.primary&&before?.optic!==config.optic)game.slotOptics[0]=config.optic;
+ if(config.backup===game.slots[1]&&before?.backupOptic!==config.backupOptic)game.slotOptics[1]=config.backupOptic;
+ game.optic=game.c.optic=compatible(game.c,game.slotOptics[game.slot]);
+ syncConfig(game.c);game.adsOn=false;game.duckOn=false;game.adsHold=0;game.sprintOn=false;
+ if(game.key!==signature(config))game.customRun=true;
  wasPad=!!p.source;count=1;runSettings=false;vent();screen('count');sound.open();
 }
 function resetAngle(){
@@ -294,6 +386,8 @@ function resetAngle(){
 }
 
 function back(){
+ if(view==='binding'){settings();toast('未修改按键方案');return}
+ if(view==='armory'||view==='trace'){workshop.back();return}
  if(view==='home'){command('quit');return}
  if(view==='settings'){if(runSettings)pause(peeled());else home();return}
  if(view==='dialog'||view==='list'){
@@ -310,10 +404,11 @@ function back(){
  if(active())pause();
 }
 function peeled(){
- const changed=game&&signature(game.c)!==signature(config);
+ const changed=game&&game.key!==signature(config);
  return changed?'手感设置会在继续后生效，项目与训练规则从下一轮开始使用。':'手感设置已保存。';
 }
 function command(cmd){
+ if(cmd.startsWith('bench:'))return workshop.handle(cmd.slice(6));
  const [op,value]=cmd.split(':'),i=Number(value);
  again=0;
  switch(op){
@@ -326,6 +421,23 @@ function command(cmd){
  case 'pause':pause();break;case 'finish':finish();break;case 'resume':resume();break;
  case 'settings':runSettings=view==='pause';settings();break;
  case 'tab':settings(i,0);break;
+ case 'armory':workshop.open(view);break;
+ case 'recommend':
+  locker.manual=false;locker.follow(config,drills[config.drill][4]);changed('weapon');settings();
+  toast('已恢复跟随项目　·　'+weapons[config.weapon].name);break;
+ case 'trace':workshop.trace(view);break;
+ case 'resolution':customScreen();break;
+ case 'submitres':applyScreen();break;
+ case 'resMore':case 'resLess':changeScreen(i,op==='resMore'?1:-1);break;
+ case 'video':settings(8,0);break;
+ case 'bindwizard':case 'bindredo':setupWizard();break;
+ case 'bindundo':if(wizard?.buttons.length){wizard.buttons.pop();wizard.released=false;wizardStep()}break;
+ case 'bindsave':if(wizard?.buttons.length===actions.length){
+   const buttons=wizard.buttons;
+   for(const [j,id] of actions.entries())config['bind_'+id]=buttons[j];
+   config.layout=4;changed('layout');settings(2,0);toast('已应用自定义按键');
+  }break;
+ case 'import':settings(0,0);send('profile');break;
  case 'next':case 'prev':
   if(view==='home'||fmtCycle(value))moveChoice(value,op==='next'?1:-1);
   else set(value,config[value]+(op==='next'?1:-1));
@@ -333,11 +445,12 @@ function command(cmd){
  case 'drill':set('drill',i);home();break;
  case 'help':help();break;case 'profile':send('profile');break;
  case 'apply':
-  if(preview){Object.assign(config,preview);preview=null;changed('all');settings(0,0);toast('已应用到训练器。若感觉过快或过慢，可用整圈计时微调。',3450)}break;
+  if(preview){Object.assign(config,preview);locker.remember(config);preview=null;changed('all');settings(0,0);toast('已应用到训练器。若感觉过快或过慢，可用整圈计时微调。',3450)}break;
  case 'save':case 'load':slotPicker(op==='save');break;
  case 'get':
   if(!slots[i]){toast('这个方案还是空的');break}
   for(const k of Object.keys(config))if(keep(k))config[k]=slots[i][k];
+  syncConfig(config);
   changed('all');settings();toast('已切换到方案 '+(i+1));break;
  case 'put':
   if(slots[i])dialog('覆盖方案 '+(i+1)+'？','只更改当前方案。',[['write:'+i,'覆盖','A',true],['back','取消','B']],'','settings');
@@ -349,8 +462,8 @@ function command(cmd){
  case 'hip':case 'ads':timeTurn(op==='ads');break;
  case 'dec':case 'inc':calculate(i,(op==='inc'?1:-1)*(i?10:1));break;
  case 'accepttime':if(turn?.valid){set(turn.key,turn.factor);settings();toast('整圈速度已校准')}else toast('请先填入有效的圈数和用时');break;
- case 'reset':dialog('恢复默认设置？','保留训练记录、个人方案和已校准的摇杆中心。',[['confirmreset','恢复默认','A',true],['back','取消','B']],'','settings');break;
- case 'confirmreset':Object.assign(config,defaults);changed('all');settings(0,0);toast('已恢复默认设置');break;
+ case 'reset':dialog('恢复默认设置？','保留训练记录、个人方案、截图描点和摇杆中心，清除武器搭配记忆。',[['confirmreset','恢复默认','A',true],['back','取消','B']],'','settings');break;
+ case 'confirmreset':Object.assign(config,defaults);locker=new Locker(config);changed('all');settings(0,0);toast('已恢复默认设置');break;
  case 'history':recordPage();break;
  case 'review':if(history[i]){listIndex=i;recap(history[i],true)}break;
  case 'backlist':recordPage(listIndex);break;
@@ -360,16 +473,17 @@ function command(cmd){
   history=history.filter(h=>h!==summary);save('history',history);command('backlist');break;
  }
 }
-const keep=k=>k.startsWith('bind_')||['preset','look','zoom','dead','outer','moveDead','curve','expo','trigger','stick','invert','toggle','crouch','layout','yaw','pitch','extra','extraY','delay','ramp','ayaw','apitch','aextra','aextraY','adelay','aramp','useOptic','scale','ascale','assist','adhere','fov','optic','mouse'].includes(k)||/^o\d$/.test(k);
-const fmtCycle=k=>k.startsWith('bind_')||['preset','curve','layout','device','duration','optic','weapon','level','life','distance','quality','fps','accent','reticle','botStyle','drill'].includes(k)||bounds[k]?.[1]===1;
-const navKeys={ArrowLeft:B.left,ArrowRight:B.right,ArrowUp:B.up,ArrowDown:B.down,Enter:B.a,Space:B.a,Escape:B.b,KeyQ:B.lb,KeyE:B.rb,KeyY:B.y,KeyX:B.x,KeyH:B.back};
+const fmtCycle=k=>!!fmt[k]||bounds[k]?.[1]===1;
+const navKeys={ArrowLeft:B.left,ArrowRight:B.right,ArrowUp:B.up,ArrowDown:B.down,Enter:B.a,Space:B.a,Escape:B.b,KeyQ:B.lb,KeyE:B.rb,KeyY:B.y,KeyX:B.x,KeyH:B.back,KeyG:B.ls};
 function navigate(k,boost=false){
  if(!k)return;
  document.body.classList.remove('mouse');again=0;
  sound.open();if(!(k&(B.a|B.start)))sound.play({kind:'nav'});
  if(k&B.b){back();return}
  const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
+ if(view==='armory'||view==='trace'){workshop.pad(k,axis,h,side,!!confirm,boost);return}
  if(view==='home'){
+  if(k&B.ls||(nav===1&&confirm)){command('armory');return}
   if(k&B.y){command('settings');return}
   if(k&B.x){command('history');return}
   if(k&B.back){help();return}
@@ -382,6 +496,7 @@ function navigate(k,boost=false){
   if(axis){selectRow(line+axis);return}
   const name=sections[tab][2][line][0];
   if(name[0]==='@'){if(confirm)command(name.slice(1));return}
+  if((h||confirm)&&blocked(name,config)){toast(blocked(name,config));return}
   if(h||confirm){
    if(fmtCycle(name))moveChoice(name,h||1);
    else if(h)set(name,config[name]+h*(boost?10:1));
@@ -390,6 +505,8 @@ function navigate(k,boost=false){
   if(axis||side)listFocus(listIndex+(axis||side*6));
   if(confirm)command('review:'+listIndex);
  }else{
+  if(view==='dialog'&&$('#screenForm')&&(h||side)){changeScreen(side?0:1,(h||side)*(boost?32:1));return}
+  if(view==='dialog'&&wizard&&k&B.x){setupWizard();return}
   if(view==='dialog'&&turn){
    if(h)calculate(1,h*(boost?100:10));
    if(side)calculate(0,side);if(h||side)return;
@@ -404,6 +521,8 @@ function navigate(k,boost=false){
  }
 }
 function menuInput(){
+ if(view==='binding'){readBind();return}
+ if(view==='dialog'&&wizard&&!wizard.released){if(!p.buttons&&!p.edge)wizard.released=true;lastAxis=0;return}
  const b=p.buttons,e=p.edge;
  let dir=b&15;
  if(!dir&&Math.max(Math.abs(p.lx),Math.abs(p.ly))>.67)dir=Math.abs(p.ly)>Math.abs(p.lx)?(p.ly>0?B.up:B.down):(p.lx>0?B.right:B.left);
@@ -422,7 +541,8 @@ function lock(){
  }
 }
 function loseFocus(){
- vent();again=0;
+ stopRumble();vent();again=0;
+ if(view==='binding'){settings();toast('录入中断，未改动原方案。')}
  if(center){settings();toast('离开训练场，已取消校准。')}
  if(active())pause('窗口失去焦点，已暂停训练。');
 }
@@ -505,7 +625,7 @@ function frame(stamp){
   if(sampling.length===74){sampling.sort((a,b)=>a-b);displayHz=clamp(Math.round(1/sampling[16]),30,360)}
  }
  if(resize){
-  hud.resize();arena.size(config.quality,!active(),active()?dynamic:1);
+  hud.resize(arena.size(config.quality,!active(),active()?dynamic:1,config));
   resize=false;background=-800;
  }
  p=input.read(config);
@@ -528,6 +648,7 @@ function frame(stamp){
   }
  }
  if(!active()){
+  if(view==='armory'||view==='trace'){workshop.refresh(p.rx,dt);return}
   if(now-background>=(view==='home'?1000/24:125)){
    const elapsed=Math.min((now-background)/1000,.12);background=now;
    arena.draw(game&&(view==='pause'||view==='recap')?game:null,now/1000,elapsed);
@@ -540,10 +661,11 @@ function frame(stamp){
   if(count===0){document.body.dataset.view=view='run';sound.play({kind:'go'})}
   else if(Math.ceil(count)<before)sound.play({kind:'tick'});
  }else if(view==='run'){
-  const mouse=!!document.pointerLockElement&&(!p.source||held.has('Mouse0')||held.has('Mouse2'));
+  const mouse=!!(mx||my||held.has('Mouse0')||held.has('Mouse2')||pressed.has('Mouse0')||pressed.has('Mouse2')||document.pointerLockElement&&!p.source);
   advanceInput(game,input,p,dt,held,pressed,mx,my,mouse);
   for(const e of game.fx){
    if(e.kind==='hit'||e.kind==='down'){hud.accept(e,game);arena.impact(e)}
+   if(e.kind==='fire'&&!mouse)rumble(e.gain||.5);
    sound.play(e);
   }
   game.fx.length=0;
@@ -575,6 +697,7 @@ try{
  arena=new Arena($('#sky'));
  $('#sky').addEventListener('webglcontextlost',e=>{e.preventDefault();loseFocus();toast('显示设备连接中断，等待恢复。',5500)});
  $('#sky').addEventListener('webglcontextrestored',()=>{resize=true;toast('显示已恢复')});
+ workshop=new Workshop({config,get locker(){return locker},arena,toast,save,screen,home,settings,changed,get view(){return view}});
  bindings();home();device();changed('all');
  arena.draw(null,0,.001);$('#boot').hidden=true;
  /* QA_ENTRY */
