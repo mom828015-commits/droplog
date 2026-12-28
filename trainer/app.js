@@ -2,6 +2,8 @@ import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,syncConfig,
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,lookTitle,lookStick,turnRate} from './controls.js';
 import {Drill,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
 import {Arena} from './arena.js';
+import {courses,sets,labNames,labStart,attemptLimit,practiceRun,advanceLevel,nextCourse,validAttempt,sessionResult} from './mastery.js';
+import {cutoff} from './contact.js';
 import {Sound,Hud,clock} from './hud.js';
 import {levels,caps,key,button,configPage,display,sections,meter,timing,mapping,fmt,blocked,describe,shownValue} from './settings.js';
 import {matchResolution,groups,resolution,ratios,compatible,allowed,zoomRatio,fov43,opticScalar,scopeIndex} from './sights.js';
@@ -107,10 +109,10 @@ function home(f=0){
  <div class="modecard"><div class="row"><div class="mini">起始靶距 <b>${ranges[c.distance]||d[3]} m</b></div><span class="spacer"></span><div class="mini">同配置最佳 <b>${best||'—'}</b></div></div>
  <div class="choices">${quick.map(([k,s,path])=>`<button data-choice="${k}" data-cmd="${k==='weapon'?'armory':'next:'+k}" class="choice">${ic(path)}<span><em>${s}</em><b>${k==='weapon'?weaponFor(c).label:display(k,c[k],c)}</b></span></button>`).join('')}</div></div>
  <div class="cta">${homeBtn('start','开始训练','A',true)}${homeBtn('settings','手感调校','Y')}</div>
- <div class="direct"><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
+ <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.2</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.3</span></div>
  </section>`,f);
  choose(f);
 }
@@ -201,7 +203,7 @@ function dialog(title,desc,items,detail='',back='home',idx=0){
   ${desc?`<p class="sub">${desc}</p>`:''}${detail}<div class="stacked">${items.map(v=>button(...v)).join('')}</div></section>`,idx);
 }
 function help(){
- dialog('按键说明','冲刺后按蹲伏进入滑铲，再跳跃即可滑跳。自由练习从暂停菜单结算。',[['back','知道了','B',true]],
+ dialog('按键说明','首页按右杆 / T 进猎杀专项，按 X 对照绕靶，按查看键 / H 看专项成绩。冲刺后蹲伏进入滑铲，再起跳即可滑跳。',[['back','知道了','B',true]],
  `<div class="binds">${mapping(config).map(([s,k,m])=>`<div class="split"><span>${s}</span><b>${k}　/　${m}</b></div>`).join('')}</div>`,view);
 }
 function previewProfile(data){
@@ -342,6 +344,197 @@ function listFocus(n){
  els.forEach((el,i)=>el.classList.toggle('navFocus',listIndex===i));
  els[listIndex].scrollIntoView({block:'nearest'});
 }
+// The practice menu owns no player settings. Each run gets an isolated copy.
+const localScores=read('control3',[]);
+let results3=(Array.isArray(localScores)?localScores:[]).filter(validAttempt).slice(0,attemptLimit);
+let course=0,tier=0,manualOnly=false,lap=[],labFrom='school',lastRound=null,levelPicked=false;
+const marked=(...args)=>button(...args).replace('<button','<button data-nav');
+const controlsKey=()=>signature(practiceRun(config,0).c);
+const justMine=()=>{const key=controlsKey();return results3.filter(r=>r.group===key)};
+const sameSide=()=>justMine().filter(r=>r.raw===(manualOnly||!config.targetComp));
+function trainingRows(){
+ const rows=sameSide(),fresh=thisLap().filter(r=>r&&!rows.includes(r));
+ return [...fresh.sort((a,b)=>b.ts-a.ts),...rows];
+}
+const planned=()=>advanceLevel(trainingRows(),course);
+const pad2=n=>String(n+1).padStart(2,'0');
+const measureText=x=>x==null?'—':x+' ms';
+function thisLap(){
+ const key=controlsKey(),raw=manualOnly||!config.targetComp;
+ return courses.map((_,i)=>lap.find(r=>r.id===i&&r.group===key&&r.raw===raw));
+}
+const isFull=()=>thisLap().every(Boolean);
+const graphShapes=[
+ 'M8 78H50Q58 78 58 70V32Q58 20 67 20H114Q122 20 122 28V57Q122 65 130 65H170Q179 65 179 55V40Q179 31 188 31H238',
+ 'M8 86L44 28Q52 16 60 28L94 70Q101 78 109 68L136 27Q144 15 152 25L188 77Q201 92 213 72L238 31',
+ 'M8 62C52 -40 70 136 115 46S178 136 238 33',
+ 'M8 78L28 62L38 71L70 39L84 58L100 36L117 50L129 21L146 45L160 36L174 57L186 39L208 66L238 40',
+ 'M8 75L42 75L50 22L95 22L106 56L138 56L149 77L182 77L195 27H238',
+ 'M8 53H38L58 17H87L109 53H137L155 88H184L207 53H238'
+];
+function courseArt(id){
+ const p=graphShapes[id];
+ return `<svg class="courseArt" viewBox="0 0 246 104" aria-hidden="true"><path d="M8 22H238M8 51H238M8 80H238M43 12V92M124 12V92M205 12V92" stroke="#425359" stroke-dasharray="2 5" fill="none"/>
+ <path d="${p}" stroke="#ff794d" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="${p}" stroke="#fff3cb" stroke-width="3" fill="none" class="laneDash" stroke-dasharray="15 420" stroke-linecap="round"/>
+ <circle cx="238" cy="${[20,31,33,40,27,53][id]}" r="5" fill="#f6fffb"/></svg>`
+}
+function school(select=null,chosenLevel=null){
+ if(runSettings){toast('结束当前训练后再进入专项。');return}
+ game=null;again=0;modal=null;lastRound=null;
+ const rows=trainingRows(),smart=nextCourse(rows);
+ course=select==null?smart:clamp(select,0,courses.length-1);
+ tier=chosenLevel==null?planned():clamp(chosenLevel,0,4);
+ levelPicked=tier!==planned();
+ const spec=courses[course],raw=manualOnly||!config.targetComp;
+ const scores=rows.filter(r=>r.id===course&&r.level===tier),best=scores.reduce((a,r)=>Math.max(a,r.score),0);
+ const complete=courses.filter((_,i)=>rows.some(r=>r.id===i)).length;
+ const speed=(n)=>n<0?'整区':+n.toFixed(1)+'°/s';
+ const current=raw?'无补偿':!config.zoneModel?'2.2 对照':config.alc?'ALC · 完整减速区':'标准 · 腰射 '+speed(cutoff(config))+' / 开镜 '+speed(cutoff(config,1));
+ const blocks=courses.map((entry,i)=>{
+  const row=rows.find(r=>r.id===i);
+  return `<button class="courseTile" aria-pressed="${i===course}" data-cmd="lesson:${i}">
+  <span class="cupNo">${pad2(i)}</span><span><b>${entry.name}</b><small>${entry.distance} 米　·　${entry.tag}</small></span>
+  <b class="cupStat">${row?row.score+'<small>Lv. '+(row.level+1)+'</small>':i===smart?'建议':'—'}</b></button>`
+ }).join('');
+ screen('school',`<section class="sheet camp">
+  <div class="cupHead"><div><span class="eyebrow">CONTROL　/　${complete} OF ${courses.length}</span><h2>猎杀专项</h2></div>
+   <div class="cupMeta"><b>${preset(config)}　·　${current}</b><small>${weaponFor(config).label}　/　${optics[config.optic]}　·　6 × 45 秒</small></div></div>
+  <div class="cupLayout"><div class="cupList">${blocks}</div>
+   <div class="cupPane"><div class="cupBanner"><div><span class="eyebrow">${pad2(course)}　/　${spec.tag}</span><h2>${spec.name}</h2></div>${courseArt(course)}</div>
+   <div class="cupData"><div><small>起始距离</small><b>${spec.distance} m</b></div><div><small>进阶目标</small><b>${spec.goal} 分</b></div><div><small>本档最佳</small><b>${scores.length?best:'—'}</b></div></div>
+   <p>${spec.tip}</p>
+   <div class="cupLevel"><button aria-label="降低难度" data-cmd="courseLevel:-1">${key('LB')}　−</button><div><b>Lv. ${tier+1}　${sets[tier]}</b>${sets.map((v,i)=>'<i class="'+(i<=tier?'lit':'')+'"></i>').join('')}</div><button aria-label="提高难度" data-cmd="courseLevel:1">＋　${key('RB')}</button></div>
+   <small>${levelPicked?'已手动选档。':scores.length?'最近一次 '+scores[0].score+' 分。':'首次练习从这档开始。'}连续两条不同路线达标会建议升档。</small>
+   </div></div>
+   <div class="cupActions">${marked('practice','开始训练','A',true)}${marked('unassist',config.targetComp?(raw?'恢复补偿':'练无补偿'):'补偿已关','Y')}${marked('orbit','绕靶对照','X')}${marked('progress3','成绩','查看')}${marked('back','首页','B')}</div>
+   <div class="cupFoot">方向键左右切换项目　·　${key('LB')} ${key('RB')} 调难度　·　${config.record?'成绩仅保存在本机':'已关闭记录'}　·　沿用当前按键</div>
+  </section>`);
+}
+function progressPage(complete=false){
+ const rows=trainingRows(),raw=manualOnly||!config.targetComp;
+ const parts=complete?thisLap():courses.map((_,i)=>rows.find(r=>r.id===i));
+ const picked=parts.filter(Boolean),next=nextCourse(rows);
+ const ready=picked.filter(r=>r.score>=courses[r.id].goal).length;
+ const cards=courses.map((s,i)=>{
+  const r=parts[i],keep=rows.filter(a=>a.id===i&&a.level===r?.level);
+  const prev=keep.find(a=>a.seed!==r?.seed),diff=prev?r.score-prev.score:null;
+  const note=r?[`停点 ${measureText(r.settle)}`,`回正 ${measureText(r.settle)}`,`移动压准 ${r.control}%`,`命中 ${r.acc}%`,`首发 ${r.cue?.first}%`,`回掩 ${r.cue?.back}%`][i]:'待练';
+  const target=r?advanceLevel(rows,i):0;
+  return `<button data-nav data-cmd="inspectCourse:${i}" class="cupRow ${next===i?'pick':''}">
+   <b>${pad2(i)}　${s.name}</b><span>${r?'Lv. '+(1+r.level):'—'}</span>
+   <span class="meter3"><i style="width:${r?.score||0}%"></i><em style="left:${s.goal}%"></em></span>
+   <strong>${r?r.score:'—'}</strong><small>${diff===null?'—':diff===0?'持平':diff>0?'+'+diff:diff}</small><span>${note}</span>
+   <span>${r&&target>r.level?'↑ 升档':r&&target<r.level?'↓ 降档':r&&r.score>=s.goal?'达标':i===next?'建议':'练习'}</span>
+  </button>`;
+ }).join('');
+ game=null;
+ screen('progress3',`<section class="sheet camp progress3">
+  <div class="cupHead"><div><span class="eyebrow">${complete?'CIRCUIT　/　04:30':'CONTROL　/　LOG'}</span><h2>${complete?'本组完成':'专项成绩'}</h2></div>
+  <div class="cupMeta"><b>${picked.length} / 6 项　·　${ready} 项达标</b><small>${preset(config)}　·　${raw?'无补偿':'当前补偿'}　·　${weaponFor(config).label}</small></div></div>
+  <div class="cupTable"><div class="cupRow head"><span>训练</span><span>难度</span><span>进阶目标</span><span>分数</span><span>变化</span><span>关键表现</span><span>建议</span></div>${cards}</div>
+  <p class="cupCoach">${picked.length===6?'建议加练':'下一项'}「${courses[next].name}」。${courses[next].tip}</p>
+  <div class="cupActions">${marked('workWeak','练'+courses[next].name,'A',true)}${marked('newBatch','从头练一组','X')}${marked('back','专项','B')}</div>
+  <div class="cupFoot">${complete?'本组每项取最后一轮。':'各项取最近一轮。'}变化只对比同配置、同难度的上一条不同路线。${config.record?'只在本机保留最近 96 轮。':'已关闭成绩保存。'}</div>
+ </section>`,courses.length);
+}
+function orbitMenu(index=0){
+ if(runSettings){toast('结束当前训练后再进入绕靶对照。');return}
+ if(view==='settings'||view==='school')labFrom=view;
+ game=null;count=again=0;modal=null;
+ const layouts=labNames.map((n,i)=>{
+  const r=practiceRun(config,i+labStart),c=r.c;
+  return `<button data-nav class="orbitBtn" data-cmd="orbitRun:${i}"><span class="cupNo">${pad2(i)}</span>
+   <span><b>${n}</b><small>${r.distance} 米　·　腰射 ${c.yaw} / ${c.pitch} °/s　·　额外 ${c.extra} / ${c.extraY}</small></span><span>↗</span></button>`;
+ }).join('');
+ screen('orbit',`<section class="sheet camp orbitPanel">
+  <div class="cupHead"><div><span class="eyebrow">A / B　　CIRCULAR STRAFE</span><h2>绕靶对照</h2></div>${marked('back','返回','B')}</div>
+  <div class="orbitLead"><svg viewBox="0 0 188 148" aria-label="三区示意图"><g fill-opacity=".1" stroke-width="1.8">
+    <ellipse cx="80" cy="74" rx="75" ry="67" fill="#53baff" stroke="#53baff"/>
+    <ellipse cx="80" cy="74" rx="46" ry="44" fill="#ffd36d" stroke="#ffd36d"/>
+    <path d="M80 38 A21 36 0 0 1 80 110Z" fill="#77e5a3" stroke="#77e5a3"/>
+    <path d="M80 38 A21 36 0 0 0 80 110" fill="none" stroke="#ff786f" stroke-dasharray="4 3"/>
+    <path d="M31 74H68M62 68L68 74L62 80" stroke="#fff" fill="none"/></g></svg>
+   <div><div class="cupLegend"><b>蓝 · 停额外转向</b><b>黄 · 向内加速</b><b>绿 · 标准减速</b><b>红 · ALC 整区</b></div>
+    <p>双杆水平反向推，观察准星落在中线还是外沿。近身先用移动杆约六成、视角杆推满。视频组试双杆推满。按查看键重新起步。</p>
+    <small>仅固定移动半径，视角完全手动。前四项临时套用参考参数，后两项对比你当前的腰射基础转速。距离与强度为训练估算。</small>
+   </div></div>
+   <div class="orbitGrid">${layouts}</div>
+   <div class="cupFoot">方向键选择　·　A 开始　·　菜单 / Esc 返回　·　不保存成绩和临时参数</div>
+  </section>`,1+index);
+}
+function startPractice(id=course,lev=tier,raw=manualOnly,replay=0){
+ const run=practiceRun(config,id,lev,raw,replay||crypto.getRandomValues(new Uint32Array(1))[0]||1);
+ const k=controlsKey();
+ game=new Drill(run.c,run.seed,run);game.key=k;game.initial={...run.c};game.lesson.group=k;
+ if(!run.trial){course=id;tier=lev;manualOnly=!!(run.raw&&config.targetComp)}
+ wasPad=!!p.source;again=0;modal=null;runSettings=false;pausedMessage='';summary=null;count=run.trial?0:2.9;
+ hud.reset();vent();sound.open();sound.play({kind:'tick'});screen(count?'count':'run');
+ $('#toast').classList.remove('show');
+}
+function lessonReview(){
+ const r=sessionResult(game);r.group=game.lesson.group;
+ const peer=results3.find(v=>v.group===r.group&&v.id===r.id&&v.seed===r.seed&&v.level===r.level&&v.raw!==r.raw);
+ const prev=results3.find(v=>v.group===r.group&&v.id===r.id&&v.raw===r.raw&&v.level===r.level);
+ lastRound=r;
+ stored=false;
+ if(r.valid){
+  lap=[r,...lap.filter(a=>a.group!==r.group||a.id!==r.id||a.raw!==r.raw)].slice(0,2*courses.length);
+ }
+ if(config.record&&r.valid){
+  results3=[r,...results3].slice(0,attemptLimit);stored=save('control3',results3);
+ }
+ const spec=courses[r.id];
+ const cue=r.cue,peek=r.id===5;
+ const explanation=!r.valid?r.reason:cue&&cue.trigger<70?'扫射时间太长。每次亮标打 1 到 5 发，打中后松开扳机，把准星送回交火区。':
+  peek&&cue.back<60?'命中以后松开扳机，反推移动杆。底部白线回到绿区时稍停，确认提示变成「已回掩」。':
+  r.id===4&&cue.wrong>2?'打错目标的轮次有 '+cue.wrong+' 次。先松扳机，看清黄标，甩到胸线再开火。':
+  r.id===4&&cue.first<65?'先压住转火的第一发。看到黄标再转，快到胸口时收杆，留一点距离做最后修正。':
+  peek&&cue.median>1250?'探身时间较长。出掩体前先放好准星，命中就回，不要等打完整梭。':
+  r.id===2&&r.move<60?'移动时间偏少。用移动杆连续横移，视角杆只补位置差。':
+  r.id===2&&(r.split[1]==null||r.split[1]+12<r.split[0])?'反向横移时容易脱靶。视角杆提前加一点量，白模减速就收，别等越过了再猛拉。':
+  r.id===2&&(r.split[0]==null||r.split[0]+12<r.split[1])?'同向时视角杆多推了一截。让移动杆先跟上，视角杆只修正剩下的距离。':
+  r.id===3&&r.split[1]!=null&&r.split[1]+15<r.split[0]?'第 4 发后命中下降。把连射缩到 4 至 6 发，先保持横移和下压均匀，再延长开火。':
+  r.over>=24?'过冲比较多。准星快到胸口前先松一部分右杆，尽量只做一次小修正。':
+  r.acquire<60?'变向后容易丢靶。先降一档，看到白模减速就回杆，确认方向后再推。':
+  r.id===3&&r.acc<55?'先把第一发打准，再练短连射。用换弹间隔把准星送回胸线。':
+  r.score>=spec.goal?'这一轮已达标。换一条路线再练，看看能否保持。':'守住胸线，多练停稳后的微调。先看准星有没有越过白模，再决定是否反推。';
+ const pair=peer?'同轨'+(peer.raw?'无补偿':'有补偿')+' '+peer.score+' 分 · 胸线 '+peer.track+'%':prev?'本档上次 '+prev.score+' 分 · 胸线 '+prev.track+'%':'同一路线可切换补偿再测';
+ const values=cue?[[peek?'命中并回掩':'首发命中',(peek?cue.back:cue.first)+'%'],[spec.metric+'中位',measureText(cue.median)],['有效命中',cue.precise+'%'],[peek?'错侧 / 遮挡':'打错靶',cue.wrong+' 轮']]:
+  [['胸线内时间',r.track+'%'],[spec.metric+'中位',measureText(r.settle)],['过冲占比',r.over+'%'],r.id===3?['命中率',r.acc+'%']:r.id===2?['移动中压准',r.control+'%']:['平均偏差',r.error.toFixed(2)+'°']];
+ const parts=r.split?.map(n=>n==null?'—':n+'%');
+ const detail=r.id===2?`同向压准 ${parts[0]}　·　反向压准 ${parts[1]}`:r.id===3?`前 3 发 ${parts[0]}　·　第 4 发起 ${parts[1]}`:
+  cue?`命中 ${cue.good}/${cue.cues} 轮　·　共 ${r.shots} 发`:`稳定 90 ms　·　${r.events-r.failed}/${r.events} 段`;
+ const line=r.samples.map((n,i)=>(i?'L':'M')+(i*900/Math.max(1,r.samples.length-1)).toFixed(1)+' '+(60-clamp(n,-80,80)*.66).toFixed(1)).join('');
+ screen('review3',`<section class="sheet camp">
+ <div class="cupHead"><div><span class="eyebrow">CONTROL　/　LV. ${r.level+1}　·　${r.raw?'无补偿':'当前补偿'}</span><h2>${spec.name}</h2></div><div class="cupMeta"><b class="cupScore">${r.valid?r.score+' 分':'未计分'}</b><small>${pair}</small></div></div>
+ <div class="cupData metrics">${values.map(([s,v])=>`<div><small>${s}</small><b>${v}</b></div>`).join('')}</div>
+ <div class="cupPlot"><div class="split"><b>水平偏差　±8°</b><small>上方需向右修正　·　下方需向左修正</small></div>
+ <svg viewBox="0 0 900 120" preserveAspectRatio="none" aria-label="每四分之一秒的水平偏差，越靠中线越稳">
+ <path d="M0 6H900M0 114H900M300 0V120M600 0V120" stroke="#526066" stroke-dasharray="4 6" fill="none"/>
+ <path d="M0 60H900" stroke="#82e6d3" stroke-width="2"/>
+ <path d="${line}" fill="none" stroke="#ff945e" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
+ <div class="split"><small>${detail}</small><small>${spec.metric} P90　${measureText(cue?cue.p90:r.tail)}</small></div></div>
+ <p class="cupCoach">${explanation}</p>
+ <div class="cupActions">${marked('nextLesson',r.valid?(isFull()?'本组总评':'下一项'):'重新练习','A',true)}${marked('repeatLesson','同轨重试','X')}${config.targetComp?marked('swapLesson',r.raw?'同轨开补偿':'同轨关补偿','Y'):''}${marked('back','专项','B')}</div>
+ <div class="cupFoot">${stored?'已保存到本机':!config.record?'已关闭成绩保存':'仅本轮预览'}　·　${cue?peek?'命中并退回挡板中间才算回掩。露头时间统计命中轮的累计暴露。':'首发按所有亮标轮次统计。首中用时从亮标算到命中那发扣扳机时。':'只比较同配置、同难度的记录。过冲按停稳前越过胸口并离开另一侧的段数统计。'}</div>
+ </section>`);
+}
+function lessonExit(reason=''){
+ const l=game?.lesson;if(!l)return;
+ if(l.trial){orbitMenu(l.id-labStart);if(reason)toast(reason);return}
+ pausedMessage=reason;
+ screen('pause',`<section class="sheet modal"><span class="eyebrow">CONTROL　/　${clock(game.time)}</span><h2>${l.name} · 暂停</h2>
+ <p class="sub">${reason||'暂停期间不计时。重新开始会使用相同路线，退出不会保存本轮。'}</p>
+ <div class="stacked">${button('resume','继续','A',true)}${button('repeatLesson','从头再练','X')}${button('leaveLesson','退出本轮')}</div></section>`);
+}
+function repeatLesson(toggle=false){
+ const l=view==='review3'?lastRound:game?.lesson;
+ if(!l)return;
+ startPractice(l.id,l.level,toggle?!l.raw:l.raw,l.seed);
+}
+
+
 function coach(r){
  if(!r.shots)return '这一轮没有开火。先在手感调校里确认扳机读数，再试试连射压枪。';
  if(r.drill===2)return r.accuracy<55?'先把距离缩短到 15 米。开镜连射十发，观察左下角的弹着图，每次只调整一个方向。':'这一轮最长连中 '+r.streak+' 发。下一轮把连续开火拉长，观察弹匣后半程的准星位置。';
@@ -363,11 +556,15 @@ function recap(r,archived=false){
  <div><div class="score">${r.score}</div><span class="mini">${note}</span></div></div>
  <div class="four">${stats.map(([a,b])=>`<div class="stat"><small>${a}</small><b>${b}</b></div>`).join('')}</div>
  <div class="topLabel">每 2 秒造成的伤害　/　最近 ${r.chart.length} 段</div><div class="chart">${r.chart.map(n=>`<i style="height:${Math.max(1,n*100/max)}%" title="${n}"></i>`).join('')}</div>
- <div class="coach">${r.version===2?'目标补偿 '+r.assistSec+' 秒　·　跟随 '+r.assistArc+'°'+(Number.isFinite(r.fullSec)?'　·　满效 '+r.fullSec+' 秒':'')+'　·　近战 '+r.melee+' 次<br>':''}${coach(r)}</div>
+ <div class="coach">${r.version===2?'目标补偿 '+r.assistSec+' 秒　·　'+(r.zoneModel?'手动加速 ':'跟随 ')+r.assistArc+'°'+(Number.isFinite(r.fullSec)?'　·　满效 '+r.fullSec+' 秒':'')+'　·　近战 '+r.melee+' 次<br>':''}${coach(r)}</div>
  <div class="row">${archived?button('backlist','返回记录','B',true)+button('remove','删除本条'):button('start','再来一轮','A',true)+button('repeat','同种子重试','X')+button('home','返回','B')}<span class="spacer"></span><span class="sub" id="nextTime">${archived?'历史记录':stored?'已保存到本机':config.record?'仅当前会话':'未开启成绩保存'}</span></div></section>`);
 }
 function finish(){
  if(!game||!active()&&view!=='pause')return;
+ if(game.lesson){
+  if(game.lesson.trial){lessonExit();return}
+  sound.play({kind:'end'});lessonReview();return;
+ }
  if(game.trial||game.pace){pause();return}
  sound.play({kind:'end'});
  const r=game.result();r.primaryAlt=game.initial.alt;r.kind=game.customRun?game.key+'.changed':game.key;
@@ -391,6 +588,7 @@ function begin(repeat=false,pace=false){
 function pause(msg=''){
  if(!active()&&view!=='settings'&&view!=='pause'&&view!=='dialog')return;
  if(!game)return;
+ if(game.lesson){lessonExit(msg);return}
  if(game.trial||game.pace){game=null;count=again=0;settings();if(msg)toast(msg);return}
  pausedMessage=msg;again=0;
  screen('pause',`<section class="sheet modal"><span class="eyebrow">PAUSED  /  ${clock(game.time)}</span><h2>已暂停</h2><p class="sub">${msg||drills[game.kind][0]+'　·　'+game.weapon.name}</p>
@@ -398,6 +596,11 @@ function pause(msg=''){
 }
 function resume(){
  if(!game)return home();
+ if(game.lesson){
+  wasPad=!!p.source;count=1;runSettings=false;game.hold=game.adsHold=0;game.adsOn=false;
+  for(const k of ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'])game.c[k]=config[k];
+  vent();screen('count');sound.open();return;
+ }
  const before=game.initial;
  for(const k of Object.keys(config))if(carry(k))game.c[k]=config[k];
  if(config.weapon===game.primary&&before?.optic!==config.optic)game.slotOptics[0]=config.optic;
@@ -409,11 +612,17 @@ function resume(){
 }
 function resetAngle(){
  if(!game)return;
+ if(game.lesson){
+  if(game.lesson.trial)repeatLesson();else toast('专项中不能回正。按菜单键可同轨重练。');return;
+ }
  if(game.trial){game.startTrial();return}
  game.yaw=0;game.pitch=-.018;game.hold=game.adsHold=game.recoilX=game.recoilY=0;
 }
 
 function back(){
+ if(view==='school'){home();return}
+ if(view==='orbit'){if(labFrom==='settings')settings();else school(course,tier);return}
+ if(view==='review3'||view==='progress3'){school(course);return}
  if(view==='binding'){settings();toast('未修改按键方案');return}
  if(view==='armory'||view==='trace'){workshop.back();return}
  if(view==='home'){command('quit');return}
@@ -453,6 +662,30 @@ function command(cmd){
   settings(4,sections[4][2].findIndex(([k])=>k===(i?'useOptic':'standardOptic')));
   all('.tabs .lensbank')[i]?.scrollIntoView({block:'start'});break;
  case 'audit':audit();break;
+ case 'school':manualOnly=false;lap=[];school();break;
+ case 'lesson':if(view==='school'&&i>=0&&i<courses.length)school(i);break;
+ case 'courseLevel':if(view==='school')school(course,tier+i);break;
+ case 'unassist':if(config.targetComp){manualOnly=!manualOnly;school(course,tier)}else toast('当前目标补偿已关闭。请在手感调校中开启。');break;
+ case 'orbit':orbitMenu();break;
+ case 'orbitRun':if(view==='orbit'&&i>=0&&i<labNames.length)startPractice(i+labStart,0,false);break;
+ case 'practice':if(view==='school')startPractice();break;
+ case 'repeatLesson':repeatLesson();break;
+ case 'swapLesson':if(config.targetComp)repeatLesson(true);break;
+ case 'leaveLesson':school(course,tier);break;
+ case 'progress3':progressPage();break;
+ case 'inspectCourse':if(view==='progress3'&&i>=0&&i<courses.length)school(i);break;
+ case 'newBatch':
+ case 'workWeak':{
+  const n=op==='newBatch'?0:nextCourse(trainingRows());
+  course=n;tier=planned();lap=[];startPractice();break;
+ }
+ case 'nextLesson':
+  if(lastRound?.valid){
+   const parts=thisLap();
+   if(parts.every(Boolean)){progressPage(true);break}
+   const n=parts.findIndex((r,i)=>i>course&&!r);
+   course=n<0?parts.findIndex(r=>!r):n;tier=planned();startPractice();
+  }else if(lastRound)repeatLesson();break;
  case 'pace':
   if(runSettings){toast('请先结束当前训练，再进入横移试跟。');break}
   begin(false,true);count=0;document.body.dataset.view=view='run';
@@ -529,7 +762,7 @@ function command(cmd){
  }
 }
 const fmtCycle=k=>!!fmt[k]||bounds[k]?.[1]===1;
-const navKeys={ArrowLeft:B.left,ArrowRight:B.right,ArrowUp:B.up,ArrowDown:B.down,Enter:B.a,Space:B.a,Escape:B.b,KeyQ:B.lb,KeyE:B.rb,KeyY:B.y,KeyX:B.x,KeyH:B.back,KeyG:B.ls};
+const navKeys={ArrowLeft:B.left,ArrowRight:B.right,ArrowUp:B.up,ArrowDown:B.down,Enter:B.a,Space:B.a,Escape:B.b,KeyQ:B.lb,KeyE:B.rb,KeyY:B.y,KeyX:B.x,KeyH:B.back,KeyG:B.ls,KeyT:B.rs};
 function navigate(k,boost=false){
  if(!k)return;
  document.body.classList.remove('mouse');again=0;
@@ -537,7 +770,28 @@ function navigate(k,boost=false){
  if(k&B.b){back();return}
  const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
  if(view==='armory'||view==='trace'){workshop.pad(k,axis,h,side,!!confirm,boost);return}
+ if(view==='school'){
+  if(k&B.back){progressPage();return}
+  if(k&B.x){orbitMenu();return}
+  if(k&B.y){command('unassist');return}
+  if(h||side){if(h)school((course+h+courses.length)%courses.length);else school(course,tier+side);return}
+  if(axis)focus(nav+axis,true);
+  if(confirm)command($('#ui .navFocus')?.dataset.cmd||'practice');
+  return;
+ }
+ if(view==='progress3'&&k&B.x){command('newBatch');return}
+ if(view==='orbit'){
+  if(axis||h)focus(nav+(axis*2||h),true);
+  if(confirm)command($('#ui .navFocus')?.dataset.cmd||'orbitRun:0');
+  return;
+ }
+ if(view==='review3'){
+  if(k&B.x){repeatLesson();return}
+  if(k&B.y){command('swapLesson');return}
+  if(k&B.back){progressPage();return}
+ }
  if(view==='home'){
+  if(k&B.rs){command('school');return}
   if(k&B.ls||(nav===1&&confirm)){command('armory');return}
   if(k&B.y){command('settings');return}
   if(k&B.x){command('history');return}
@@ -574,7 +828,8 @@ function navigate(k,boost=false){
    if(h)calculate(1,h*(boost?100:10));
    if(side)calculate(0,side);if(h||side)return;
   }
-  if(view==='pause'&&(k&B.y)){command('settings');return}
+  if(view==='pause'&&game?.lesson&&(k&B.x)){repeatLesson();return}
+  if(view==='pause'&&(k&B.y)){if(!game?.lesson)command('settings');return}
   if((view==='pause'||view==='recap'&&!archivedView)&&k&B.x&&game){begin(true);return}
   if(view==='pause'&&k&B.start){resume();return}
   if(axis||h)focus(nav+(axis||h),true);

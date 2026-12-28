@@ -84,7 +84,7 @@ sealed class RangeWindow:Form {
                 if(raw.StartsWith(Origin,StringComparison.Ordinal)){
                     string key=raw.Substring(Origin.Length);
                     if(key=="")key="index.html";
-                    if(Regex.IsMatch(key,@"^(?:index\.html|range\.css|(?:arena|app|sights|rig|anatomy|catalog|hardware|contact|armory|art|figure|controls|simulation|settings|calibration|loadout|workshop|hud|three\.module\.min|three\.core\.min)\.js|THREE-LICENSE\.txt)$")){
+                    if(Regex.IsMatch(key,@"^(?:index\.html|range\.css|(?:arena|app|sights|rig|anatomy|catalog|hardware|contact|mastery|armory|art|figure|controls|simulation|settings|calibration|loadout|workshop|hud|three\.module\.min|three\.core\.min)\.js|THREE-LICENSE\.txt)$")){
                         var content=EntryPoint.Asset(key);
 #if CHECK
                         if(key=="app.js")content=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(content).Replace("/* QA_ENTRY */","let mock=blank();input.read=()=>{input.changed=input.prev.source!==mock.source||input.prev.slot!==mock.slot;const fresh={...mock};input.prev=fresh;mock.edge=0;return fresh};window.qaBridge={arena,clip:()=>film,config,input,workshop,set,command,navigate,settings,home,frame,previewProfile,finish,pause,begin,resume,signature,play:mapPlay,Drill,Input,blank,B,fromProfile,sanitize,timing,history:()=>history,g:()=>game,view:()=>view,forcePlay:()=>{count=0},elapsed:()=>fps,link:q=>{mock={...blank(),...q}},pad:()=>p};"));
@@ -134,7 +134,7 @@ sealed class RangeWindow:Form {
 #else
             SendPad();
 #endif
-            Notice(new {kind="ready",version="2.2.0"});
+            Notice(new {kind="ready",version="2.3.0"});
         }
         else if(s=="fast"||s=="idle"){if(sampler!=null)sampler.FullRate=s=="fast";}
         else if(s=="full")ScreenMode();
@@ -157,6 +157,7 @@ sealed class RangeWindow:Form {
             if(s.StartsWith("qa:")){
                 File.AppendAllText("qa.log",s.Substring(3)+Environment.NewLine);
             }else if(s=="narrow"){WindowState=FormWindowState.Normal;Size=new Size(930,622);}
+            else if(s=="compact"){WindowState=FormWindowState.Normal;Size=new Size(800,528);}
             else if(s=="wide"){WindowState=FormWindowState.Normal;Size=new Size(1510,942);}
             else if(Regex.IsMatch(s,"^shot:[A-Za-z0-9_-]{1,33}$")){
                 using(var f=File.Create(s.Substring(5)+".png")){

@@ -1,6 +1,6 @@
 import {clamp,mag,optics,layoutFor,labelKey} from './controls.js';
 import {drills} from './simulation.js';
-import {gainText} from './contact.js';
+import {gainText,zones} from './contact.js';
 import {isLong,zoomSwap} from './sights.js';
 import {projectPattern,sprayCone} from './armory.js';
 import {deg,rad} from './controls.js';
@@ -238,10 +238,23 @@ export class Hud {
   const ct=g.contact;
   if(g.c.assistGuide&&g.c.targetComp&&ct?.b.live&&!ct.b.plate&&ct.env.fade>.002&&Math.abs(ct.ax)<1.42){
    const target=ct.b,e=ct.env;
-   const yaw=g.yaw+ct.ax;
+   const yaw=Math.atan2(target.x-g.mx,g.mz-target.z)+Math.atan2(target.lean*.68,ct.d);
    const P=arena.project(g.mx+Math.sin(yaw)*ct.d,target.mid,g.mz-Math.cos(yaw)*ct.d);
    if(P){
     const rx=fx*e.sx/ct.d,ry=fy*e.sy/ct.d,cap=fy*e.cap/ct.d;
+    if(g.c.zoneModel){
+     const z=g.zones||{},dir=z.direction;
+     const outline=(a,b,color,on,side=0)=>{
+      c.beginPath();c.ellipse(P.x,P.y,rx*a,ry*b,0,side?(side>0?-.5:.5)*Math.PI:0,side?(side>0?.5:1.5)*Math.PI:2*Math.PI);
+      c.closePath();c.fillStyle=color+(on?'20':'08');c.fill();
+      c.lineWidth=on?1.9*u:1.24*u;c.strokeStyle=color;c.stroke();
+     };
+     c.save();c.globalAlpha=.42+.50*e.fade;
+     outline(zones.blueX,zones.blueY,'#58beff',g.influence>.005);
+     outline(zones.goldX,zones.goldY,'#ffd158',g.followGain>0);
+     outline(1,1,g.c.alc?'#ff615e':'#82ef94',g.slow>.001,dir);
+     c.restore();
+    }else{
     c.save();c.translate(P.x,P.y);c.scale(rx,ry);
     const j=cap/ry;
     c.beginPath();c.moveTo(1,-j);c.arc(0,-j,1,0,Math.PI,true);c.lineTo(-1,j);c.arc(0,j,1,Math.PI,0,true);c.closePath();
@@ -250,15 +263,25 @@ export class Hud {
     c.strokeStyle=g.guided?teal:'#fff6cc';c.lineWidth=1.33*u;
     if(!g.guided)c.setLineDash([4*u,4*u]);
     c.stroke();c.fillStyle=g.guided?'#6ceeed13':'#fffadc08';c.fill();c.restore();
+    }
    }
   }
   // Impact clouds are small, bounded and use the same camera as the targets.
+  const work=g.lesson,mark=work?.switching?g.targets[work.focus]:null;
   for(const b of g.targets){
    if(!b.live||b.plate)continue;
    const p=arena.project(b.x,b.headY+.42*b.size,b.z);
    if(!p||p.y<85*u||p.y>h-90*u)continue;
    const bar=clamp(90/Math.sqrt(Math.max(1,g.distance/6)),30,86)*u;
    const ox=p.x-bar*.5;
+   if(b===mark){
+    const clr=work.plan[work.leg].hit?teal:'#ffe270';
+    const xx=p.x,yy=p.y+8*u;
+    for(const sign of [-1,1]){
+     line(xx+sign*13*u,yy-9*u,xx,yy+2*u,'#15282c',7);
+     line(xx+sign*13*u,yy-9*u,xx,yy+2*u,clr,3.6);
+    }
+   }
    if(g.c.hpLabel&&b.max<10000){
     rect(ox-2*u,p.y-2*u,bar+4*u,8*u,coal,2);
     rect(ox,p.y,bar*clamp(b.hp/b.max,0,1),4*u,b.flash>0?white:hot,1);
@@ -279,9 +302,9 @@ export class Hud {
   }
   c.restore();
   // Bearing tick when the closest target has left the view.
-  if(g.current?.live){
-   const b=g.current,delta=Math.atan2(b.x-g.mx,g.mz-b.z)-g.yaw,a=Math.atan2(Math.sin(delta),Math.cos(delta));
-   const pitch=Math.atan2(b.center-g.eye,Math.max(.1,g.distance))-g.pitch;
+  if((mark||g.current)?.live&&!work?.hidden){
+   const b=mark||g.current,delta=Math.atan2(b.x-g.mx,g.mz-b.z)-g.yaw,a=Math.atan2(Math.sin(delta),Math.cos(delta));
+   const pitch=Math.atan2(b.center-g.eye,Math.max(.1,Math.hypot(b.x-g.mx,g.mz-b.z)))-g.pitch;
    const p=arena.project(b.x,b.center,b.z);
    if(!p||p.x<10||p.x>w-10||p.y<10||p.y>h-10){
     c.save();c.translate(x,y);c.rotate(Math.atan2(-pitch,a));
@@ -346,7 +369,41 @@ export class Hud {
    text(controls,x,h-pad-25*u,15,white,'center');
    return;
   }
-  if(g.pace){
+  const lab=g.lesson;
+  if(lab){
+   const span=lab.trial?lab.paired:Math.max(g.time,.01),lock=lab.trial?lab.mid:lab.on;
+   rect(x-174*u,pad,348*u,64*u);
+   const stats=lab.trial?[['中线内',span?(100*lock/span).toFixed(0)+'%':'—'],['偏差',Math.abs(lab.error).toFixed(1)+'°'],['绕靶',lab.laps.toFixed(1)+' 圈']]:
+    [['胸线内',(100*lock/span).toFixed(0)+'%'],['剩余',clock(Math.ceil(g.left))],[lab.id===2?'横移':lab.id===3?'命中':'过冲',lab.id===2?Math.round(100*lab.slide/span)+'%':lab.id===3?(s.shots?Math.round(100*s.hits/s.shots)+'%':'—'):String(lab.overshot+Number(lab.passed||0))+' 次']];
+   if(lab.switching||lab.cover){
+    const cue=lab.plan[lab.leg],back=lab.cover;
+    stats[0]=[back?'探身方向':'目标',back?(cue.back?'收好':cue.sign<0?'← 左':'右 →'):['左 ①','中 ②','右 ③'][lab.focus]];
+    stats[2]=[back?'本次露头':'第一发',back?cue.exposed.toFixed(2)+' s':cue.first?'命中':cue.shots?'—':'待发'];
+    const done=back?cue.back:cue.hit;
+    const left=clamp(1-lab.elapsed/cue.hold,0,1);
+    rect(x-107*u,pad+71*u,214*u,22*u,coal,4);
+    rect(x-105*u,pad+90*u,210*u*left,3*u,done?teal:'#ffe270',1);
+    text((lab.leg+1)+' / '+lab.plan.length+'  ·  '+(done?back?'已回掩':'已命中':back?lab.hidden?'掩体内':'暴露中':'只打黄标'),x,pad+81*u,12,done?teal:'#ffe270','center');
+    if(back){
+     const py=h-pad-65*u;
+     rect(x-93*u,py-7*u,186*u,14*u,coal,6);
+     rect(x-21*u,py-4*u,42*u,8*u,'#6be8ce9a',3);
+     rect(x+g.mx*38*u-2*u,py-5*u,4*u,10*u,white,1);
+    }
+   }
+   for(const [i,pair] of stats.entries()){
+    const dx=x+(i-1)*114*u;
+    text(pair[0],dx,pad+16*u,12,'#b4ced0','center');
+    text(pair[1],dx,pad+41*u,20,i===1?white:teal,'center');
+   }
+   if(!lab.trial)rect(x-169*u,pad+60*u,338*u*g.left/g.duration,3*u,hot,2);
+   if(!count){
+    const tip=lab.tip||'观察胸线，慢慢推杆';
+    const ty=h-pad-25*u,half=Math.min((w-20)/2,Math.max(148*u,(tip.length*7.1+15)*u));
+    rect(x-half,ty-18*u,half*2,36*u);
+    text(tip,x,ty,14,white,'center');
+   }
+  }else if(g.pace){
    const p=g.pace;
    rect(x-173*u,pad,346*u,60*u);
    text(['慢移','横移','快速变向'][p.stage]+'　'+p.speed.toFixed(2)+' m/s',x,pad+20*u,17,white,'center');
@@ -362,16 +419,27 @@ export class Hud {
   for(const i of [-1,1])line(x+i*68*u,pad+14*u,x+i*68*u,pad+46*u,'#45616b',1);
   if(g.duration>0)rect(x-166*u,pad+58*u,332*u*(g.left/g.duration),3*u,hot,2);
   }
+  if(lab){
+   rect(pad,pad,235*u,37*u);
+   text(lab.name,pad+12*u,pad+19*u,14);
+   text(lab.trial?lab.distance+' m':'Lv.'+(lab.level+1)+'  '+(lab.raw?'无补偿':'实练'),pad+221*u,pad+19*u,13,teal,'right');
+  }else{
   rect(pad,pad,176*u,37*u);
   text(g.pace?'横移试跟':drills[g.kind][0],pad+14*u,pad+19*u,15);
   text(g.distance+' m',pad+161*u,pad+19*u,14,teal,'right');
+  }
   const t=h-pad;
   const wep=g.weapon;
   const mode=wep.variant?wep.alt:wep.mode;
-  const canZoom=zoomSwap[g.optic]!=null;
+  const canZoom=!lab&&zoomSwap[g.optic]!=null;
+  if(lab&&!lab.liveFire){
+   rect(w-pad-189*u,t-62*u,189*u,62*u);
+   text(lab.trial?'腰射 · 不开火':(g.zoom>.5?optics[g.optic]:'腰射')+' · 不开火',w-pad-175*u,t-42*u,14);
+   text(lab.trial?'查看 / V  重新起步':'只练跟靶和控杆',w-pad-175*u,t-19*u,13,teal);
+  }else{
   rect(w-pad-277*u,t-94*u,277*u,94*u);
   text(wep.name,w-pad-262*u,t-73*u,15);
-  text(mode+(wep.alt?'　'+labelKey(layout.switchMode)+' 切模式':''),w-pad-262*u,t-50*u,12.5,teal);
+  text(mode+(wep.alt&&!lab?'　'+labelKey(layout.switchMode)+' 切模式':''),w-pad-262*u,t-50*u,12.5,teal);
   text(optics[g.optic]+(canZoom?'　'+labelKey(layout.sprint)+' 切倍率':wep.manual?'　松开射击':g.overheat?'　停火散热':'　'+labelKey(layout.reload)+' '+(g.c.modeTap?'长按':'')+'换弹'),w-pad-262*u,t-27*u,12.5,'#c4d4d5');
   text(g.ammo,w-pad-54*u,t-54*u,35,g.ammo<wep.capacity*.27?hot:white,'right');
   text('/ '+wep.capacity,w-pad-48*u,t-46*u,14,'#b4c8cc');
@@ -390,7 +458,23 @@ export class Hud {
    rect(left+80*u,t-116*u,73*u,5*u,'#42525a',1);
    rect(left+80*u,t-116*u,73*u*m,5*u,g.overheat?hot:teal,1);
   }
-  if(g.c.assistGuide===2){
+  }
+  if(g.c.assistGuide===2&&g.c.zoneModel){
+   const z=g.zones||{},inner=g.c.alc?'#ff9390':'#96eda3';
+   const threshold=g.cutoff>0?Number(g.cutoff.toFixed(1))+'°/s':'整区';
+   rect(pad,pad+44*u,235*u,146*u);
+   text(g.helpState||'等待输入',pad+13*u,pad+62*u,15,white);
+   text(g.c.alc?'ALC':z.direction?(z.direction>0?'右半区':'左半区'):'完整区',pad+221*u,pad+62*u,14,inner,'right');
+   line(pad+12*u,pad+79*u,pad+222*u,pad+79*u,'#57717b',1);
+   text('角速度 / 门槛',pad+13*u,pad+96*u,12.3,'#c4d5d9');
+   text(Math.abs(g.angularSpeed||0).toFixed(1)+' / '+threshold,pad+221*u,pad+96*u,13,white,'right');
+   text('蓝 · 额外转向',pad+13*u,pad+119*u,13,'#78cbff');
+   text(g.influence>.005?'停用':'保留',pad+221*u,pad+119*u,13,white,'right');
+   text('黄 · 加速系数',pad+13*u,pad+143*u,13,'#ffdd88');
+   text(gainText(g.followGain,g.c.adhere),pad+221*u,pad+143*u,13,white,'right');
+   text((g.c.alc?'红':'绿')+' · 内圈减速',pad+13*u,pad+167*u,13,inner);
+   text(Math.round(g.slow*100)+'%',pad+221*u,pad+167*u,13,white,'right');
+  }else if(g.c.assistGuide===2){
    const gain=g.followGain,ratio=g.c.adhere?clamp(gain*100/g.c.adhere,0,1):0;
    const tint=g.followFull?teal:'#ffd292';
    rect(pad,pad+44*u,220*u,96*u);
@@ -414,10 +498,18 @@ export class Hud {
    text(Math.round(g.spin)+'°/s',px,py+55*u,13,white,'center');
   }
   rect(pad,t-62*u,212*u,62*u);
+  if(lab?.switching||lab?.cover){
+   text(lab.cover?'回掩  '+lab.returns+' 次':'首发命中  '+lab.firsts+' 次',pad+15*u,t-42*u,14);
+   text('有效命中  '+lab.correct+' / '+s.shots+' 发',pad+15*u,t-19*u,13,teal);
+  }else if(lab){
+   text(lab.trial?'移动 '+(100*g.speedNow/5.36).toFixed(0)+'%   视角 '+(100*Math.hypot(g.stickX,g.stickY)).toFixed(0)+'%':'回正  '+(lab.times.length?lab.times[lab.times.length-1]+' ms':'—'),pad+15*u,t-42*u,14);
+   text(lab.trial?'相对速度  '+g.relativeSpeed.toFixed(2)+' m/s':'已停稳  '+lab.times.length+' 段',pad+15*u,t-19*u,13,teal);
+  }else{
   text('击破  '+s.kills+'       连中  '+g.streak,pad+15*u,t-42*u,15);
   text((g.sliding?'滑行':!g.grounded?'腾空':g.crouch>.52?'蹲伏':'移动')+'   '+g.speedNow.toFixed(1)+' m/s',pad+15*u,t-19*u,13,teal);
+  }
   rect(w-pad-187*u,pad,187*u,34*u);
-  text(g.pace?'菜单 / Esc  返回':'菜单 / Esc  暂停',w-pad-172*u,pad+18*u,13);
+  text(g.pace||lab?.trial?'菜单 / Esc  返回':'菜单 / Esc  暂停',w-pad-172*u,pad+18*u,13);
   text((fps||'—')+' FPS',w-pad-13*u,pad+18*u,13,teal,'right');
   if(g.kind===2){
    const X=pad+79*u,Y=t-164*u;
@@ -446,7 +538,7 @@ export class Hud {
    c.beginPath();c.arc(x,y,59*u,-Math.PI*.5,2*Math.PI*(1+count-n)-Math.PI*.5);c.lineWidth=4*u;c.strokeStyle=hot;c.stroke();
    text(n,x,y+3*u,55,white,'center');
    rect(x-304*u,y+97*u,608*u,43*u);
-   text([['aim','开镜'],['fire','开火'],['hop','跳跃'],['slide','滑铲'],['swap','换枪']].map(([k,s])=>labelKey(layout[k])+'  '+s).join('        '),x,y+119*u,15,white,'center');
+   text(lab?(lab.name+'　/　'+['小幅推杆，落在胸口','变向先回杆，再反推','用双杆配合横移','跟靶开火，压住后半梭','转向黄标，第一发求准','按提示探身，命中后回掩'][lab.id]):[['aim','开镜'],['fire','开火'],['hop','跳跃'],['slide','滑铲'],['swap','换枪']].map(([k,s])=>labelKey(layout[k])+'  '+s).join('        '),x,y+119*u,15,white,'center');
   }
  }
 }

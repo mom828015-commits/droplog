@@ -1,6 +1,6 @@
 // Stand-alone training only. Everything here operates on synthetic targets
 // owned by Drill. It has no access to capture, drivers, OS input or other apps.
-import {clamp,mix,deg} from './controls.js';
+import {clamp,mix,deg,rad,turnRate} from './controls.js';
 import {isLong,scopeIndex} from './sights.js';
 import {ray} from './anatomy.js';
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -15,7 +15,7 @@ export function gainText(value,cap){
 }
 export function envelope(c,b,dist,zoom){
  const range=mix(c.hipReach,250,zoom);
- const reach=band((dist-c.near*.1)/.48)*band((range-dist)/Math.max(.9,range*.053));
+ const reach=band((dist-(c.zoneModel?c.zoneNear:c.near)*.1)/.48)*band((range-dist)/Math.max(.9,range*.053));
  const adsScale=isLong(c.optic)?1-band((zoom-.18)/.7):1;
  const high=isLong(c.optic),enabled=mix(high?c.assistHighHip:c.assistHip,high?c.assistHighAds:c.assistAds,zoom);
  // Community estimate. Standard levels 7 and 8 share a peak speed.
@@ -24,9 +24,9 @@ export function envelope(c,b,dist,zoom){
  const normalScale=c.alc?1:mix(+(c.look!==8),+(tier!==8),zoom);
  const fade=reach*adsScale*enabled*normalScale;
  const sizeX=(b.plate?.36:b.halfX*1.43)*c.bubble*.01;
- const cap=(b.plate?0:Math.max(.02,b.halfY-.29*b.size));
- const sizeY=(b.plate?.36:.379*b.thick)*c.bubble*.01;
- return {range,reach,adsScale,enabled,normalScale,fade,sx:sizeX,sy:sizeY,cap};
+ const cap=(b.plate||c.zoneModel?0:Math.max(.02,b.halfY-.29*b.size));
+ const sizeY=(b.plate?.36:c.zoneModel?b.halfY+.055*b.size:.379*b.thick)*c.bubble*.01;
+ return {range,reach,adsScale,enabled,normalScale,fade,sx:sizeX,sy:sizeY,cap,tier};
 }
 export function findContact(g){
  const c=g.c,cp=Math.cos(g.pitch),dx=Math.sin(g.yaw)*cp,dy=Math.sin(g.pitch),dz=-Math.cos(g.yaw)*cp;
@@ -39,11 +39,13 @@ export function findContact(g){
   const axTarget=angle(Math.atan2(x,z)+Math.atan2(b.lean*.68,d)-g.yaw);
   const ay=Math.atan2(b.center-g.eye,d)-g.pitch;
   const maxX=Math.atan2(env.sx,d),vertical=d*Math.tan(g.pitch)-y;
-  const side=axTarget/maxX,high=Math.max(0,Math.abs(vertical)-env.cap)/env.sy;
+  const side=c.zoneModel?(Math.abs(axTarget)>1.50?99*Math.sign(axTarget):Math.tan(axTarget)*d/env.sx):axTarget/maxX,high=Math.max(0,Math.abs(vertical)-env.cap)/env.sy;
+  const signedY=(y-d*Math.tan(g.pitch))/env.sy;
   const err=Math.sqrt(side*side+high*high);
   // Short hysteresis removes flicker for targets crossing at similar depth.
   const level=err-(g.current===b?.082:0)+Math.min(.05,d*.00021);
-  if(level>=low)continue;
+  const focus=g.lesson?.switching&&b.i===g.lesson.focus;
+  if(level>=low&&!focus)continue;
   const on=Math.abs(ax)<.65&&!!ray(b,g.mx,g.eye,g.mz,dx,dy,dz,d+2);
   const relX=b.vx-g.vx,relDepth=g.vz-b.vz;
   // Evaluate cross motion in world units before converting to radians.
@@ -55,13 +57,18 @@ export function findContact(g){
   const omega=lateral/d;
   const radial=(x*relX+z*relDepth)/d;
   const vomega=(verticalSpeed*d-(b.center-g.eye)*radial)/(d*d+(b.center-g.eye)**2);
-  best={b,d,ax:axTarget,ay,err,on,omega,vomega,relativeSpeed,env};low=level;
+  const candidate={b,d,x,z,side,signedY,ax:axTarget,ay,err,on,omega,vomega,relativeSpeed,env};
+  if(focus)g.lesson.focusContact=candidate;
+  if(g.lesson?.hidden){env.fade=0;candidate.on=false}
+  if(level<low){best=candidate;low=level}
  }
  return best;
 }
 export function assistStep(g,u,ct,dt){
+ if(g.c.zoneModel)return zoneStep(g,u,ct,dt);
+ // Explicit 2.2 comparison. This branch is never mixed into the zone calculation.
  const c=g.c,s=u.st;
- const eligible=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0);
+ const eligible=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0&&!g.lesson?.hidden);
  const w=eligible?band((1-ct.err)/.47)*ct.env.fade:0;
  // No invented stick motion, no RC filtering or latch. This small eligibility
  // band prevents centre noise from triggering assist. Keep the manual stick
@@ -88,4 +95,71 @@ export function assistStep(g,u,ct,dt){
  if(g.guided){g.helpTime+=dt;g.helpArc+=Math.hypot(x,y)*dt*deg}
  if(full)g.fullTime+=dt;
  return {friction,x,y,extraFactor:1-clamp((strength*c.assist+rotate*100)/30,0,1)};
+}
+
+// The diagrams give relative sizes, not world units. A zone's dimensions are
+// relative to a single moving reference ellipse, shared with the HUD.
+// D = no extra turn, A = inward acceleration, B = braking. C reshapes B.
+export const zones=Object.freeze({blueX:3.55,blueY:1.87,goldX:2.17,goldY:1.23});
+const hipCut=[20,30,50,55,60,60,60,-1],adsCut=[20,20,30,35,50,-1,-1,-1];
+export function cutoff(c,zoom=0,tier=c.standardOptic?c['s'+scopeIndex[c.optic]]:c.zoom){
+ if(c.alc)return -1;
+ const hip=hipCut[c.look-1],ads=adsCut[tier-1];
+ const base=hip<0||ads<0?(zoom<.5?hip:ads):mix(hip,ads,zoom);
+ return base>0?base*c.cutoffScale*.01:-1;
+}
+const inside=(x,y)=>band((1-x*x-y*y)/.13);
+// x and y point from the reticle towards the body. An object travelling
+// right keeps the brake on its right half. The same applies in reverse.
+export function zoneWeights(side,up,travel,gate,out={}){
+ const {blueX,blueY,goldX,goldY}=zones;
+ out.blue=inside(side/blueX,up/blueY);
+ out.gold=inside(side/goldX,up/goldY);
+ out.direction=gate>0&&Math.abs(travel)>=gate?Math.sign(travel):0;
+ out.brake=inside(side,up)*(out.direction?band(.5-side*out.direction/.075):1);
+ return out;
+}
+function zoneStep(g,u,ct,dt){
+ const c=g.c,s=u.st,env=ct?.env;
+ const live=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0&&!g.lesson?.hidden);
+ const w=live?env.fade*band((Math.max(s.r,u.move.r)-.03)/.03):0;
+ const gate=cutoff(c,g.zoom,env?.tier);
+ const angular=ct?ct.omega*deg:0,vertical=ct?ct.vomega*deg:0;
+ const z=zoneWeights(ct?.side??999,ct?.signedY??999,angular,gate,g.zones||(g.zones={}));
+ // Only manual turn input can get faster. No position correction, replayed
+ // motion, target lock or stored acceleration on the way through the ring.
+ const blue=z.blue*w,brake=z.brake*w*c.assist*.01;
+ const hold=blue>.005,friction=1-brake;
+ const speed=ct?.relativeSpeed||0;
+ let x=0,y=0,boost=0;
+ if(w>0&&z.gold>0&&c.adhere&&s.r>0){
+  const r=turnRate(c,s,g.lens.response(g.zoom),0,0,0,0,g.lens.active);
+  const verticalOffset=ct.ay*ct.d/env.sy;
+  const intoX=r.x*ct.side>0,intoY=r.y*verticalOffset>0;
+  // Below the velocity setting, blend the stationary sweep into the
+  // moving-target response. Gain is limited to 30% of the reference rate
+  // on PC and falls to zero as the player's own stick returns to centre.
+  const travel=speedGain(speed,c.fullSpeed);
+  const scale=c.adhere*.01*z.gold*w*(.60+.40*travel);
+  const gain=(rate,omega,error)=>{
+   if(!rate)return 0;
+   const ref=rate*omega>0?mix(Math.abs(rate),clamp(Math.abs(omega),Math.abs(rate)*.5,Math.abs(rate)*2),travel):Math.abs(rate);
+   return Math.sign(rate)*ref*scale*band(Math.abs(error)/.04);
+  };
+  if(intoX)x=gain(r.x,angular,ct.side);
+  if(intoY)y=gain(r.y,vertical,verticalOffset);
+  if(x||y)boost=scale*Math.max(intoX?band(Math.abs(ct.side)/.04):0,intoY?band(Math.abs(verticalOffset)/.04):0);
+ }
+ x*=friction*rad;y*=friction*rad;
+ g.contact=ct;g.relativeSpeed=speed;g.angularSpeed=angular;g.cutoff=gate;
+ g.slow=brake;g.turnHelp=x;g.tipHelp=y;g.followGain=boost;
+ g.influence=blue;g.guided=hold||brake>0||boost>0;
+ g.followFull=boost>0&&boost===c.adhere/100&&brake===0;
+ g.helpState=!c.targetComp?'补偿关闭':!u.hasPad||u.pointer?'手柄未接管':!ct?'等待目标':ct.b.plate?'圆靶无补偿':
+  g.meleeTime>0?'近战中':env.normalScale<=0?'普通 8 档':env.adsScale<=0?'狙击镜关闭':env.enabled<=0?'姿态关闭':env.reach<=0?'距离范围外':
+  !z.blue?'区域外':!w?'等待摇杆':brake&&boost?'加速与减速':brake?'进入减速区':boost?'向内加速':hold?'额外转向停用':'等待进入';
+ if(g.guided)g.helpTime+=dt;
+ g.helpArc+=Math.hypot(x,y)*dt*deg;
+ if(g.followFull)g.fullTime+=dt;
+ return {friction,x,y,extraFactor:hold?0:1};
 }

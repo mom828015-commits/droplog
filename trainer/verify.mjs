@@ -141,7 +141,7 @@ test('opposite deflections cancel and a quick trigger tap reaches the simulation
 test('turn speed and shot rate stay stable across 30, 60, 120, 144, 240, 275 and 360 Hz',()=>{
  const hz=[30,60,120,144,240,275,360],errors=[];
  for(const f of hz){
-  const c={...defaults,drill:2,kick:0,assist:0,adhere:0,spread:0};
+  const c={...defaults,drill:2,kick:0,targetComp:0,assist:0,adhere:0,spread:0};
   const g=new Drill(c),u=make(c,{rx:1,source:'XInput',buttons:B.rt});
   play(g,1,u,f);
   const intended=240+220*(1-.3/2);
@@ -157,8 +157,8 @@ test('turn speed and shot rate stay stable across 30, 60, 120, 144, 240, 275 and
 test('all compatible optic endpoints and ADS tiers use independent angular speed and FOV',()=>{
  let count=0;
  for(let i=0;i<options.length;i++)for(const w of weapons){
-  const c={...defaults,assist:0,adhere:0,drill:2,weapon:w.gun};
-  pad.applyPreset(c,i);
+  const c={...defaults,targetComp:0,assist:0,adhere:0,drill:2,weapon:w.gun};
+  pad.applyPreset(c,i);c.targetComp=0; // Measure the empty-field rate even when a preset enables compensation.
   for(const j of allowed(c)){
    pad.updateSetting(c,'optic',j);
    assert.equal(c.optic,j);count++;
@@ -227,14 +227,14 @@ test('semi-auto, crouch, jump, slide, sprint, ADS hold and toggle',()=>{
  play(g,1,make(c,{buttons:B.rt}));assert.equal(g.stats.shots,1);
  assert.equal(g.zoom,1);g.advance(.01,make(c,{edge:B.lt}));play(g,.4);assert.equal(g.zoom,0);
 });
-test('only moving physical controller simulation gets virtual target rotation',()=>{
- const g=new Drill(defaults),p=make(defaults,{source:'XInput',lx:.9});
+test('2.2 comparison | only moving physical controller simulation gets virtual target rotation',()=>{
+ const g=new Drill({...defaults,zoneModel:0}),p=make(defaults,{source:'XInput',lx:.9});
  g.targets[0].vx=3;
  g.look(p,.008);assert.ok(g.guided);assert.ok(Math.abs(g.yaw)>0);
  g.look(make(defaults,{source:'XInput'}),.008);assert.ok(!g.guided);
  g.look({...p,pointer:{x:3,y:0}},.008);assert.ok(!g.guided);
  g.look({...p,hasPad:false},.008);assert.ok(!g.guided);
- const off=new Drill({...defaults,adhere:0,assist:0});
+ const off=new Drill({...defaults,zoneModel:0,adhere:0,assist:0});
  off.look(p,.008);assert.ok(!off.guided);close(off.yaw,0);
 });
 test('6 drills × 4 difficulties, moving targets, bounded state and complete charts',()=>{
@@ -402,9 +402,9 @@ test('joint capsules cover head, upper body and lower leg in three builds and in
   }
  }
 });
-test('aim compensation distinguishes motion, distance, optics, style and mouse ownership',()=>{
+test('2.2 comparison | aim compensation distinguishes motion, distance, optics, style and mouse ownership',()=>{
  function contact(patch={},zoom=0){
-  const g=new Drill({...defaults,drill:2,distance:1,...patch});
+  const g=new Drill({...defaults,zoneModel:0,drill:2,distance:1,...patch});
   g.zoom=zoom;g.targets[0].vx=2;
   g.look(make(g.c,{source:'XInput',lx:.8}),.004);return g;
  }
@@ -433,7 +433,7 @@ test('aim compensation distinguishes motion, distance, optics, style and mouse o
  const a=contact({bubble:50}),b=contact({bubble:150});
  close(b.contact.env.sx/a.contact.env.sx,3);
  assert.ok(contact({assist:45}).slow>contact({assist:20}).slow);
- const g=new Drill({...defaults,drill:2});g.targets[0].vx=2;
+ const g=new Drill({...defaults,zoneModel:0,drill:2});g.targets[0].vx=2;
  advanceInput(g,{batch:[]},{...blank(),source:'XInput',lx:1},.01,no,no,1,0);
  assert.ok(!g.guided);
  const k=new Set(['Mouse0']);assert.equal(mapPlay({...blank(),source:'XInput'},g.c,k,no).hasPad,false);
@@ -714,13 +714,13 @@ test('pixel estimator independently measures left and right turns with a fixed f
 });
 
 function crossing(target,self=0,distance=3,zoom=0,options={},stick={lx:.8}){
- const c=sanitize({...defaults,drill:2,distance,...options});
+ const c=sanitize({...defaults,zoneModel:0,drill:2,distance,...options});
  const g=new Drill(c);
  g.zoom=zoom;g.targets[0].vx=target;g.vx=self;
  g.look(make(c,{source:'XInput',...stick}),1/240);
  return g;
 }
-test('PC correction grows smoothly to 0.30 and holds beyond the selected speed, even at close ADS',()=>{
+test('2.2 comparison | PC correction grows smoothly to 0.30 and holds beyond the selected speed, even at close ADS',()=>{
  for(const distance of [1,2,3,4])for(const ads of [0,1]){
   let prev=0;
   for(let i=0;i<=216;i++){
@@ -741,7 +741,7 @@ test('PC correction grows smoothly to 0.30 and holds beyond the selected speed, 
   assert.ok(speedGain(full/10-.0001,full)<1);
  }
 });
-test('tracking uses signed cross motion, never camera speed, depth speed, gait or positional pull',()=>{
+test('2.2 comparison | tracking uses signed cross motion, never camera speed, depth speed, gait or positional pull',()=>{
  const same=crossing(4.8,4.8),counter=crossing(4.8,-4.8);
  close(same.relativeSpeed,0);close(same.turnHelp,0);close(same.followGain,0);close(same.slow,.3);
  close(counter.relativeSpeed,9.6);close(counter.followGain,.3);
@@ -757,7 +757,7 @@ test('tracking uses signed cross motion, never camera speed, depth speed, gait o
  b.y+=.015;place(b,0,0,.004);g.look(strafe,.004);
  close(g.relativeSpeed,3.75);assert.ok(g.tipHelp>0);close(g.turnHelp,0);
 });
-test('no synthetic activation at rest, on drift, after stick release, or with mouse input',()=>{
+test('2.2 comparison | no synthetic activation at rest, on drift, after stick release, or with mouse input',()=>{
  for(const stick of [{},{rx:.02},{lx:.14},{lt:1,rt:1,buttons:B.rt|B.lt}]){
   const g=crossing(5,0,3,0,{},stick);
   close(g.turnHelp,0);close(g.slow,0);assert.ok(!g.guided);
@@ -773,7 +773,7 @@ test('no synthetic activation at rest, on drift, after stick release, or with mo
  const opposite=crossing(5,0,3,0,{},{rx:-1});
  close(opposite.turnHelp,0);assert.ok(opposite.yaw<0&&opposite.slow>0);
 });
-test('the motion gate leaves the static brake, settings, and optic eligibility independent',()=>{
+test('2.2 comparison | the motion gate leaves the static brake, settings, and optic eligibility independent',()=>{
  for(const z of [0,1]){
   const fixed=crossing(0,0,2,z,{},{rx:.32}),fast=crossing(9,0,2,z,{},{rx:.32});
   close(fixed.slow,.3);close(fixed.turnHelp,0);close(fixed.slow,fast.slow);
@@ -805,7 +805,7 @@ test('speed follows the control slot, is clamped on import and separates compara
  assert.equal(signature({...c,assistGuide:0}),signature(c));
  for(const [v,label] of [[0,'0.00'],[.001,'<0.01'],[.15,'0.15'],[.297,'<0.30'],[.30,'0.30']])assert.equal(gainText(v,30),label);
 });
-test('three repeatable strafe speeds, smooth turnarounds, and full time are independent of render rate',()=>{
+test('2.2 comparison | three repeatable strafe speeds, smooth turnarounds, and full time are independent of render rate',()=>{
  for(let i=0;i<3;i++){
   const t=i*4;close(paceAt(t).vx,[1.35,3,5.36][i]);close(paceAt(t).x,0);
   close(paceAt(t+1/(1<<i)).vx,0);
@@ -815,10 +815,10 @@ test('three repeatable strafe speeds, smooth turnarounds, and full time are inde
   }
  }
  for(const hz of [30,60,120,144,165,240,360]){
-  const g=new Drill({...defaults,drill:1,distance:3,duration:3,life:5});
+  const g=new Drill({...defaults,zoneModel:0,drill:1,distance:3,duration:3,life:5});
   g.pace=paceAt(0);play(g,5,make(g.c),hz);
   assert.ok(!g.guided);close(g.relativeSpeed,3,.002);
-  const fresh=new Drill({...defaults,drill:2,distance:3}),u=make(g.c,{source:'XInput',lx:.8});
+  const fresh=new Drill({...defaults,zoneModel:0,drill:2,distance:3}),u=make(g.c,{source:'XInput',lx:.8});
   fresh.targets[0].vx=4;
   for(let i=0;i<hz;i++){fresh.yaw=0;fresh.look(u,1/hz)}
   close(fresh.fullTime,1);close(fresh.result().fullSec,1);close(fresh.helpArc,.3*4/15*deg);
@@ -837,4 +837,317 @@ test('stationary crossing suppresses extra turn and resets acceleration only on 
   const disabled=new Drill({...c,targetComp:0});disabled.zoom=1;disabled.hold=disabled.adsHold=1200;
   disabled.look(u,1/240);close(disabled.spin,steady(c,true));
  }
+});
+
+// Practice 2.3. All inputs below go directly to in-memory synthetic scenes.
+import {cutoff,zoneWeights,zones,assistStep} from './contact.js';
+import {practiceRun,courses,labStart,labNames,routeFor,legAt,blocked as coverBlock,recordFire,recordHit,sessionResult,validAttempt,advanceLevel,nextCourse,unitSeconds} from './mastery.js';
+function lesson(id,level=0,raw=false,seed=95473,config=ref42(2)){
+ const r=practiceRun(config,id,level,raw,seed);
+ return new Drill(r.c,r.seed,r);
+}
+const hand=(g,x=0,y=0,l=0,extras={})=>make(g.c,{source:'XInput',rx:x,ry:y,lx:l,...extras});
+test('profile migration retains physical inputs, leaves standard ADS independent of the dormant ALC table',()=>{
+ const saved=ref42(2),legacy={...saved};
+ for(const k of ['zoneModel','zoneNear','cutoffScale'])delete legacy[k];
+ const now=sanitize(legacy);
+ assert.deepEqual([now.zoneModel,now.zoneNear,now.cutoffScale],[1,10,100]);
+ assert.deepEqual(now,saved);assert.ok([0,1].every(z=>steady(now,z)===steady(legacy,z)));
+ for(const k of ['zoneModel','zoneNear','cutoffScale']){
+  assert.ok(keep(k));
+  assert.notEqual(signature(now),signature({...now,[k]:now[k]+1}));
+ }
+ for(const [id,s] of courses.entries()){
+  const a=practiceRun(now,id),b=practiceRun(now,id,3,true),orig=JSON.stringify(now);
+  assert.equal(a.distance,s.distance);assert.equal(b.c.targetComp,0);
+  for(const k of Object.keys(now))if(!['drill','botStyle','duration','distance','life','stance','hpLabel','assistGuide'].includes(k))assert.equal(a.c[k],now[k],k);
+  assert.equal(orig,JSON.stringify(saved));
+ }
+ assert.throws(()=>practiceRun(now,-1));assert.throws(()=>practiceRun(now,courses.length+labNames.length));
+ assert.throws(()=>practiceRun(now,0,5));assert.throws(()=>practiceRun(now,1.1));
+});
+test('standard signed thresholds, ADS optic tiers and ALC full braking at all speeds',()=>{
+ const base=ref42(2),h=[20,30,50,55,60,60,60,-1],a=[20,20,30,35,50,-1,-1,-1];
+ for(let tier=1;tier<=8;tier++){
+  const c={...base,look:tier,zoom:tier};
+  assert.equal(cutoff(c),h[tier-1]);assert.equal(cutoff(c,1),a[tier-1]);
+  assert.equal(cutoff({...c,alc:1},1),-1);
+  for(const f of [40,85,100,170,200]){
+   c.cutoffScale=f;close(cutoff(c),h[tier-1]>0?h[tier-1]*f/100:-1);
+  }
+ }
+ assert.equal(cutoff(base,1),20);assert.equal(cutoff({...base,standardOptic:1},1),30);
+ assert.equal(cutoff({...base,standardOptic:1,optic:9},1),30);
+ assert.equal(cutoff({...base,standardOptic:1,optic:0},1),20);
+ close(5.36/(20*rad)/(5.36/(30*rad)),1.5);
+ for(const sign of [-1,1]){
+  for(const rate of [20,55,85,180]){
+   const x=.63*sign;
+   assert.equal(zoneWeights(x,0,sign*rate,rate).brake,0);
+   assert.equal(zoneWeights(-x,0,sign*rate,rate).brake,1);
+   assert.equal(zoneWeights(x,0,sign*(rate-.01),rate).brake,1);
+   assert.equal(zoneWeights(x,0,sign*rate,-1).brake,1);
+   assert.equal(zoneWeights(-x,0,sign*rate,-1).brake,1);
+  }
+ }
+});
+test('nested blue, amber and braking ellipses stay mirrored with no unbounded output',()=>{
+ const w={},rev={};
+ for(let i=-90;i<=90;i++)for(let j=-60;j<=60;j++){
+  const x=i/20,y=j/24;
+  zoneWeights(x,y,95,55,w);zoneWeights(-x,-y,-95,55,rev);
+  assert.ok(w.blue>=w.gold&&w.gold>=w.brake&&w.blue<=1&&w.brake>=0);
+  assert.equal(w.blue,rev.blue);assert.equal(w.gold,rev.gold);assert.equal(w.brake,rev.brake);
+ }
+ assert.equal(zoneWeights(zones.goldX+.1,0,0,-1).blue,1);
+ assert.equal(zoneWeights(0,zones.blueY+.1,0,-1).blue,0);
+});
+function direct3(x,omega,rx,opts={},ry=0,ay=0){
+ const c=sanitize({...ref42(9),drill:2,distance:3,...opts}),g=new Drill(c);
+ const ct=g.getContact(),u=hand(g,rx,ry,.52),dt=1/240;
+ Object.assign(ct,{side:x,signedY:ay,ay:ay*ct.env.sy/ct.d,omega:omega*rad,vomega:0,relativeSpeed:Math.abs(omega)*rad*ct.d});
+ return {eff:assistStep(g,u,ct,dt),g,u};
+}
+test('blue cancels both extra axes independently, yellow responds only to deliberate inward input',()=>{
+ for(const d of [-1,1]){
+  const blue=direct3(d*2.65,55,d,{assist:0,adhere:0});
+  assert.equal(blue.eff.extraFactor,0);assert.equal(blue.eff.x,0);assert.equal(blue.eff.friction,1);
+  assert.equal(direct3(d*3.61,80,d).eff.extraFactor,1);
+  for(const omega of [0,3,30,120,-120]){
+   const inside=direct3(d*1.33,omega,d*.26),away=direct3(d*1.33,omega,-d*.26);
+   assert.ok(inside.eff.x*d>0&&inside.g.followGain<=.30);
+   close(away.eff.x,0);close(away.g.followGain,0);
+   close(direct3(d*1.33,omega,0).eff.x,0);
+   assert.ok(direct3(0,omega,0,{},d*.4,d*1.12).eff.y*d>0);
+   close(direct3(0,omega,0,{invert:1},d*.4,d*1.12).eff.y,0);
+  }
+ }
+ const slow=direct3(1.3,12,.3,{fullSpeed:100}),fast=direct3(1.3,12,.3,{fullSpeed:15});
+ assert.ok(slow.g.followGain<fast.g.followGain&&fast.g.followFull&&!slow.g.followFull);
+ const zero=direct3(.4,80,.8,{targetComp:0});
+ assert.deepEqual(zero.eff,{x:0,y:0,friction:1,extraFactor:1});
+});
+test('no assist without a pad or from horizontal approach in depth, no induced rotation at rest',()=>{
+ const c=sanitize({...ref42(9),drill:2,distance:3}),g=new Drill(c),b=g.targets[0];
+ const u=hand(g,0,0,.7);b.vz=6;
+ g.look(u,1/240);close(g.angularSpeed,0);close(g.turnHelp,0);close(g.tipHelp,0);
+ b.vx=4;g.vx=4;g.look(u,1/240);close(g.angularSpeed,0);
+ g.vx=-4;g.yaw=-.01;
+ for(let i=0;i<120;i++){g.look(u,1/240);close(g.turnHelp,0);close(g.tipHelp,0)}
+ close(g.yaw,-.01);
+ for(const v of [make(c),{...hand(g,.3),pointer:{x:1,y:1}},hand(g)]){g.look(v,1/240);assert.ok(!g.guided);close(g.slow,0)}
+ const l=lesson(2);
+ play(l,2,make(l.c,{source:'XInput',lx:.9}),60);close(l.yaw,0);
+});
+test('per-body zone bounds follow posture, magnification and explicit cutoffs',()=>{
+ for(const body of [0,1,2,3,4]){
+  const g=lesson(0,0,false,8323,{...ref42(9),body}),b=g.targets[0],c=g.c;
+  const a=envelope(c,b,7,0);
+  assert.ok(a.fade===1&&a.sy>0&&a.sx>0);
+  b.duck=1;place(b,0,0);assert.ok(envelope(c,b,7,0).sy<a.sy);
+  assert.equal(envelope(c,b,1,0).fade,0);
+  assert.equal(envelope({...c,zoneNear:30},b,2.8,0).fade,0);
+  assert.equal(envelope({...c,optic:13},b,7,1).fade,0);
+  assert.equal(envelope({...c,assistAds:0},b,7,1).fade,0);
+  assert.equal(envelope({...c,look:8},b,7,0).fade,0);
+ }
+});
+test('annular lab remains manual and symmetric at 30–360 Hz, including the high-speed loss case',()=>{
+ for(const hz of [30,60,120,144,165,240,275,360])for(const sign of [1,-1]){
+  for(const i of [0,1,2,3]){
+   const g=lesson(labStart+i,0,false,10,defaults);
+   const u=hand(g,-sign,0,sign*(i<2?.63:1),{rt:1,lt:1,buttons:B.rt|B.lt});
+   play(g,3.2,u,hz);
+   const e=Math.abs(g.lesson.error);
+   assert.ok(i%2?e>3.5&&e<9.2:e<1,[hz,sign,i,e].join('/'));
+   assert.equal(g.zones.direction,i%2?0:-sign);
+   assert.equal(g.stats.shots,0);close(g.zoom,0);assert.equal(sessionResult(g),null);
+   close(Math.hypot(g.mx,g.mz+g.base),g.base);
+  }
+ }
+ const slow=lesson(labStart+1);play(slow,1,hand(slow,-1,0,1));
+ assert.ok(Math.abs(slow.lesson.error)>20);
+ const c=ref42(2),a=lesson(labStart+4,0,false,11,c),b=lesson(labStart+5,0,false,11,c);
+ assert.ok(!a.c.alc&&b.c.alc&&a.c.yaw===b.c.yaw&&!c.alc&&c.custom_yaw===0);
+});
+
+test('fresh and repeated seeds produce stable routes and increasing exercise density across all five levels',()=>{
+ assert.equal(unitSeconds,45);assert.equal(courses.length,6);
+ for(const id of courses.keys()){
+  let count=0;
+  for(let level=0;level<5;level++){
+   const a=routeFor(practiceRun(defaults,id,level,false,111));
+   const b=routeFor(practiceRun(defaults,id,level,true,111));
+   const c=routeFor(practiceRun(defaults,id,level,false,915721));
+   assert.deepEqual(a,b);assert.notDeepEqual(a,c);
+   assert.ok(a.length>count);count=a.length;
+   for(let i=0;i<a.length;i++){
+    const row=a[i];if(i)close(a[i-1].t+a[i-1].hold,row.t);
+    if(id===4&&i)assert.notEqual(row.index,a[i-1].index);
+    if(id===5&&i>1)assert.ok(row.sign!==a[i-1].sign||row.sign!==a[i-2].sign);
+    if(id>0&&id<4){
+     const prev=legAt(row,row.t,{}),end=legAt(row,row.t+row.hold,{});
+     close(prev.x,row.x);close(end.x,row.to);close(prev.vx,0);close(end.vx,0);
+     assert.ok(Math.abs(legAt(row,row.t+row.hold/2,{}).vx)<=6.42);
+    }
+   }
+   assert.ok(a.at(-1).t+a.at(-1).hold>=44.9999);
+  }
+ }
+});
+test('cover is solid to projectiles and masks assistance, including fast hits on the same simulation step',()=>{
+ for(const s of [1,-1]){
+  assert.ok(coverBlock(0,1.4,0,.1,1.31,-14));
+  assert.ok(coverBlock(s*2,1.2,-1.85,-s*2,1.31,-1.87));
+  assert.ok(!coverBlock(s*1.6,1.4,0,0,1.31,-14));
+  assert.ok(!coverBlock(0,2.8,0,.2,2.51,-14));
+  assert.ok(!coverBlock(0,1.3,-1.95,0,1.3,-3));
+ }
+ for(const hz of [30,60,144,165,240,360]){
+  const g=lesson(5,0,false,783,{...defaults,scatter:1});
+  const held=hand(g,0,0,0,{buttons:B.rt,rt:1});
+  g.look(hand(g,.5),1/hz);assert.ok(!g.guided&&g.lesson.hidden);
+  play(g,1,held,hz);
+  assert.ok(g.stats.shots>6&&!g.stats.hits&&g.lesson.plan[0].wrong);
+  play(g,.53,hand(g,0,0,g.lesson.plan[0].sign),hz);
+  assert.ok(!g.lesson.hidden&&g.lesson.ready);
+ }
+});
+test('a wrong switch, missed first shot and late pellet cannot steal credit from the next target',()=>{
+ const g=lesson(4),l=g.lesson,a=l.plan[0],b=l.plan[1],other=g.targets[(a.index+1)%3];
+ const first={},second={},late={};
+ recordFire(g,first);recordHit(g,first,other);
+ assert.ok(a.wrong&&!a.hit);
+ recordFire(g,second);recordHit(g,second,g.targets[a.index]);
+ recordHit(g,second,g.targets[a.index]);
+ assert.ok(a.hit&&!a.first&&a.hits===1&&l.correct===1);
+ recordFire(g,late);
+ play(g,a.hold+.1,hand(g));
+ assert.equal(l.leg,1);recordHit(g,late,g.targets[a.index]);
+ assert.equal(b.hits,0);assert.equal(a.hits,2);
+ const fresh={};recordFire(g,fresh);recordHit(g,fresh,g.targets[b.index]);
+ assert.ok(b.first&&l.firsts===1&&l.correct===3);
+ assert.equal(g.targets.length,3);assert.equal(l.focusContact.b.i,b.index);
+});
+test('scored exposure needs a hit from the selected side and a completed return',()=>{
+ const g=lesson(5),l=g.lesson,m=l.plan[0],b=g.targets[0];
+ const tap=()=>{const r={};recordFire(g,r);recordHit(g,r,b)};
+ tap();assert.ok(!m.hit&&m.wrong);
+ play(g,.12,hand(g));assert.ok(l.ready);
+ play(g,.30,hand(g,0,0,-m.sign));tap();assert.ok(!m.hit);
+ play(g,.6,hand(g,0,0,m.sign));tap();assert.ok(m.hit&&!m.back);
+ play(g,.32,hand(g,0,0,-m.sign));play(g,.22,hand(g));
+ assert.ok(m.back&&l.returns===1&&l.correct===1);
+});
+test('controller-only scoring, no credit for idle, keyboard or incomplete work, no mutation of settings',()=>{
+ for(const id of courses.keys()){
+  const g=lesson(id),u=hand(g),before=JSON.stringify(g.c);
+  play(g,45.2,u,60);
+  const report=sessionResult(g);
+  assert.ok(g.done&&!report.valid&&report.reason.length>0&&!report.score);
+  assert.equal(sessionResult(g),report);assert.ok(!validAttempt(report));assert.equal(JSON.stringify(g.c),before);
+  const k=lesson(id);play(k,.1,hand(k,.4));assert.ok(!sessionResult(k).valid);
+ }
+ const g=lesson(1);
+ play(g,2.4,make(g.c));play(g,43,hand(g,.1));assert.ok(!sessionResult(g).valid);
+ const d=lesson(3,0,false,42,defaults);
+ play(d,2,hand(d,.1,0,0,{buttons:B.rt}));play(d,43.2,hand(d,.1,0,0));
+ assert.ok(d.stats.shots>=8&&!sessionResult(d).valid);
+});
+test('six 45s reports include real shot and two-stick splits, survive local JSON, reject damaged data',()=>{
+ for(const i of courses.keys()){
+  const g=lesson(i,2,false,913451,defaults);
+  play(g,46,k=>hand(g,.22*Math.cos(k*.073),0,.93*Math.sin(k*.053),{buttons:k%64<21?B.rt:0,rt:k%64<21?1:0}),60);
+  const r=sessionResult(g);r.group=signature(g.c);
+  assert.ok(r.valid&&validAttempt(JSON.parse(JSON.stringify(r))),r.reason||String(i));
+  assert.equal(r.samples.length,180);assert.ok(r.score<=100&&r.score>=0);
+  assert.equal(g.stats.shots>0,i>=3);
+  if(i===2)assert.ok(r.split.every(v=>Number.isInteger(v)));
+  if(i===3){
+   assert.equal(g.lesson.series[0]+g.lesson.series[1],g.stats.shots);
+   assert.equal(g.lesson.hitSeries[0]+g.lesson.hitSeries[1],g.stats.hits);
+  }
+  if(i>=4){
+   assert.equal(g.lesson.plan.reduce((n,a)=>n+a.shots,0),g.stats.shots);
+   assert.ok(r.cue.good<=r.cue.cues&&r.cue.precise<=r.acc);
+   assert.ok(!validAttempt({...r,cue:{...r.cue,first:200}}));
+  }
+  for(const edit of [{group:'x'.repeat(3201)},{samples:[121]},{samples:[NaN]},{id:-1},{score:101},{raw:1},{seed:-42}])
+   assert.ok(!validAttempt({...r,...edit}));
+ }
+});
+test('rapid trigger spam and refusing to retreat score lower than timed controlled bursts',()=>{
+ for(const id of [4,5]){
+  const start=lesson(id),slow=lesson(id),hold=lesson(id);
+  for(const [j,g] of [start,slow,hold].entries()){
+   const l=g.lesson;
+   Object.assign(l,{valid:45,stick:3,events:6,slide:11});
+   for(const cue of l.plan){
+    Object.assign(cue,{shots:j===2?25:1,hits:j===2?25:1,hit:true,first:true,exposed:.36,hitAt:.29,back:j!==1});
+    if(j===1&&id===4)cue.hitAt=1.6;
+    g.stats.shots+=cue.shots;
+   }
+   g.time=45;
+  }
+  const a=sessionResult(start),b=sessionResult(slow),c=sessionResult(hold);
+  assert.equal(a.score,100);assert.ok(b.score<82);assert.ok(c.score<65);
+ }
+});
+test('a repeated route does not promote players or overload one exercise',()=>{
+ const items=courses.map((s,id)=>({id,score:s.goal,level:1,seed:1}));
+ assert.equal(nextCourse([]),0);assert.equal(nextCourse(items.slice(0,3)),3);
+ for(const i of courses.keys()){
+  const a=items[i],b={...a,seed:2};
+  assert.equal(advanceLevel([a,a],i),1);assert.equal(advanceLevel([a,b],i),2);
+  assert.equal(advanceLevel([{...a,score:12},{...b,score:8}],i),0);
+  assert.equal(advanceLevel([{...a,level:4},{...b,level:4}],i),4);
+  assert.equal(nextCourse(items.map(r=>r.id===i?{...r,score:12}:r)),i);
+ }
+ assert.equal(nextCourse([items[1],items[1],items[1],...items]),5);
+});
+
+test('diagonal rim only loses the extra turn while in blue, after exit both axes ramp up again',()=>{
+ const c=sanitize({...defaults,alc:1,dead:0,expo:0,drill:2,distance:3,yaw:90,pitch:62,extra:210,extraY:145,delay:0,ramp:300});
+ const g=new Drill(c);g.hold=1000;
+ const st=hand(g,.8,.8);
+ const b=g.targets[0],sx=g.getContact().env.sx;
+ g.yaw=-Math.atan2(sx*2.63,g.base);
+ g.look(st,1/240);
+ close(g.hold,0);close(g.appliedX,90*st.st.x);close(g.appliedY,62*st.st.y);
+ b.live=false;b.when=10;
+ g.look(st,1/240);assert.ok(g.hold>0&&g.appliedX<96*st.st.x&&g.appliedY<68*st.st.y);
+ play(g,.4,st);close(g.appliedX,300*st.st.x);close(g.appliedY,207*st.st.y);
+});
+test('short and long legs stay reproducible across frame schedules and never lift the feet',()=>{
+ const pairs=[60,120,144,165,240,360].map(hz=>{
+  const g=lesson(1,4,true),u=hand(g,.074);
+  let high=0;
+  for(let i=0;i<hz*6;i++){
+   g.advance(1/hz,u);
+   const b=g.targets[0];close(b.y,0);high=Math.max(b.duck,high);
+   assert.ok(Number.isFinite(b.center)&&b.duck>=0&&b.duck<=1);
+  }
+  assert.ok(high>.99);
+  return [g.targets[0].x,g.targets[0].center,g.lesson.leg,g.yaw,g.lesson.on];
+ });
+ for(const a of pairs)for(const [i,x] of a.entries())close(x,pairs[0][i],.006);
+});
+test('presets, extreme gate settings and compatible optics do not leak into other exercises',()=>{
+ let n=0;
+ for(let preset=0;preset<options.length;preset++){
+  for(const [k,op] of [[20,2],[1,9],[23,13],[0,0]]){
+   const c=sanitize({...defaults,weapon:k,optic:op});pad.applyPreset(c,preset);
+   pad.updateSetting(c,'cutoffScale',preset%2?40:200);
+   const sig=JSON.stringify(c);
+   for(const id of [...courses.keys(),...labNames.map((_,i)=>labStart+i)]){
+    const g=lesson(id,preset%5,false,739,c);
+    play(g,.1,hand(g,.43,-.56,.7,{buttons:B.lt|B.rt,rt:1,lt:1}),60);n++;
+    assert.ok([g.yaw,g.pitch,g.spin,g.appliedX,g.appliedY,g.lesson.error,g.relativeSpeed].every(Number.isFinite));
+    assert.equal(c.layout,g.c.layout);
+    if(g.lesson.trial||id<3)assert.equal(g.stats.shots,0);
+    assert.equal(JSON.stringify(c),sig);
+   }
+  }
+ }
+ console.log('independent pad, optic, preset and course combinations',n);
 });

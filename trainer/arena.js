@@ -5,8 +5,24 @@ import {allocate,place} from './anatomy.js';
 import {viewport,projectedFov} from './sights.js';
 import {Viewmodel,inspectModel} from './hardware.js';
 import {createSuit} from './rig.js';
+import {barrier} from './mastery.js';
 import {dark,metal,coal,cream,hot,mint,boxGeo,sphereGeo,geo,mat,add,group,block,ball,cylinder,hoop,rod,bake,shadow,sign,panel} from './art.js';
 const v=new T.Vector3(),dir=new T.Vector3();
+function sightBlock(scene){
+ const {half,height:h,depth:d,z}=barrier;
+ const cover=group(scene,0,0,z),front=d*.5;
+ block(cover,0x1e3540,0,h*.5,0,2*half,h,d);
+ for(const s of [-1,1]){
+  block(cover,0x344951,s*.355,h*.5,front,.63,h-.15,.006);
+  block(cover,hot,s*(half-.04),h*.5,front,.025,h-.1,.01,0,0,0,true);
+  for(let i=0;i<7;i++)
+   block(cover,metal,s*.355,.18+i*.29,front+.004,.61,.008,.006);
+  for(let i=0;i<3;i++)for(const j of [-1,1])
+   block(cover,i===2?mint:cream,s*(.29+i*.104),1.39+j*.039,front+.012,.024,.111,.008,0,0,-s*j*.68,true);
+ }
+ block(cover,mint,0,1.39,front,.012,.49,.008,0,0,0,true);
+ return bake(cover);
+}
 function sky(scene){
  const dome=new T.Mesh(new T.SphereGeometry(350,40,22),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,uniforms:{},
@@ -369,6 +385,9 @@ export class Arena {
  }
  draw(game,time,dt){
   const r=this.r,cam=this.cam;
+  const peek=!!game?.lesson?.cover;
+  if(peek&&!this.cover)this.cover=sightBlock(this.s);
+  if(this.cover)this.cover.visible=peek;
   for(let i=0;i<this.wind.length;i++)this.wind[i].rotation.z+=dt*(.15+.018*i);
   if(game){
    cam.position.set(game.mx,game.eye,game.mz);

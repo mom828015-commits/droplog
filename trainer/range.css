@@ -299,3 +299,109 @@ body[data-view=armory] #tint,body[data-view=trace] #tint{background:radial-gradi
  .modal:has(.ratebox) h2{font-size:1.5em}
  .ratebox th,.ratebox td{padding:4px 7px}
 }
+/* Control lab. Keep every action available on a 4:3 window and at 720p. */
+.direct{grid-column:1/3;width:max-content;max-width:100%;flex-wrap:wrap}
+.direct .schoolLink{color:#ffbb9c;background:#301d18d9;border:1px solid #f58a6070;padding:.36em .72em;border-radius:.43em}
+.direct .schoolLink .key{border-color:#ffad8f8a;color:#ffc5a6}
+.direct .schoolLink:hover{background:#5b3022}
+.camp{width:min(93vw,72em);max-height:94vh;padding:clamp(15px,3vh,2.3em) clamp(18px,2.6vw,3em);overflow:auto;position:relative;background:linear-gradient(127deg,#192831 0%,#101b22 76%);border-color:#91b3bf57}
+.camp::before{content:"";background:#ff754a;position:absolute;top:0;left:3%;height:3px;width:12%;border-radius:0 0 5px 5px}
+.cupHead,.cupBanner,.cupLevel,.cupActions,.cupLegend{display:flex;align-items:center;justify-content:space-between;gap:.84em}
+.cupHead{border-bottom:1px solid var(--line);padding-bottom:1.05em;margin-bottom:1.1em}
+.cupHead h2,.cupBanner h2{font-size:2em;line-height:1.14;margin:.24em 0 0;letter-spacing:.02em}
+.camp .eyebrow{color:#ff996b;font:650 .8em/1.45 Bahnschrift,Consolas,monospace;letter-spacing:.13em}
+.cupMeta{display:grid;text-align:right;gap:.32em;min-width:0}
+.cupMeta b{font-weight:650;font-size:1em;line-height:1.5}
+.camp small,.cupFoot,.cupStat small{color:#a5bcc4;font-size:.86em;line-height:1.55}
+.cupLayout{display:grid;grid-template-columns:minmax(15em,34%) minmax(0,1fr);gap:1.45em}
+.cupList{display:grid;grid-template-rows:repeat(4,1fr);gap:.58em}
+.courseTile,.orbitBtn{display:grid;grid-template-columns:2.1em 1fr auto;align-items:center;gap:.7em;text-align:left;padding:1em;border:1px solid #88b8be29;border-radius:.68em;background:#24363f99;min-width:0}
+.courseTile[aria-pressed=true]{border-color:#f58456;background:linear-gradient(95deg,#543125b3,#322b2b)}
+.courseTile[aria-pressed=true] .cupNo,.courseTile[aria-pressed=true] .cupStat{color:#ffab85}
+.courseTile:hover,.orbitBtn:hover,.orbitBtn.navFocus{background:#2b414a}
+.cupNo{font:650 1.18em Bahnschrift,Consolas,monospace;color:#84ddcb}
+.courseTile b,.orbitBtn b{display:block;line-height:1.4;font-size:1.13em}
+.courseTile small,.orbitBtn small{display:block;margin-top:.27em;font:500 .8em/1.35 Bahnschrift,"Microsoft YaHei UI",sans-serif}
+.courseTile .cupStat{font-size:1em;text-align:right;color:#9ae6d3}
+.cupPane{border:1px solid #7d9ba434;border-radius:.76em;background:linear-gradient(110deg,#16242cdd,#10191f);padding:1.2em 1.52em;min-width:0;display:flex;flex-direction:column;justify-content:space-between}
+.cupBanner{position:relative;min-height:4.9em}
+.cupBanner h2{font-size:1.95em}.courseArt{width:44%;height:5.7em;overflow:visible}
+.laneDash{animation:traverse 3s linear infinite}
+@keyframes traverse{to{stroke-dashoffset:-435}}
+.cupData{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:1em 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:.8em 0}
+.cupData>div{padding-left:1.12em;border-left:1px solid var(--line);display:grid;gap:.13em;min-width:0}
+.cupData>div:first-child{border:0;padding:0}
+.cupData b{font:650 1.56em/1.3 Bahnschrift,"Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+.cupData b,.cupMeta .cupScore{color:#92e7d6}
+.cupMeta .cupScore{font-size:2em;line-height:1.1}
+.camp p{font-size:1.02em;line-height:1.7;color:#e0e9ea;margin:.52em 0}
+.cupLevel{margin:.85em 0;padding:.29em;border-radius:.52em;background:#22333b;font-size:.95em}
+.cupLevel button{padding:.5em .76em;color:#f5f2ed;gap:.32em;border-radius:.35em}
+.cupLevel i{display:inline-block;width:1.4em;height:.36em;border-radius:2px;transform:skewX(-18deg);margin-left:.24em;background:#435962;vertical-align:middle}
+.cupLevel i.lit{background:#ff8053}.cupLevel b{margin-right:.7em}
+.cupActions{margin-top:1.26em;justify-content:stretch}
+.cupActions button{padding:.91em .8em;flex:1;border-radius:.54em;white-space:nowrap;justify-content:center}
+.cupActions button.mainbtn{flex:1.48;justify-content:space-between}
+.cupFoot{padding-top:1.1em}
+.orbitLead{display:grid;grid-template-columns:20% 1fr;align-items:center;margin:.65em 0 1.24em}
+.orbitLead svg{width:100%;max-height:10em}
+.cupLegend{justify-content:start;flex-wrap:wrap;gap:.64em 1.3em;font-size:.93em}
+.cupLegend b{color:#77d1ff}.cupLegend b:nth-child(2){color:#ffda74}.cupLegend b:nth-child(3){color:#86ebae}.cupLegend b:last-child{color:#ff8a84}
+.orbitGrid{display:grid;grid-template-columns:1fr 1fr;gap:.85em}
+.orbitBtn{grid-template-columns:auto 1fr auto}.orbitBtn span:last-child{color:var(--teal)}
+.cupData.metrics{grid-template-columns:repeat(4,minmax(0,1fr));border-top:0;padding-top:.25em}
+.cupPlot{padding:1em 1.2em;background:#0f1b21;border-radius:.62em;border:1px solid var(--line)}
+.cupPlot svg{display:block;width:100%;height:clamp(66px,15vh,178px);margin:.62em 0}
+.camp p.cupCoach{border-left:3px solid var(--hot);padding-left:1em;margin:1.2em 0}
+@media(max-height:690px),(max-width:920px){
+ .camp{font-size:clamp(12px,1.78vh,15px);max-height:96vh;padding:1.08em 1.36em}
+ .cupHead{margin-bottom:.82em;padding-bottom:.8em}.cupMeta .cupScore{font-size:1.62em}
+ .cupPane{padding:.84em 1.2em}.cupBanner{min-height:4em}.courseArt{height:4.4em}
+ .cupData{margin:.48em 0;padding:.64em 0}.cupLevel,.camp p{margin:.48em 0}
+ .cupHead h2,.cupBanner h2{font-size:1.64em}.cupActions{margin-top:.9em}
+ .cupFoot{padding-top:.7em}.cupLayout{gap:.85em}.courseTile,.orbitBtn{padding:.76em;gap:.63em}
+ .cupLevel i{width:1em}.cupActions button{padding:.68em .48em}
+}
+@media(max-width:740px){
+ .cupLayout{grid-template-columns:minmax(13.8em,35%) minmax(0,1fr)}
+ .cupHead h2,.cupBanner h2{font-size:1.46em}.cupMeta{max-width:64%}
+ .cupMeta b,.cupLevel,.cupActions{font-size:.92em}.courseTile{grid-template-columns:1fr auto}
+ .courseTile .cupNo,.cupLevel i{display:none}.cupData>div{padding-left:.54em}
+ .cupData b{font-size:1.3em}.cupLevel button{padding:.32em}.cupActions .key{margin-right:.24em}
+}
+@media(max-width:580px){
+ .cupLayout,.orbitGrid{grid-template-columns:1fr}.cupList,.cupActions{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto}
+ .cupData.metrics{grid-template-columns:1fr 1fr;gap:.7em}.camp{padding:1em}
+}
+.cupList{grid-template-rows:repeat(6,1fr);gap:.42em}
+.courseTile{padding:.45em .82em}
+.courseTile small{margin-top:.08em}
+.cupRow{display:grid;width:100%;grid-template-columns:1.3fr .55fr 1.25fr .52fr .53fr 1.16fr .56fr;gap:.85em;align-items:center;text-align:left;padding:.8em 1em;color:#d5e3e6}
+.cupRow span{white-space:nowrap}
+.cupRow.head{color:#93acb3;padding-block:.38em}
+.cupTable button{border-radius:.35em;background:#24363e88;border:1px solid transparent;margin-top:.24em}
+.cupTable .pick{border-color:#e2946eaa}
+.cupTable .pick span:last-child{color:#ff976e}
+.cupTable button:hover,.cupTable button.navFocus{background:#34515e}
+.cupRow strong,.cupRow span:last-child{color:#96e9d5;font-weight:600}
+.meter3{height:.4em;background:#394b51;border-radius:.18em;position:relative}
+.meter3 i{display:block;height:100%;background:#7bd5c3;border-radius:.18em}
+.meter3 em{position:absolute;width:2px;height:1em;top:-.3em;background:#ffaf81}
+@media(max-height:760px),(max-width:920px){
+ .cupList{gap:.31em}.courseTile{padding:.33em .65em}
+ .cupRow{padding:.57em .74em;gap:.5em;font-size:.96em}
+ .camp p.cupCoach{margin:.76em 0}
+ .camp .cupActions button{padding:.72em .45em}
+}
+@media(max-height:550px){
+ .cupHead{padding-bottom:.55em;margin-bottom:.57em}
+ .cupData{padding:.55em 0}.cupLevel{margin:.25em 0}
+ .cupBanner{min-height:3.5em}.courseArt{height:3.42em}
+ .camp p{margin:.24em 0}.cupFoot{padding-top:.58em}
+ .camp .cupActions{margin-top:.7em}
+}
+@media(max-width:740px){
+ .cupRow{grid-template-columns:1.56fr .6fr .65fr .63fr 1.35fr .67fr}
+ .cupRow>*:nth-child(3){display:none}
+ .camp .cupActions button{font-size:.93em;gap:.36em}
+}

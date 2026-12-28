@@ -17,6 +17,100 @@
   log('shape '+innerWidth+'x'+innerHeight+' buffer '+!!input.view);
   ok(a.view()==='home'&&all('.tile').length===6,'six cards');
   await shot('home');
+  const original3=JSON.stringify(c),mock3={...a.blank(),source:'XInput',slot:0};
+  const fits3=()=>all('.camp,.cupLayout,.cupPane,.cupActions,.courseTile,.orbitBtn').every(e=>e.scrollWidth<=e.clientWidth+2);
+  ok(c.zoneModel===1&&q('[data-cmd="school"]'),'zone default and training entry');
+  a.link(mock3);await wait(90);
+  go(B.rs);
+  ok(a.view()==='school'&&all('.courseTile').length===6&&fits3(),'control plan and six drills fit');
+  await shot('camp');
+  go(B.right);go(B.rb);
+  ok(q('.cupBanner h2').innerText==='变向跟踪'&&q('.cupLevel').innerText.includes('Lv. 2'),'controller picks course and tier');
+  go(B.y);ok(q('.cupMeta').innerText.includes('无补偿')&&c.targetComp===1,'manual practice does not edit settings');go(B.y);
+  go(B.x);ok(a.view()==='orbit'&&all('.orbitBtn').length===6&&fits3(),'comparison menu fit');
+  await shot('orbitMenu');
+  for(let i=0;i<6;i++){
+   cmd('orbitRun:'+i);
+   const g=a.g();
+   ok(g.lesson.id===i+6&&g.lesson.trial&&g.c.stickGuide&&g.c.assistGuide===2,'temporary orbit '+i);
+   a.link({...mock3,lx:i<2?.63:1,rx:-1,buttons:B.lt|B.rt,rt:1,lt:1});
+   ok(await waitFor(()=>g.lesson.paired>.15||!q('#failure').hidden,2200)&&g.zoom===0&&!g.stats.shots&&q('#failure').hidden,'hip-only orbit in production renderer '+i);
+   if(i<=1)await shot(i?'orbitRed':'orbitGreen');
+   if(i===2)ok(await waitFor(()=>Math.abs(g.lesson.error)<1&&g.zones.direction===-1),'standard settles by the midline');
+   if(i===3)ok(await waitFor(()=>g.lesson.error>3||g.lesson.error< -3),'ALC keeps outside offset');
+   a.link(mock3);a.pause();ok(a.view()==='orbit'&&JSON.stringify(c)===original3,'manual exit preserves settings '+i);
+  }
+  go(B.b);go(B.a);
+  ok(a.view()==='count'&&a.g()?.lesson?.id===1&&a.g()?.lesson?.level===1,'A starts the selected control course');
+  a.forcePlay();await waitFor(()=>a.view()==='run');
+  a.link({...mock3,rx:.14});await shot('lesson');
+  const exam=a.g(),key3=exam.lesson.seed;
+  a.link({});ok(await waitFor(()=>a.view()==='pause'),'controller unplug pauses a scored attempt');
+  const snap=exam.time;await wait(120);ok(exam.time===snap,'graceful pause freezes the route');
+  a.link(mock3);await wait(120);go(B.start);a.forcePlay();
+  ok(await waitFor(()=>a.view()==='run'&&exam.time>snap)&&exam.lesson.seed===key3,'resume the same route after reconnect');
+  a.pause();ok(a.view()==='pause'&&!q('[data-cmd="settings"]'),'pause freezes the graded configuration');
+  go(B.x);ok(a.g()!==exam&&a.g().lesson.seed===key3,'same route restart');
+  a.forcePlay();await waitFor(()=>a.view()==='run');
+  const round=a.g(),em=new Set();
+  for(let i=0;i<2800&&!round.done;i++)round.advance(1/60,a.play({...mock3,rx:Math.sin(i*.175)*.16},round.c,em,em));
+  a.link(mock3);
+  ok(await waitFor(()=>a.view()==='review3',2700)&&q('.cupPlot svg')&&fits3()&&q('.cupScore').innerText.includes('分')&&!q('.cupScore').innerText.includes('未'),'course review with data');
+  ok(a.history().length===0&&JSON.parse(localStorage.getItem('pr1.control3'))[0].seed===key3,'separate score bank');
+  await shot('report3');go(B.y);
+  ok(a.g()?.lesson?.raw&&a.g().lesson.seed===key3&&!a.g().c.targetComp&&c.targetComp===1,'same-route raw compare');
+  a.pause();cmd('leaveLesson');ok(a.view()==='school'&&q('.cupMeta').innerText.includes('无补偿'),'same-route variant stays selected');
+  go(B.y);go(B.back);ok(a.view()==='progress3'&&all('.cupTable button').length===6,'pad opens control log');
+  go(B.b);
+  const fitsHeight=()=>all('.camp').every(e=>e.scrollHeight<=e.clientHeight+3);
+  const closeSession=async(g,i)=>{
+   for(let n=0;n<2860&&!g.done;n++){
+    const x=Math.sin(n*.034);
+    const fire=i>=3&&n%62<27,walk=i===5||i===2;
+    const cmd=a.play({...mock3,rx:.233*Math.cos(.059*n),lx:walk?x:0,rt:fire?1:0,buttons:fire?B.rt:0},g.c,em,em);
+    g.advance(1/60,cmd);g.fx.length=0;
+   }
+   const seen=await waitFor(()=>a.view()==='review3',3000);
+   ok(seen&&fits3()&&q('.cupScore').innerText.endsWith('分')&&!q('.cupScore').innerText.includes('未'),'simulation completes '+i+' '+q('.cupCoach')?.innerText);
+  };
+  for(const i of [0,2,3,4,5]){
+   if(i===0){cmd('lesson:0');go(B.a)}else go(B.a);
+   const g=a.g();
+   ok(g?.lesson?.id===i&&!g.lesson.raw,'next lesson skips completed route '+i);
+   a.forcePlay();await waitFor(()=>a.view()==='run');
+   if(i===4){
+    await shot('transfer');
+    ok(g.targets.length===3&&g.lesson.focusContact?.b.i===g.lesson.focus,'correct marked target contact');
+   }
+   if(i===5){
+    await shot('shelter');ok(g.lesson.hidden&&arena.cover.visible,'cover panel occludes middle');
+    a.link({...mock3,lx:g.lesson.plan[0].sign});
+    ok(await waitFor(()=>Math.abs(g.mx)>1.36&&!g.lesson.hidden),'strafing exposes the target');
+    a.link(mock3);await shot('peek');
+   }
+   await closeSession(g,i);
+   if(i===2){ok(q('.cupPlot').innerText.includes('反向压准'),'mirror and counter strafe split');await shot('reportDual')}
+   if(i===3){ok(q('.cupPlot').innerText.includes('第 4 发起'),'early and late shot split');await shot('reportBurst')}
+   if(i===4)await shot('reportSwitch');
+   if(i===5)await shot('reportPeek');
+  }
+  go(B.a);
+  ok(a.view()==='progress3'&&q('.cupHead').innerText.includes('本组完成')&&fitsHeight(),'full group review');
+  await shot('summary3');
+  send('compact');await wait(360);await shot('sStats');
+  ok(fitsHeight()&&fits3(),'minimum window score overview');
+  go(B.b);await shot('sCamp');ok(fitsHeight()&&fits3(),'minimum window practice menu');
+  go(B.x);await shot('sOrbit');ok(fitsHeight()&&fits3(),'minimum window orbit menu');go(B.b);
+  go(B.back);go(B.x);
+  ok(a.g()?.lesson?.id===0,'fresh lap from progress');
+  a.pause();cmd('leaveLesson');go(B.b);send('wide');await wait(380);
+  const store3=localStorage.getItem('pr1.control3');
+  a.set('record',0);cmd('school');cmd('lesson:4');go(B.a);a.forcePlay();
+  await waitFor(()=>a.view()==='run');await closeSession(a.g(),4);
+  ok(localStorage.getItem('pr1.control3')===store3&&q('.cupFoot').innerText.includes('已关闭'),'private practice does not persist a new score');
+  go(B.b);go(B.b);a.set('record',1);a.link({});await wait(115);
+  ok(a.view()==='home'&&JSON.stringify(c)===original3,'all user settings unchanged after course');
+
   log('draws '+arena.r.info.render.calls+' tris '+arena.r.info.render.triangles);
   go(B.rb);ok(c.drill===1&&c.weapon===1,'drill and gun selection');
   go(B.y);ok(a.view()==='settings','gamepad adjustment');
@@ -133,6 +227,12 @@
   a.set('drill',0);ok(c.weapon===0,'recommendation follows the drill after explicit reset');
   a.set('weapon',1);ok(c.optic===9,'recommendation leaves prior scope preferences intact');
   cmd('tab:5');
+  await waitFor(()=>!q('#toast').classList.contains('show'));
+  await shot('zones');
+  ok(q('[data-setting="zoneModel"]').innerText.includes('三区')&&q('#keys').innerText.includes('门槛'),'zone panel shows the angular thresholds');
+  q('[data-cmd="orbit"]').click();go(B.b);
+  ok(a.view()==='settings'&&q('.rail .on').dataset.cmd==='tab:5','return to target compensation menu');
+  a.set('zoneModel',0);
   const threshold=q('[data-slider="fullSpeed"]'),settingsBefore=JSON.stringify(c),scoresBefore=a.history().length;
   await waitFor(()=>!q('#toast').classList.contains('show'));
   await shot('assist');
@@ -161,7 +261,7 @@
   a.link(device);await wait(85);
   ok(JSON.stringify(c)===settingsBefore&&a.history().length===scoresBefore,'pace test preserves settings and scores');
   cmd('pace');a.finish();ok(a.view()==='settings'&&!a.g()&&a.history().length===scoresBefore,'practice cannot leak into history');
-  a.set('assistGuide',2);a.set('stickGuide',1);cmd('tab:7');a.set('drill',2);a.set('distance',1);
+  a.set('zoneModel',1);a.set('assistGuide',2);a.set('stickGuide',1);cmd('tab:7');a.set('drill',2);a.set('distance',1);
   go(B.b);a.link({...device,lx:.17});
   cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');
   ok(await waitFor(()=>a.g().guided),'local assist active in bubble');
@@ -262,6 +362,9 @@
   for(const field of ['ads','hip'])for(const n of ['yaw','pitch','turn_yaw','turn_pitch','turn_delay','turn_time'])sample['gamepad_custom_'+field+'_'+n]=0;
   a.previewProfile(sample);await shot('import42');go(B.a);
   ok(c.look===4&&c.zoom===2&&c.useOptic&&!c.standardOptic&&!c.alc&&c.accent===4&&c.sightRGB===0xff08dd,'4-2 independent switches and RGB');
+  go(B.b);go(B.rs);q('#toast').classList.remove('show');
+  ok(a.view()==='school'&&q('.cupMeta').innerText.includes('55°/s')&&q('.cupMeta').innerText.includes('20°/s')&&q('.cupHead').innerText.includes('0 OF 6'),'4-2 mixed optic profile has independent record bank');
+  await shot('camp42');go(B.b);go(B.y);
   cmd('tab:3');ok(q('[data-slider="yaw"]').disabled&&q('[data-slider="yaw"]').value==='0','dormant zero preserved in UI');
   cmd('next:alc');ok(!c.yaw&&!c.ayaw&&c.outer===1,'actual advanced bank');cmd('scopes:1');
   ok(q('.tabs .active')?.dataset.setting==='useOptic','advanced optic entry');
