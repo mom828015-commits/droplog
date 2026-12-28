@@ -26,7 +26,7 @@ function deskHeader(){
  if(tab===0){
   $('#title').textContent='首页';
   $('#sub').textContent=dayLabel();
-  $('#actions').innerHTML=`${real?'':accSwitchButton(true)}${btn('beta-trainer','手柄练枪','target','soft sm openPractice','','打开脉场 2.3 · 猎杀专项、绕靶对照和手感调校')}${btn('desk-tray','','tray','icon','','缩到系统托盘')}${btn('desk-prefs','','tune','icon','','设置与更新')}`;
+  $('#actions').innerHTML=`${real?'':accSwitchButton(true)}${btn('beta-trainer','手柄练枪','target','soft sm openPractice','','打开脉场 2.4 · 猎杀专项、双杆慢放、分段重练和手感调校')}${btn('desk-tray','','tray','icon','','缩到系统托盘')}${btn('desk-prefs','','tune','icon','','设置与更新')}`;
  }
  const hero=$('#deskLive');if(hero)paintSession();
  if(tab===7||tab===11){
@@ -56,7 +56,7 @@ function prefsPanel(){
   ['community','tools','社区插件','导入清单或用 AI 做训练题']
  ];
  dialog('设置',`<div class="deskPrefs">${entries.map(v=>deskCard(...v)).join('')}</div>
- <div class="between wrap top"><div class="row">${btn('fx-panel','界面动效','motion','soft sm')}${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}</div><div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.4.8</small></div></div>`,true);
+ <div class="between wrap top"><div class="row">${btn('fx-panel','界面动效','motion','soft sm')}${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}</div><div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.4.9</small></div></div>`,true);
 }
 function deskMap(){
  const now=Date.now(),s=slot(db.cfg,mode,now),next=slot(db.cfg,mode,now,1),a=mapArt(s.map);

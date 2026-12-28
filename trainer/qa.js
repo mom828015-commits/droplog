@@ -57,7 +57,61 @@
   a.link(mock3);
   ok(await waitFor(()=>a.view()==='review3',2700)&&q('.cupPlot svg')&&fits3()&&q('.cupScore').innerText.includes('分')&&!q('.cupScore').innerText.includes('未'),'course review with data');
   ok(a.history().length===0&&JSON.parse(localStorage.getItem('pr1.control3'))[0].seed===key3,'separate score bank');
-  await shot('report3');go(B.y);
+  await shot('report3');
+  const marks3=localStorage.getItem('pr1.control3'),reviewText=q('.cupScore').innerText;
+  const fitsTape=()=>all('.tape,.clipPicker,.focusWell,.cupActions,.roundReport').every(o=>o.scrollWidth<=o.clientWidth+2&&o.scrollHeight<=o.clientHeight+2);
+  go(B.rs);
+  ok(a.view()==='film3'&&all('.focusWell').length===3&&fitsTape(),'replay after a full route with three axes');
+  ok(q('#zoneBlue')&&q('#zoneGold').innerText.includes('向内')&&q('#zoneBrake').innerText.includes('减速'),'instantaneous blue, acceleration and brake data');
+  const pos=()=>+q('#progressTap').value;
+  const startFrame=pos();
+  go(B.left);ok(pos()===Math.max(+q('#progressTap').min,startFrame-1),'step one frame');
+  go(B.y);ok(q('#speedName').innerText.includes('0.25'),'quarter speed review');
+  go(B.y);go(B.y);ok(q('#speedName').innerText.includes('0.5'),'return to half speed');
+  const chip=()=>q('.clipPicker [aria-pressed="true"]').dataset.cmd,first3=chip();
+  go(B.rb);ok(chip()!==first3,'next full section');
+  go(B.lb);ok(chip()===first3&&pos()===startFrame,'back to marked time');
+  const seekTo=x=>{const r=q('#progressTap');r.value=x;r.dispatchEvent(new Event('input',{bubbles:true}))};
+  await shot('focus3');
+  let noteTest=false;
+  const options=all('.clipPicker button');
+  for(let i=0;i<options.length&&!noteTest;i++){
+   cmd('clipSelect:'+i);const bar=q('#progressTap'),trace=round.lesson.trace;
+   for(let j=+bar.min;j<=+bar.max;j++){
+    if(trace.data[j*11+9]<30||trace.data[j*11+10]<=0)continue;
+    seekTo(j);noteTest=q('#zoneBlue').classList.contains('lit')&&q('#zoneBrake').classList.contains('lit')&&q('#zoneGold').classList.contains('lit');
+    if(noteTest){await shot('brake3');break}
+   }
+  }
+  ok(noteTest,'visual assist playback uses recorded non-zero zone state');
+  cmd(first3);seekTo(+q('#progressTap').min);
+  const lo=pos();go(B.x);ok(await waitFor(()=>pos()>lo),'replay moves at isolated UI time');
+  go(B.x);const pausedFrame=pos();await wait(130);ok(pausedFrame===pos()&&q('#playName').innerText==='播放','replay can freeze on a sample');
+  seekTo(+q('#progressTap').max);go(B.x);ok(pos()===lo,'watch again from start');
+  go(B.x);
+  go(B.a);
+  ok(a.g().lesson.slice.pass===1&&a.g().lesson.seed===key3&&a.g().duration<14,'short loop uses same course');
+  a.pause();go(B.x);ok(a.g().lesson.slice.pass===1&&a.view()==='count','retry short loop');
+  a.pause();cmd('cancelSlice');ok(a.view()==='film3'&&!a.g()&&chip()===first3,'cancel leaves original replay');
+  go(B.a);
+  const doLoop=async(i)=>{
+   const g=a.g(),snap=g.lesson;
+   ok(snap.slice.pass===i&&!snap.trace&&g.time===0,'fresh rehearsal '+i);
+   a.forcePlay();await waitFor(()=>a.view()==='run');
+   for(let n=0;n<1000&&!g.done;n++){
+    g.advance(1/60,a.play({...mock3,rx:Math.sin(n*.095)*.115},g.c,em,em));g.fx.length=0;
+   }
+   ok(await waitFor(()=>a.g()!==g,2750)&&a.view()===(i===3?'film3':'count'),'next repetition '+i);
+  };
+  await doLoop(1);await doLoop(2);await doLoop(3);
+  ok(all('.runStats>div').length===4&&fitsTape()&&marks3===localStorage.getItem('pr1.control3'),'three tries compare with baseline without inserting scores');
+  await shot('focusLoop');
+  send('compact');await wait(310);await shot('sFocus');
+  ok(fitsTape(),'small window replay with four cards');
+  go(B.b);ok(a.view()==='review3'&&q('.cupScore').innerText===reviewText&&fitsTape(),'return to full original report');
+  await shot('sReport');send('wide');await wait(350);
+  ok(localStorage.getItem('pr1.control3')===marks3,'returning from replay never writes scores');
+  go(B.y);
   ok(a.g()?.lesson?.raw&&a.g().lesson.seed===key3&&!a.g().c.targetComp&&c.targetComp===1,'same-route raw compare');
   a.pause();cmd('leaveLesson');ok(a.view()==='school'&&q('.cupMeta').innerText.includes('无补偿'),'same-route variant stays selected');
   go(B.y);go(B.back);ok(a.view()==='progress3'&&all('.cupTable button').length===6,'pad opens control log');
@@ -89,6 +143,16 @@
     a.link(mock3);await shot('peek');
    }
    await closeSession(g,i);
+   go(B.rs);
+   ok(a.view()==='film3'&&q('.clipStrip b')&&fitsTape(),'review for each lesson '+i);
+   if(i===2){
+    const tr=g.lesson.trace,selected=q('#progressTap');
+    const n=Array.from({length:+selected.max-+selected.min+1},(_,j)=>j+(+selected.min)).find(k=>tr.data[k*11+9]>100&&tr.data[k*11+10]>0);
+    if(n!=null)seekTo(n);
+    await shot('focusMove');
+   }
+   if(i===4)await shot('focusShoot');
+   go(B.b);ok(a.view()==='review3','original report preserved '+i);
    if(i===2){ok(q('.cupPlot').innerText.includes('反向压准'),'mirror and counter strafe split');await shot('reportDual')}
    if(i===3){ok(q('.cupPlot').innerText.includes('第 4 发起'),'early and late shot split');await shot('reportBurst')}
    if(i===4)await shot('reportSwitch');
@@ -108,6 +172,19 @@
   a.set('record',0);cmd('school');cmd('lesson:4');go(B.a);a.forcePlay();
   await waitFor(()=>a.view()==='run');await closeSession(a.g(),4);
   ok(localStorage.getItem('pr1.control3')===store3&&q('.cupFoot').innerText.includes('已关闭'),'private practice does not persist a new score');
+  const privateSeed=a.g().lesson.seed;
+  go(B.y);a.forcePlay();await waitFor(()=>a.view()==='run');await closeSession(a.g(),4);
+  ok(a.g().lesson.seed===privateSeed&&q('.cupMeta').innerText.includes('同轨有补偿')&&localStorage.getItem('pr1.control3')===store3,'private paired comparison stays in memory');
+  go(B.rs);ok(q('#zoneBlue').innerText==='补偿关闭'&&!q('#zoneGold').textContent&&!q('#zoneBrake').textContent,'raw replay shows no active assist');go(B.a);ok(a.g().lesson.raw&&!a.g().c.targetComp,'practice an unassisted clip');
+  a.pause();cmd('cancelSlice');go(B.b);
+  go(B.rs);go(B.a);
+  for(const i of [1,2,3])await doLoop(i);
+  ok(q('[data-cmd=testElse]')&&fitsTape(),'new-route test offered after practice');
+  go(B.rs);const fresh=a.g();
+  ok(fresh.duration===45&&fresh.lesson.raw&&fresh.lesson.seed!==privateSeed&&fresh.lesson.transfer.seed===privateSeed&&fresh.lesson.id===4,'new 45 second validation keeps the input setting');
+  a.pause();go(B.x);ok(a.g().lesson.transfer.seed===privateSeed&&a.g().lesson.seed===fresh.lesson.seed,'paused retest keeps its comparison');
+  a.forcePlay();await waitFor(()=>a.view()==='run');await closeSession(a.g(),4);
+  ok(q('.cupMeta').innerText.includes('新路线')&&localStorage.getItem('pr1.control3')===store3,'new route comparison stays private');
   go(B.b);go(B.b);a.set('record',1);a.link({});await wait(115);
   ok(a.view()==='home'&&JSON.stringify(c)===original3,'all user settings unchanged after course');
 

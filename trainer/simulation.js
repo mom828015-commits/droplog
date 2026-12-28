@@ -203,7 +203,9 @@ export class Drill {
   const rate=turnRate(c,edge===st.edge?st:{...st,edge},this.lens.response(this.zoom),this.hold,dt*1000,this.adsHold,blocked?0:help.extraFactor,this.lens.active);
   const hx=rate.x*rad*help.friction+help.x,hy=rate.y*rad*help.friction+help.y;
   this.appliedX=hx*deg;this.appliedY=hy*deg;
-  this.yaw=normal(this.yaw+hx*dt);this.pitch=clamp(this.pitch+hy*dt,-1.49,1.49);
+  const before=this.pitch;
+  this.yaw=normal(this.yaw+hx*dt);this.pitch=clamp(before+hy*dt,-1.49,1.49);
+  if(this.lesson){this.motionX=hx*dt;this.motionY=this.pitch-before}
   this.spin=Math.hypot(hx,hy)*deg;
   if(this.trial)this.trialStep(st,edge,hx*deg,dt);
   if(ct){

@@ -84,7 +84,7 @@ sealed class RangeWindow:Form {
                 if(raw.StartsWith(Origin,StringComparison.Ordinal)){
                     string key=raw.Substring(Origin.Length);
                     if(key=="")key="index.html";
-                    if(Regex.IsMatch(key,@"^(?:index\.html|range\.css|(?:arena|app|sights|rig|anatomy|catalog|hardware|contact|mastery|armory|art|figure|controls|simulation|settings|calibration|loadout|workshop|hud|three\.module\.min|three\.core\.min)\.js|THREE-LICENSE\.txt)$")){
+                    if(Regex.IsMatch(key,@"^(?:index\.html|range\.css|(?:arena|app|sights|rig|anatomy|catalog|hardware|contact|mastery|debrief|armory|art|figure|controls|simulation|settings|calibration|loadout|workshop|hud|three\.module\.min|three\.core\.min)\.js|THREE-LICENSE\.txt)$")){
                         var content=EntryPoint.Asset(key);
 #if CHECK
                         if(key=="app.js")content=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(content).Replace("/* QA_ENTRY */","let mock=blank();input.read=()=>{input.changed=input.prev.source!==mock.source||input.prev.slot!==mock.slot;const fresh={...mock};input.prev=fresh;mock.edge=0;return fresh};window.qaBridge={arena,clip:()=>film,config,input,workshop,set,command,navigate,settings,home,frame,previewProfile,finish,pause,begin,resume,signature,play:mapPlay,Drill,Input,blank,B,fromProfile,sanitize,timing,history:()=>history,g:()=>game,view:()=>view,forcePlay:()=>{count=0},elapsed:()=>fps,link:q=>{mock={...blank(),...q}},pad:()=>p};"));
@@ -102,7 +102,8 @@ sealed class RangeWindow:Form {
             core.NavigationCompleted+=async(s,e)=>{
                 if(!e.IsSuccess){File.AppendAllText("qa.log","NAV "+e.WebErrorStatus+"\n");Close();return;}
                 try{
-                    await core.ExecuteScriptAsync(Encoding.UTF8.GetString(EntryPoint.Asset("qa.js")));
+                    var mounted=await core.ExecuteScriptAsync(Encoding.UTF8.GetString(EntryPoint.Asset("qa.js"))+";true");
+                    if(mounted!="true"&&!IsDisposed){ File.AppendAllText("qa.log","FAILED window suite did not start\n");Close(); }
                 }catch(Exception err){EntryPoint.Fail(err);}
             };
 #endif
@@ -134,7 +135,7 @@ sealed class RangeWindow:Form {
 #else
             SendPad();
 #endif
-            Notice(new {kind="ready",version="2.3.0"});
+            Notice(new {kind="ready",version="2.4.0"});
         }
         else if(s=="fast"||s=="idle"){if(sampler!=null)sampler.FullRate=s=="fast";}
         else if(s=="full")ScreenMode();

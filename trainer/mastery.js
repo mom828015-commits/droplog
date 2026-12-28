@@ -1,6 +1,7 @@
 // Offline control practice. The route generator only animates our own target.
 // It never writes input or camera angles. Regular drills never allocate a session.
 import {clamp,deg,sanitize} from './controls.js';
+import {beginTrace,cutPlan,noteFrame,noteShot,noteHit} from './debrief.js';
 
 export const courses=[
  {name:'右杆急停',tag:'PRECISION',distance:18,goal:76,tip:'站定，瞄住胸口。每次换点只推一次右杆，提前收杆，停稳再等下一点。',short:'只用视角杆，停在胸口',metric:'停点'},
@@ -87,9 +88,34 @@ export function routeFor(run){
    const near=clamp(x+(height()<.5?-1:1)*(.54+height()*.63),-max,max);
    if(Math.abs(x-near)>.45)to=near;
   }
+  // A close flick can otherwise land on the previous chest or even overlap it.
+  if(id===0&&Math.abs(to-x)<.48)to=x+(x>0?-1:1)*.62;
   route.push({t,x,to,duck,nextDuck,rise,hold});x=to;duck=nextDuck;t+=hold;sign=x>=max?-1:x<=-max?1:-sign;
  }
  return route;
+}
+// Different seeds can still produce the same sequence of left/right cues.
+// Ignore the unused target index in cover practice and the unused peek side
+// in switch practice. The physically relevant route is what must change.
+export function routeKey(row){
+ const {id,level,seed}=row;
+ if(id<4)return String(seed);
+ const cover=id===5;
+ const plan=routeFor({id,level,seed,cover,switching:!cover});
+ return plan.map(a=>cover?Number(a.sign>0):a.index).join('');
+}
+export function newRoute(row,seed){
+ let next=seed>>>0||1;
+ const prev=routeKey(row);
+ for(let n=0;n<64;n++){
+  if(next!==row.seed&&routeKey({...row,seed:next})!==prev)return next;
+  next=(Math.imul(1664525,next)+1013904223)>>>0||1;
+ }
+ // Deterministically find a different first cue even with a repeated random source.
+ for(const candidate of [1,61783,42357912,138163531,39546256,1919144,712434713]){
+  if(routeKey({...row,seed:candidate})!==prev)return candidate;
+ }
+ throw new Error('Unable to vary route');
 }
 export function legAt(leg,t,point){
  const a=clamp(t-leg.t,0,leg.hold),k=leg.rise;
@@ -99,11 +125,12 @@ export function legAt(leg,t,point){
 }
 export function startSession(g,run){
  g.base=run.distance;g.duration=g.left=run.duration;
- g.lesson={...run,plan:run.trial?[]:routeFor(run),leg:-1,elapsed:0,on:0,valid:0,tracking:0,
+ g.lesson={...run,plan:run.trial?[]:cutPlan(routeFor(run),run.slice),leg:-1,elapsed:0,on:0,valid:0,tracking:0,
   same:0,counter:0,along:0,opposite:0,strings:[0,0,0,0,0],series:[0,0],hitSeries:[0,0],
   fail:0,events:0,overshot:0,times:[],totalErr:0,steady:0,stick:0,slide:0,paired:0,laps:0,turn:0,vel:0,mid:0,
   samples:[],nextSample:0,error:0,tip:'',firstStable:false,
   focus:0,hidden:false,ready:false,behind:0,visTime:0,safe:false,returns:0,firsts:0,correct:0};
+ beginTrace(g.lesson);
  const b=g.targets[0];b.z=b.homeZ=-g.base;b.x=b.homeX=0;
  if(run.switching){
   g.spawn(1,true);g.spawn(2,true);
@@ -142,7 +169,10 @@ export function practiceMove(g,u,dt){
 function closeLeg(l){
  if(l.leg<0||l.elapsed<.22||l.trial)return;
  l.events++;
+ // Commit time and denominator atomically. The unfinished tail of a
+ // timed route must not produce a median when that leg is not counted.
  if(!l.firstStable)l.fail++;
+ else l.times.push(l.notes[l.leg].settled);
  if(l.passed)l.overshot++;
 }
 export function stepTarget(g,b){
@@ -157,8 +187,8 @@ export function stepTarget(g,b){
  const leg=plan[l.leg];
  if(l.switching)return;
  if(l.cover){
-  const w=.74+l.level*.21;
-  b.x=.84*Math.sin(g.time*w);b.vx=.84*w*Math.cos(g.time*w);
+  const w=.74+l.level*.21,t=g.time+(l.slice?.start||0);
+  b.x=.84*Math.sin(t*w);b.vx=.84*w*Math.cos(t*w);
   l.hidden=blocked(g.mx,g.eye,g.mz,b.x,b.center,b.z);
   l.safe=l.hidden&&Math.abs(g.mx)<.52;
  }else if(l.id===0){b.x=leg.to;b.vx=0;b.duck=leg.nextDuck;b.cv=0}
@@ -177,6 +207,7 @@ const pct=(a,b)=>Math.round(Math.min(1,a/(b||1))*100);
 // round to a new cue. A shotgun blast counts as one shot even at the edge.
 export function recordFire(g,round){
  const l=g.lesson;
+ if(l?.liveFire)noteShot(g,round);
  if(l?.id===3){
   l.strings[Math.min(4,Math.floor(g.time/9))]++;
   round.segment=Number(g.series>3);l.series[round.segment]++;return;
@@ -189,12 +220,12 @@ export function recordFire(g,round){
  if(!round.allowed)cue.wrong=true;
 }
 export function recordHit(g,round,b){
- if(g.lesson?.id===3&&round.segment!=null&&!round.hit){g.lesson.hitSeries[round.segment]++;return}
+ if(g.lesson?.id===3&&round.segment!=null&&!round.hit){noteHit(round);g.lesson.hitSeries[round.segment]++;return}
  const cue=round.cue;
  if(!cue||round.credited)return;
  if(b.i!==cue.index){cue.wrong=true;return}
  if(!round.allowed)return;
- round.credited=true;cue.hits++;g.lesson.correct++;
+ noteHit(round);round.credited=true;cue.hits++;g.lesson.correct++;
  if(!cue.hit){
   cue.hit=true;cue.first=round.first;cue.hitAt=round.at;
   if(cue.first)g.lesson.firsts++;
@@ -236,8 +267,12 @@ export function observe(g,u,dt){
  l.elapsed+=dt;
  if(hand)l.valid+=dt;
  if(hand&&eye.r>.065)l.stick+=dt;
- const dx=ct.ax*ct.d,dy=ct.ay*ct.d;
- l.error=ct.ax*deg;
+ // Contact is evaluated before turning. Record the reticle AFTER this
+ // input, without doing a second set of ray tests or feeding it back into aim.
+ let ax=ct.ax-(g.motionX||0);
+ if(Math.abs(ax)>Math.PI)ax+=ax>0?-2*Math.PI:2*Math.PI;
+ const ay=ct.ay-(g.motionY||0),dx=ax*ct.d,dy=ay*ct.d;
+ l.error=ax*deg;
  const shift=Math.abs(g.vx)>.85,moving=hand&&shift;
  if(moving)l.slide+=dt;
  if(l.trial){
@@ -255,21 +290,25 @@ export function observe(g,u,dt){
  const inBand=e<=1&&hand&&!l.hidden;
  if(inBand)l.on+=dt;
  if(inBand&&(l.id!==2||moving))l.tracking+=dt;
- if(l.id===2&&moving&&Math.abs(ct.b.vx)>.85){
-  if(ct.b.vx*g.vx>0){l.same+=dt;if(inBand)l.along+=dt}
+ const relative=l.id===2&&moving&&Math.abs(ct.b.vx)>.85?Math.sign(ct.b.vx*g.vx):0;
+ noteFrame(g,l,u,dt,-dx/wide,-dy/tall,hand,inBand,moving,relative);
+ if(relative){
+  if(relative>0){l.same+=dt;if(inBand)l.along+=dt}
   else{l.counter+=dt;if(inBand)l.opposite+=dt}
  }
- l.totalErr+=Math.min(90,Math.hypot(ct.ax,ct.ay)*deg)*dt;
+ l.totalErr+=Math.min(90,Math.hypot(ax,ay)*deg)*dt;
  if(!l.firstStable){
   if(Math.abs(dx)>.12&&l.side===0)l.side=Math.sign(dx);
-  if(l.side&&dx*l.side<-.19&&g.appliedX*l.side>0&&eye.r>.04)l.passed=true;
+  if(hand&&!l.passed&&l.side&&dx*l.side< -wide&&g.appliedX*l.side>0&&eye.r>.04){
+   l.passed=true;const leg=l.notes[l.leg];leg.over=true;leg.at=g.time;
+  }
   // Turning dummies start near rest. Measure the recovery after the
   // initial acceleration, rather than awarding a hit on the first frame.
   const wait=l.id>0&&l.id<4?.09:0;
   l.steady=inBand&&l.elapsed>=wait?l.steady+dt:0;
   if(l.steady>=.09){
    l.firstStable=true;
-   l.times.push(Math.round(Math.max(0,l.elapsed-l.steady)*1000));
+   l.notes[l.leg].settled=Math.round(Math.max(0,l.elapsed-l.steady)*1000);
   }
  }
  if(g.time+1e-6>=l.nextSample){
@@ -286,7 +325,7 @@ export function observe(g,u,dt){
  }
 }
 export function sessionResult(g){
- const l=g.lesson;if(!l||l.trial)return null;
+ const l=g.lesson;if(!l||l.trial||l.slice)return null;
  if(l.report)return l.report;
  closeLeg(l);
  const total=Math.max(Math.min(g.time,unitSeconds),.001),s=g.stats;
@@ -298,11 +337,11 @@ export function sessionResult(g){
  const score=Math.min(100,Math.round(cue?cue.grade:l.id===3?.38*track+.42*acc+.2*acquire:
   l.id===2?.78*control+.22*acquire:.53*track+.32*acquire+.15*acquire*(1-over/100)));
  const reason=total<unitSeconds-.02?'完成 45 秒才记录成绩':l.valid<total*.95?'请全程使用手柄，键鼠输入不计入专项成绩':
-  l.stick<.35?'主动推视角杆跟靶才能计分':l.id===2&&move<12?'需要至少 12% 的时间在横移':
-  l.cover&&move<6?'需要从挡板左右探身再退回':l.id===3&&(s.shots<8||l.strings.filter(n=>n>0).length<3)?'至少打 8 发，分散到三个不同的 9 秒时段':
+  l.stick<.35?'主动推视角杆跟靶才能计分':l.id===2&&l.slide+1e-6<total*.12?'需要至少 12% 的时间在横移':
+  l.cover&&l.slide+1e-6<total*.06?'需要从挡板左右探身再退回':l.id===3&&(s.shots<8||l.strings.filter(n=>n>0).length<3)?'至少打 8 发，分散到三个不同的 9 秒时段':
   cue&&l.plan.filter(a=>a.shots>0).length<Math.ceil(cue.cues*.4)?'请在至少四成提示中开火，练习每次换靶的第一发':'';
  const enough=!reason&&l.events>0;
- l.report={id:l.id,level:l.level,seed:l.seed,raw:l.raw,ts:Date.now(),score:enough?score:0,valid:enough,reason,acc,move,track,control,acquire,
+ l.report={revision:4,id:l.id,level:l.level,seed:l.seed,raw:l.raw,ts:Date.now(),score:enough?score:0,valid:enough,reason,acc,move,track,control,acquire,
   cue,split:l.id===2?[l.same>=.5?pct(l.along,l.same):null,l.counter>=.5?pct(l.opposite,l.counter):null]:
    l.id===3?l.series.map((n,i)=>n?pct(l.hitSeries[i],n):null):null,
   events:l.events,failed:l.fail,over,settle,tail,shots:s.shots,hits:s.hits,error:Math.round(l.totalErr*100/total)/100,samples:l.samples.slice(0,180)};
@@ -322,8 +361,9 @@ export function advanceLevel(rows,id){
  const group=rows.filter(r=>r.id===id);
  if(!group.length)return 0;
  const last=group[0],pair=group.slice(0,2).filter(r=>r.level===last.level);
- const high=pair.length===2&&pair[0].seed!==pair[1].seed&&pair.every(r=>r.score>=courses[id].goal);
- const low=pair.length===2&&pair[0].seed!==pair[1].seed&&pair.every(r=>r.score<42);
+ const different=pair.length===2&&pair[0].revision===pair[1].revision&&routeKey(pair[0])!==routeKey(pair[1]);
+ const high=different&&pair.every(r=>r.score>=courses[id].goal);
+ const low=different&&pair.every(r=>r.score<42);
  return clamp(last.level+(high?1:low?-1:0),0,4);
 }
 export function nextCourse(rows){

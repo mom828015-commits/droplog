@@ -2,8 +2,9 @@ import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,syncConfig,
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,lookTitle,lookStick,turnRate} from './controls.js';
 import {Drill,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
 import {Arena} from './arena.js';
-import {courses,sets,labNames,labStart,attemptLimit,practiceRun,advanceLevel,nextCourse,validAttempt,sessionResult} from './mastery.js';
+import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRoute,advanceLevel,nextCourse,validAttempt,sessionResult} from './mastery.js';
 import {cutoff} from './contact.js';
+import {Playback,cloneSegment,segmentStats} from './debrief.js';
 import {Sound,Hud,clock} from './hud.js';
 import {levels,caps,key,button,configPage,display,sections,meter,timing,mapping,fmt,blocked,describe,shownValue} from './settings.js';
 import {matchResolution,groups,resolution,ratios,compatible,allowed,zoomRatio,fov43,opticScalar,scopeIndex} from './sights.js';
@@ -36,7 +37,7 @@ const stash=read('slots',[]),slots=[0,1,2].map(i=>stash?.[i]?sanitize(stash[i]):
 let view='home',game,arena,resting=false,tab=0,line=0,nav=0,modal=null,runSettings=false,preview=null,center=null,turn=null,seed=0;
 let fps=0,frameInfo=0,displayHz=60,archivedView=false,listOrigin='home',stored=false,sampling=[],frames=0,dynamic=1,resize=true,background=-800,now=0,prevNow=0,count=0,again=0,summary=null,wasPad=false;
 let p=blank(),held=new Set(),pressed=new Set(),mx=0,my=0,savedAt=0,lastAxis=0,nextAxis=0,axisStart=0,pausedMessage='',listIndex=0;
-let wizard=null,film=null;
+let wizard=null,film=null,reviewCache=null;
 const active=()=>view==='run'||view==='count',slot=p=>p.source+'_'+p.slot;
 function device(){
  const el=$('#deviceStatus');
@@ -101,6 +102,7 @@ function focus(n,snap=false){
  if(snap)els[nav]?.scrollIntoView({block:'nearest'});
 }
 function home(f=0){
+ reviewCache=null;lastRound=null;lap=[];
  runSettings=false;game=null;center=null;turn=null;modal=null;again=0;
  const c=config,d=drills[c.drill],best=history.filter(h=>h.drill===c.drill&&h.duration===lengths[c.duration]&&h.gun===c.weapon&&h.tier===c.level&&h.secs>=h.duration&&h.kind===signature(c)).reduce((n,h)=>Math.max(n,h.score),0);
  const homeBtn=(...args)=>button(...args).replace('<button','<button data-nav');
@@ -112,7 +114,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.3</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.4</span></div>
  </section>`,f);
  choose(f);
 }
@@ -381,7 +383,7 @@ function courseArt(id){
 }
 function school(select=null,chosenLevel=null){
  if(runSettings){toast('结束当前训练后再进入专项。');return}
- game=null;again=0;modal=null;lastRound=null;
+ game=null;again=0;modal=null;lastRound=null;reviewCache=null;
  const rows=trainingRows(),smart=nextCourse(rows);
  course=select==null?smart:clamp(select,0,courses.length-1);
  tier=chosenLevel==null?planned():clamp(chosenLevel,0,4);
@@ -412,13 +414,14 @@ function school(select=null,chosenLevel=null){
   </section>`);
 }
 function progressPage(complete=false){
+ reviewCache=null;lastRound=null;
  const rows=trainingRows(),raw=manualOnly||!config.targetComp;
  const parts=complete?thisLap():courses.map((_,i)=>rows.find(r=>r.id===i));
  const picked=parts.filter(Boolean),next=nextCourse(rows);
  const ready=picked.filter(r=>r.score>=courses[r.id].goal).length;
  const cards=courses.map((s,i)=>{
   const r=parts[i],keep=rows.filter(a=>a.id===i&&a.level===r?.level);
-  const prev=keep.find(a=>a.seed!==r?.seed),diff=prev?r.score-prev.score:null;
+  const prev=keep.find(a=>r&&a.revision===r.revision&&routeKey(a)!==routeKey(r)),diff=prev?r.score-prev.score:null;
   const note=r?[`停点 ${measureText(r.settle)}`,`回正 ${measureText(r.settle)}`,`移动压准 ${r.control}%`,`命中 ${r.acc}%`,`首发 ${r.cue?.first}%`,`回掩 ${r.cue?.back}%`][i]:'待练';
   const target=r?advanceLevel(rows,i):0;
   return `<button data-nav data-cmd="inspectCourse:${i}" class="cupRow ${next===i?'pick':''}">
@@ -463,19 +466,63 @@ function orbitMenu(index=0){
    <div class="cupFoot">方向键选择　·　A 开始　·　菜单 / Esc 返回　·　不保存成绩和临时参数</div>
   </section>`,1+index);
 }
-function startPractice(id=course,lev=tier,raw=manualOnly,replay=0){
- const run=practiceRun(config,id,lev,raw,replay||crypto.getRandomValues(new Uint32Array(1))[0]||1);
+function startPractice(id=course,lev=tier,raw=manualOnly,replay=0,pass=0){
+ let run=practiceRun(config,id,lev,raw,replay||crypto.getRandomValues(new Uint32Array(1))[0]||1);
+ if(pass){
+  const pb=reviewCache?.player;if(!pb||!pb.selected)return;
+  run=cloneSegment(run,pb.lesson,pb.selected,pass);
+ }else{reviewCache=null;lastRound=null}
  const k=controlsKey();
  game=new Drill(run.c,run.seed,run);game.key=k;game.initial={...run.c};game.lesson.group=k;
+ if(pass){
+  const attempts=reviewCache.tries,prior=attempts.at(-1);
+  game.lesson.progress=pass+' / 3　'+(prior?'上次'+prior.label+' '+prior.value:'原速练这一段');
+ }
  if(!run.trial){course=id;tier=lev;manualOnly=!!(run.raw&&config.targetComp)}
- wasPad=!!p.source;again=0;modal=null;runSettings=false;pausedMessage='';summary=null;count=run.trial?0:2.9;
+ wasPad=!!p.source;again=0;modal=null;runSettings=false;pausedMessage='';summary=null;count=run.trial?0:pass?1.9:2.9;
  hud.reset();vent();sound.open();sound.play({kind:'tick'});screen(count?'count':'run');
  $('#toast').classList.remove('show');
 }
+// Show an existing review without re-inserting a result or changing difficulty.
+function openPlayback(){
+ if(!reviewCache?.player?.selected)return;
+ const pb=reviewCache.player;
+ game=null;count=again=0;pausedMessage='';pb.playing=false;
+ screen('film3',pb.progress(marked,key));
+ pb.attach(ui);
+}
+function restoreReview(){
+ if(!reviewCache)return school(course,tier);
+ game=null;count=again=0;
+ reviewCache.player.playing=false;
+ screen('review3',reviewCache.html);
+}
+function practiceSlice(pass=1){
+ if(!reviewCache?.player?.selected)return;
+ if(lastRound?.group!==controlsKey()){school(course,tier);toast('配置已变化，请用当前配置重新练一轮。');return}
+ if(pass===1)reviewCache.tries=[];
+ startPractice(lastRound.id,lastRound.level,lastRound.raw,lastRound.seed,pass);
+}
+function transferTest(){
+ const old=lastRound;
+ if(!old||!reviewCache?.player?.listOfTries.length||old.group!==controlsKey())return;
+ const seed=newRoute(old,crypto.getRandomValues(new Uint32Array(1))[0]);
+ startPractice(old.id,old.level,old.raw,seed);
+ game.lesson.transfer=old;
+}
+function sliceDone(){
+ const l=game.lesson,pb=reviewCache.player;
+ reviewCache.tries.push(segmentStats(l));
+ if(l.slice.pass<3){practiceSlice(l.slice.pass+1);return}
+ pb.results.set(pb.slot,reviewCache.tries);reviewCache.tries=[];
+ sound.play({kind:'end'});openPlayback();
+}
 function lessonReview(){
  const r=sessionResult(game);r.group=game.lesson.group;
- const peer=results3.find(v=>v.group===r.group&&v.id===r.id&&v.seed===r.seed&&v.level===r.level&&v.raw!==r.raw);
- const prev=results3.find(v=>v.group===r.group&&v.id===r.id&&v.raw===r.raw&&v.level===r.level);
+ // Compare private attempts in memory even when local recording is disabled.
+ const prior=[...lap,...results3].filter(v=>v.group===r.group&&v.id===r.id&&v.level===r.level&&v.revision===r.revision);
+ const peer=prior.find(v=>v.seed===r.seed&&v.raw!==r.raw);
+ const prev=prior.find(v=>v.raw===r.raw);
  lastRound=r;
  stored=false;
  if(r.valid){
@@ -486,6 +533,7 @@ function lessonReview(){
  }
  const spec=courses[r.id];
  const cue=r.cue,peek=r.id===5;
+ const player=r.valid&&game.lesson.trace?.n?new Playback(game.lesson,r):null;
  const explanation=!r.valid?r.reason:cue&&cue.trigger<70?'扫射时间太长。每次亮标打 1 到 5 发，打中后松开扳机，把准星送回交火区。':
   peek&&cue.back<60?'命中以后松开扳机，反推移动杆。底部白线回到绿区时稍停，确认提示变成「已回掩」。':
   r.id===4&&cue.wrong>2?'打错目标的轮次有 '+cue.wrong+' 次。先松扳机，看清黄标，甩到胸线再开火。':
@@ -499,14 +547,16 @@ function lessonReview(){
   r.acquire<60?'变向后容易丢靶。先降一档，看到白模减速就回杆，确认方向后再推。':
   r.id===3&&r.acc<55?'先把第一发打准，再练短连射。用换弹间隔把准星送回胸线。':
   r.score>=spec.goal?'这一轮已达标。换一条路线再练，看看能否保持。':'守住胸线，多练停稳后的微调。先看准星有没有越过白模，再决定是否反推。';
- const pair=peer?'同轨'+(peer.raw?'无补偿':'有补偿')+' '+peer.score+' 分 · 胸线 '+peer.track+'%':prev?'本档上次 '+prev.score+' 分 · 胸线 '+prev.track+'%':'同一路线可切换补偿再测';
+ const source=game.lesson.transfer;
+ const change=r.score-(source?.score??0);
+ const pair=source&&r.valid?'新路线 · 原 '+source.score+' 分 · '+(change===0?'持平':change>0?'提高 '+change+' 分':'降低 '+(-change)+' 分'):peer?'同轨'+(peer.raw?'无补偿':'有补偿')+' '+peer.score+' 分 · 胸线 '+peer.track+'%':prev?'本档上次 '+prev.score+' 分 · 胸线 '+prev.track+'%':config.targetComp?'同一路线可切换补偿再测':'X 原路重试';
  const values=cue?[[peek?'命中并回掩':'首发命中',(peek?cue.back:cue.first)+'%'],[spec.metric+'中位',measureText(cue.median)],['有效命中',cue.precise+'%'],[peek?'错侧 / 遮挡':'打错靶',cue.wrong+' 轮']]:
   [['胸线内时间',r.track+'%'],[spec.metric+'中位',measureText(r.settle)],['过冲占比',r.over+'%'],r.id===3?['命中率',r.acc+'%']:r.id===2?['移动中压准',r.control+'%']:['平均偏差',r.error.toFixed(2)+'°']];
  const parts=r.split?.map(n=>n==null?'—':n+'%');
  const detail=r.id===2?`同向压准 ${parts[0]}　·　反向压准 ${parts[1]}`:r.id===3?`前 3 发 ${parts[0]}　·　第 4 发起 ${parts[1]}`:
   cue?`命中 ${cue.good}/${cue.cues} 轮　·　共 ${r.shots} 发`:`稳定 90 ms　·　${r.events-r.failed}/${r.events} 段`;
  const line=r.samples.map((n,i)=>(i?'L':'M')+(i*900/Math.max(1,r.samples.length-1)).toFixed(1)+' '+(60-clamp(n,-80,80)*.66).toFixed(1)).join('');
- screen('review3',`<section class="sheet camp">
+ const html=`<section class="sheet camp roundReport">
  <div class="cupHead"><div><span class="eyebrow">CONTROL　/　LV. ${r.level+1}　·　${r.raw?'无补偿':'当前补偿'}</span><h2>${spec.name}</h2></div><div class="cupMeta"><b class="cupScore">${r.valid?r.score+' 分':'未计分'}</b><small>${pair}</small></div></div>
  <div class="cupData metrics">${values.map(([s,v])=>`<div><small>${s}</small><b>${v}</b></div>`).join('')}</div>
  <div class="cupPlot"><div class="split"><b>水平偏差　±8°</b><small>上方需向右修正　·　下方需向左修正</small></div>
@@ -516,14 +566,22 @@ function lessonReview(){
  <path d="${line}" fill="none" stroke="#ff945e" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
  <div class="split"><small>${detail}</small><small>${spec.metric} P90　${measureText(cue?cue.p90:r.tail)}</small></div></div>
  <p class="cupCoach">${explanation}</p>
- <div class="cupActions">${marked('nextLesson',r.valid?(isFull()?'本组总评':'下一项'):'重新练习','A',true)}${marked('repeatLesson','同轨重试','X')}${config.targetComp?marked('swapLesson',r.raw?'同轨开补偿':'同轨关补偿','Y'):''}${marked('back','专项','B')}</div>
+ <div class="cupActions">${marked('nextLesson',r.valid?(isFull()?'本组总评':'下一项'):'重新练习','A',true)}${player?.selected?marked('debrief','控杆复盘','RS'):''}${marked('repeatLesson','同轨重试','X')}${config.targetComp?marked('swapLesson',r.raw?'同轨开补偿':'同轨关补偿','Y'):''}${marked('back','专项','B')}</div>
  <div class="cupFoot">${stored?'已保存到本机':!config.record?'已关闭成绩保存':'仅本轮预览'}　·　${cue?peek?'命中并退回挡板中间才算回掩。露头时间统计命中轮的累计暴露。':'首发按所有亮标轮次统计。首中用时从亮标算到命中那发扣扳机时。':'只比较同配置、同难度的记录。过冲按停稳前越过胸口并离开另一侧的段数统计。'}</div>
- </section>`);
+ </section>`;
+ reviewCache=player?.selected?{player,html,tries:[]}:null;
+ screen('review3',html);
 }
 function lessonExit(reason=''){
  const l=game?.lesson;if(!l)return;
  if(l.trial){orbitMenu(l.id-labStart);if(reason)toast(reason);return}
  pausedMessage=reason;
+ if(l.slice){
+  screen('pause',`<section class="sheet modal"><span class="eyebrow">REPEAT　/　${l.slice.pass} OF 3</span><h2>${l.name} · 短练暂停</h2>
+   <p class="sub">${reason||'继续保留本次进度。返回复盘将放弃这组三次短练，原成绩不变。'}</p>
+   <div class="stacked">${button('resume','继续','A',true)}${button('repeatLesson','重来这一次','X')}${button('cancelSlice','回到复盘')}</div></section>`);
+  return;
+ }
  screen('pause',`<section class="sheet modal"><span class="eyebrow">CONTROL　/　${clock(game.time)}</span><h2>${l.name} · 暂停</h2>
  <p class="sub">${reason||'暂停期间不计时。重新开始会使用相同路线，退出不会保存本轮。'}</p>
  <div class="stacked">${button('resume','继续','A',true)}${button('repeatLesson','从头再练','X')}${button('leaveLesson','退出本轮')}</div></section>`);
@@ -531,7 +589,9 @@ function lessonExit(reason=''){
 function repeatLesson(toggle=false){
  const l=view==='review3'?lastRound:game?.lesson;
  if(!l)return;
- startPractice(l.id,l.level,toggle?!l.raw:l.raw,l.seed);
+ const transfer=view==='pause'?game?.lesson?.transfer:null;
+ startPractice(l.id,l.level,toggle?!l.raw:l.raw,l.seed,l.slice?.pass||0);
+ if(transfer&&!toggle&&view==='count')game.lesson.transfer=transfer;
 }
 
 
@@ -563,6 +623,7 @@ function finish(){
  if(!game||!active()&&view!=='pause')return;
  if(game.lesson){
   if(game.lesson.trial){lessonExit();return}
+  if(game.lesson.slice){sliceDone();return}
   sound.play({kind:'end'});lessonReview();return;
  }
  if(game.trial||game.pace){pause();return}
@@ -620,6 +681,7 @@ function resetAngle(){
 }
 
 function back(){
+ if(view==='film3'){restoreReview();return}
  if(view==='school'){home();return}
  if(view==='orbit'){if(labFrom==='settings')settings();else school(course,tier);return}
  if(view==='review3'||view==='progress3'){school(course);return}
@@ -669,6 +731,13 @@ function command(cmd){
  case 'orbit':orbitMenu();break;
  case 'orbitRun':if(view==='orbit'&&i>=0&&i<labNames.length)startPractice(i+labStart,0,false);break;
  case 'practice':if(view==='school')startPractice();break;
+ case 'debrief':if(view==='review3')openPlayback();break;
+ case 'movie':if(view==='film3')reviewCache.player.togglePlay();break;
+ case 'movieSpeed':if(view==='film3')reviewCache.player.rateNext();break;
+ case 'clipSelect':if(view==='film3'&&Number.isInteger(i)&&i>=0&&i<reviewCache.player.list.length){reviewCache.player.pick(i);openPlayback()}break;
+ case 'testElse':if(view==='film3')transferTest();break;
+ case 'polish':if(view==='film3')practiceSlice();break;
+ case 'cancelSlice':if(view==='pause'&&game?.lesson?.slice){reviewCache.tries=[];openPlayback()}break;
  case 'repeatLesson':repeatLesson();break;
  case 'swapLesson':if(config.targetComp)repeatLesson(true);break;
  case 'leaveLesson':school(course,tier);break;
@@ -785,7 +854,19 @@ function navigate(k,boost=false){
   if(confirm)command($('#ui .navFocus')?.dataset.cmd||'orbitRun:0');
   return;
  }
+ if(view==='film3'){
+  const pb=reviewCache.player;
+  if(k&B.rs){transferTest();return}
+  if(k&B.x){pb.togglePlay();return}
+  if(k&B.y){pb.rateNext();return}
+  if(side){pb.pick(pb.slot+side);openPlayback();return}
+  if(h){pb.seek(pb.position+h*(boost?6:1));return}
+  if(axis)focus(nav+axis,true);
+  if(confirm)command($('#ui .navFocus')?.dataset.cmd||'polish');
+  return;
+ }
  if(view==='review3'){
+  if(k&B.rs){openPlayback();return}
   if(k&B.x){repeatLesson();return}
   if(k&B.y){command('swapLesson');return}
   if(k&B.back){progressPage();return}
@@ -859,6 +940,7 @@ function lock(){
  }
 }
 function loseFocus(){
+ if(view==='film3'&&reviewCache.player.playing)reviewCache.player.togglePlay();
  film?.interrupt();stopRumble();vent();again=0;
  if(view==='binding'){settings();toast('录入中断，未改动原方案。')}
  if(center){settings();toast('离开训练场，已取消校准。')}
@@ -972,6 +1054,7 @@ function frame(stamp){
  }
  if(!active()){
   if(film)return;
+  if(view==='film3'){reviewCache.player.tick(dt);return}
   if(view==='armory'||view==='trace'){workshop.refresh(p.rx,dt);return}
   if(now-background>=(view==='home'?1000/24:125)){
    const elapsed=Math.min((now-background)/1000,.12);background=now;

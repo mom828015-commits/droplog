@@ -421,7 +421,7 @@ export class Hud {
   }
   if(lab){
    rect(pad,pad,235*u,37*u);
-   text(lab.name,pad+12*u,pad+19*u,14);
+   text(lab.slice?'短练 '+lab.slice.pass+'/3  '+lab.name:lab.name,pad+12*u,pad+19*u,14);
    text(lab.trial?lab.distance+' m':'Lv.'+(lab.level+1)+'  '+(lab.raw?'无补偿':'实练'),pad+221*u,pad+19*u,13,teal,'right');
   }else{
   rect(pad,pad,176*u,37*u);
@@ -538,7 +538,7 @@ export class Hud {
    c.beginPath();c.arc(x,y,59*u,-Math.PI*.5,2*Math.PI*(1+count-n)-Math.PI*.5);c.lineWidth=4*u;c.strokeStyle=hot;c.stroke();
    text(n,x,y+3*u,55,white,'center');
    rect(x-304*u,y+97*u,608*u,43*u);
-   text(lab?(lab.name+'　/　'+['小幅推杆，落在胸口','变向先回杆，再反推','用双杆配合横移','跟靶开火，压住后半梭','转向黄标，第一发求准','按提示探身，命中后回掩'][lab.id]):[['aim','开镜'],['fire','开火'],['hop','跳跃'],['slide','滑铲'],['swap','换枪']].map(([k,s])=>labelKey(layout[k])+'  '+s).join('        '),x,y+119*u,15,white,'center');
+   text(lab?.slice?lab.progress:lab?(lab.name+'　/　'+['小幅推杆，落在胸口','变向先回杆，再反推','用双杆配合横移','跟靶开火，压住后半梭','转向黄标，第一发求准','按提示探身，命中后回掩'][lab.id]):[['aim','开镜'],['fire','开火'],['hop','跳跃'],['slide','滑铲'],['swap','换枪']].map(([k,s])=>labelKey(layout[k])+'  '+s).join('        '),x,y+119*u,15,white,'center');
   }
  }
 }

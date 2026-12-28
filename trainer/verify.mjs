@@ -841,7 +841,7 @@ test('stationary crossing suppresses extra turn and resets acceleration only on 
 
 // Practice 2.3. All inputs below go directly to in-memory synthetic scenes.
 import {cutoff,zoneWeights,zones,assistStep} from './contact.js';
-import {practiceRun,courses,labStart,labNames,routeFor,legAt,blocked as coverBlock,recordFire,recordHit,sessionResult,validAttempt,advanceLevel,nextCourse,unitSeconds} from './mastery.js';
+import {practiceRun,routeKey,newRoute,courses,labStart,labNames,routeFor,legAt,blocked as coverBlock,recordFire,recordHit,sessionResult,validAttempt,advanceLevel,nextCourse,unitSeconds} from './mastery.js';
 function lesson(id,level=0,raw=false,seed=95473,config=ref42(2)){
  const r=practiceRun(config,id,level,raw,seed);
  return new Drill(r.c,r.seed,r);
@@ -1097,7 +1097,7 @@ test('a repeated route does not promote players or overload one exercise',()=>{
  const items=courses.map((s,id)=>({id,score:s.goal,level:1,seed:1}));
  assert.equal(nextCourse([]),0);assert.equal(nextCourse(items.slice(0,3)),3);
  for(const i of courses.keys()){
-  const a=items[i],b={...a,seed:2};
+  const a=items[i],b={...a,seed:newRoute(a,2)};
   assert.equal(advanceLevel([a,a],i),1);assert.equal(advanceLevel([a,b],i),2);
   assert.equal(advanceLevel([{...a,score:12},{...b,score:8}],i),0);
   assert.equal(advanceLevel([{...a,level:4},{...b,level:4}],i),4);
@@ -1150,4 +1150,190 @@ test('presets, extreme gate settings and compatible optics do not leak into othe
   }
  }
  console.log('independent pad, optic, preset and course combinations',n);
+});
+
+// Replay and short manual rehearsal. No synthetic input leaves this test process.
+import {traceHz,Playback,readFrame,segments,segmentStats,describeLeg,cloneSegment,spans} from './debrief.js';
+const repeatOf=(g,slice,pass=1)=>{
+ const l=g.lesson,r=practiceRun(g.c,l.id,l.level,l.raw,l.seed),copy=cloneSegment(r,l,slice,pass);
+ return new Drill(copy.c,copy.seed,copy);
+};
+function exercise(i,k=2,raw=false,seed=369383,hz=120){
+ const g=lesson(i,k,raw,seed,defaults);
+ play(g,46,n=>hand(g,.16*Math.cos(n*3.7/hz),.018*Math.sin(n*3.1/hz),.82*Math.sin(n*2.64/hz),{
+  buttons:(n%hz<hz*.24?B.rt:0)|(n%(hz*3)>hz?B.lt:0),rt:n%hz<hz*.24?1:0}),hz);
+ return g;
+}
+test('post-input angular measurements are aligned with the new reticle without changing the look model',()=>{
+ for(const hz of [30,60,120,144,165,240,275,360]){
+  const g=lesson(1,2,true,1230);
+  for(let i=0;i<2*hz;i++){
+   const before=g.yaw;
+   g.advance(1/hz,hand(g,.42,.08));
+   close(g.lesson.error,g.getContact().ax*deg,1e-6);
+   assert.ok(g.yaw!==before);
+  }
+  assert.equal(g.lesson.trace.n,traceHz*2);
+ }
+});
+test('all pairs of adjacent precision stops require an actual flick, including the short corrections',()=>{
+ for(let seed=1;seed<=500;seed++)for(let k=0;k<5;k++){
+  const list=routeFor(practiceRun(defaults,0,k,false,seed));
+  for(let i=1;i<list.length;i++)assert.ok(Math.abs(list[i].to-list[i-1].to)>=.48-1e-7);
+ }
+});
+test('time statistics and completed leg counts always use the same sample',()=>{
+ const g=lesson(0);const l=g.lesson;
+ l.elapsed=.18;l.firstStable=true;l.notes[l.leg].settled=58;
+ l.times=[101,222];l.events=3;l.fail=1;g.time=45;
+ const r=sessionResult(g);
+ assert.equal(r.events,3);assert.equal(r.settle,101);assert.equal(r.tail,222);
+ for(const id of [0,1,2,3]){
+  const item=exercise(id,3,true,30108),report=sessionResult(item);
+  assert.equal(item.lesson.times.length,report.events-report.failed);
+  assert.ok(item.lesson.times.every(n=>Number.isFinite(n)&&n>=0));
+ }
+});
+test('finer trace is memory-only, bounded, hand flagged and absent from normal practice and orbit',()=>{
+ assert.ok(!new Drill(defaults).lesson);
+ assert.equal(lesson(labStart).lesson.trace,undefined);
+ const g=exercise(2),tr=g.lesson.trace,r=sessionResult(g);
+ r.group=signature(g.c);assert.ok(validAttempt(r));
+ assert.equal(traceHz,60);assert.equal(tr.n,2700);assert.ok(tr.data.byteLength<=60000);
+ const baked=JSON.stringify(r);
+ for(const k of ['trace','notes','bullets','motionX','stickX','cursor','rx','progress','slice'])assert.ok(!baked.includes('"'+k+'":'));
+ assert.equal(readFrame(tr,-4).i,0);assert.equal(readFrame(tr,99999).i,2699);
+ const a=readFrame(tr,44);
+ assert.ok(a.hand&&a.moving&&a.lx!==0);
+ const m=lesson(1);
+ play(m,.5,make(m.c));assert.ok(!readFrame(m.lesson.trace,12).hand);
+ const alt=lesson(1,1,true,914,{...defaults,stick:1,layout:4});
+ const u=hand(alt,.46,.19,-.72,{ly:.33});
+ play(alt,.32,u);const f=readFrame(alt.lesson.trace,10);
+ close(f.rx,u.st.x,.001);close(f.ry,u.st.y,.001);close(f.lx,u.move.x,.001);close(f.ly,u.move.y,.001);
+ assert.ok(f.rx<0&&f.lx>0);
+});
+test('the display uses this step’s simulated brake and gain, including manual mode and ALC',()=>{
+ for(const raw of [true,false])for(const alc of [0,1]){
+  const g=lesson(1,2,raw,19,{...defaults,alc,zoneModel:1,dead:0,baseDead:0});
+  const u=hand(g,.21);
+  let count=0;
+  for(let i=0;i<105;i++){
+   const previous=g.lesson.trace.n;
+   g.advance(1/240,u);
+   if(g.lesson.trace.n===previous)continue;
+   const f=readFrame(g.lesson.trace,previous);
+   close(f.gain,g.followGain,.001);close(f.brake,g.slow,.001);
+   assert.equal(f.blue,g.influence>.005);
+   if(alc)assert.ok(!f.half);
+   if(f.brake>0||f.gain>0||f.blue)count++;
+  }
+  assert.ok(raw?count===0:count>0);
+ }
+});
+test('replaying every clip at three speeds leaves the route and original result intact',()=>{
+ for(const id of courses.keys()){
+  const g=exercise(id),r=sessionResult(g),l=g.lesson,pb=new Playback(l,r);
+  assert.equal(pb.selected,pb.ranked[0]);const original=JSON.stringify([l.plan,r]);
+  assert.ok(pb.list.length>=4&&pb.list.length<=9);
+  close(pb.list[0].start,0);close(pb.list.at(-1).end,45);
+  for(const [i,s] of pb.list.entries()){
+   if(i>0)close(pb.list[i-1].end,s.start);
+   assert.ok(s.end-s.start<14&&s.end-s.start>=4.39);
+   assert.ok(s.pivot>=s.from&&s.pivot<s.to&&s.rank>=0);
+   const msg=describeLeg(l,s);assert.ok(msg.title&&msg.action&&!msg.fact.includes('NaN'));
+   const z=segmentStats(l,s);close(z.span,s.end-s.start,.009);
+   pb.pick(i);assert.ok(pb.position>=pb.lo&&pb.position<=pb.hi);
+   pb.seek(pb.lo);pb.togglePlay();
+   for(const [rate,step] of [[.5,3],[.25,1.5],[1,6]]){
+    const prev=pb.cursor;assert.equal(pb.rate,rate);pb.tick(.1);close(pb.cursor-prev,step);pb.rateNext();
+   }
+   pb.seek(pb.hi+10);assert.ok(!pb.playing&&pb.position===pb.hi);
+   pb.togglePlay();assert.equal(pb.position,pb.lo);
+   pb.togglePlay();assert.ok(!pb.playing);
+  }
+  assert.equal(JSON.stringify([l.plan,r]),original);
+ }
+});
+test('sections use complete original legs, deterministic moving cover and independent fresh attempts',()=>{
+ let windows=0;
+ for(const id of courses.keys()){
+  const g=exercise(id,3,true,31019,60),l=g.lesson,r=sessionResult(g);
+  const original=JSON.stringify([l.plan,r]),before=JSON.stringify(g.c);
+  for(const s of segments(l)){
+   windows++;
+   for(const rep of [1,2,3]){
+    const copy=repeatOf(g,s,rep),m=copy.lesson;
+    assert.equal(m.plan.length,s.to-s.from);assert.equal(m.slice.pass,rep);
+    assert.ok(!m.trace&&!copy.stats.shots&&!copy.c.targetComp);
+    assert.ok(!copy.mx&&!copy.zoom&&!copy.yaw&&copy.ammo===copy.weapon.capacity);
+    for(let n=0;n<m.plan.length;n++){
+     const a=m.plan[n],b=l.plan[s.from+n];
+     for(const key of ['x','to','duck','nextDuck','rise','hold','sign','index'])assert.equal(a[key],b[key]);
+     close(a.t+s.start,b.t);if(id>=4)assert.ok(!a.shots&&!a.hit&&!a.hits);
+    }
+    play(copy,.12,hand(copy,.18),120);
+    if(id===5)close(copy.targets[0].x,.84*Math.sin((s.start+copy.time)*(.74+copy.lesson.level*.21)),1e-6);
+    if(rep===1){
+     play(copy,copy.duration+1.6,n=>hand(copy,.11,0,.74*Math.sin(n/20),{rt:1,buttons:B.rt}),60);
+     assert.ok(copy.done);assert.ok(!sessionResult(copy));const q=segmentStats(copy.lesson);close(q.span,copy.duration,.008);
+    }
+   }
+  }
+  assert.equal(JSON.stringify([l.plan,r]),original);
+  assert.equal(JSON.stringify(g.c),before);
+ }
+ assert.ok(windows>=30);
+});
+test('switch and peek reports credit the original trigger once, not hits on other bodies or late pellets',()=>{
+ for(const id of [4,5]){
+  const g=lesson(id),l=g.lesson,cue=l.plan[0],body=g.targets[cue.index];
+  const shot={};recordFire(g,shot);recordHit(g,shot,id===4?g.targets[(cue.index+1)%3]:body);
+  assert.equal(l.notes[0].hits,0);assert.equal(l.trace.bullets[0].hit,false);
+  if(id===5){l.ready=true;l.hidden=false;g.mx=cue.sign*1.7}
+  const ok={};recordFire(g,ok);play(g,cue.hold+.14,hand(g));
+  recordHit(g,ok,body);recordHit(g,ok,body);
+  assert.equal(l.notes[0].hits,1);assert.equal(l.notes[1].hits,0);assert.equal(l.trace.bullets[1].hit,true);
+  assert.equal(l.notes[0].fire,2);
+ }
+});
+test('invalid slices, repeats of repeats and different seeds cannot be rehearsed',()=>{
+ const g=exercise(0),s=segments(g.lesson)[0];
+ assert.throws(()=>repeatOf(g,s,4));assert.throws(()=>repeatOf(g,{...s,start:-1}));assert.throws(()=>repeatOf(g,{...s,to:99999}));
+ assert.throws(()=>repeatOf(repeatOf(g,s),s));
+ assert.throws(()=>cloneSegment(practiceRun(defaults,0),g.lesson,s,1));
+});
+test('diagnostics choose the largest actionable deviation, never persist an invalid rehearsal',()=>{
+ const g=lesson(0,2,true),l=g.lesson;
+ for(const [i,a] of l.notes.entries())Object.assign(a,{span:l.plan[i].hold,hand:l.plan[i].hold,on:l.plan[i].hold,settled:100,seen:l.plan[i].hold});
+ const a=l.notes[5];Object.assign(a,{settled:null,on:0,lost:.96,offY:.9,above:.86,longest:.82});
+ const worst=segments(l)[0];assert.equal(worst.pivot,5);
+ assert.equal(describeLeg(l,worst).title,'准星偏高');
+ a.above=0;a.below=.91;assert.equal(describeLeg(l,worst).title,'准星偏低');
+ a.over=true;assert.match(describeLeg(l,worst).title,/越过/);
+ const sample=repeatOf(g,worst);play(sample,12,hand(sample),60);
+ assert.equal(sessionResult(sample),null);assert.equal(segmentStats(sample.lesson).primary,null);
+});
+
+
+test('a different random seed does not imply different visible instructions',()=>{
+ for(const id of [4,5]){
+  const prev={id,level:0,seed:1,score:99,revision:4};
+  const seen=new Map();
+  let duplicate;
+  for(let n=1;n<6000&&!duplicate;n++){
+   const row={...prev,seed:n},value=routeKey(row);
+   if(seen.has(value))duplicate=[seen.get(value),row];
+   seen.set(value,row);
+  }
+  assert.ok(duplicate);assert.equal(advanceLevel(duplicate,id),0);
+  const b={...prev,seed:newRoute(duplicate[0],duplicate[1].seed)};
+  assert.notEqual(routeKey(b),routeKey(duplicate[0]));
+  assert.equal(advanceLevel([b,duplicate[0]],id),1);
+  assert.equal(advanceLevel([b,{...duplicate[0],revision:3}],id),0);
+ }
+ for(let id=0;id<6;id++)for(let level=0;level<=4;level++)for(let seed=2;seed<85;seed++){
+  const a={id,level,seed},b={...a,seed:newRoute(a,seed)};
+  assert.notEqual(a.seed,b.seed);assert.notEqual(routeKey(a),routeKey(b));
+ }
 });

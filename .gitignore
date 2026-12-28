@@ -92,6 +92,7 @@
 !/trainer/Input.cs
 !/trainer/loadout.js
 !/trainer/mastery.js
+!/trainer/debrief.js
 !/trainer/package.json
 !/trainer/qa.js
 !/trainer/range.css

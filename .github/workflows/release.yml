@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.8 -ValidateOnly -Version 5.4.8
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.9 -ValidateOnly -Version 5.4.9
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -117,9 +117,11 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.8 随附独立训练器脉场 2.3。退出游戏并停录，点首页「手柄练枪」。按右杆（RS）或键盘 T 开始猎杀专项，六项各 45 秒。结算可同轨重试、切换补偿和查看建议加练项。
+          跃点 5.4.9 随附独立训练器脉场 2.4。退出游戏并停录，点首页「手柄练枪」。按右杆（RS）或键盘 T 进猎杀专项，选一项练满 45 秒。有效计分后再按 RS 看控杆复盘。
 
-          专项页按 X 试绕靶对照。蓝区暂停额外转向，黄区按手动输入向内加速，内圈按档位和相对角速度改变减速范围。保留键位、分镜和 2.2 对照模式。手感为离线近似，成绩仅供练习。说明见 trainer/README.md 和 trainer/SOURCES.md。
+          橙点标出建议先练的一段。慢放看准星、双杆和三区补偿，按 A 原速连练三次，按 RS 换一条新路线复测。保留原键位和手感选项。短练不计分，详细轨迹只留本轮。
+
+          修正急停点过近、末段回正统计和重复提示路线的升档判断。退出游戏后在本机练习，手感与补偿是离线近似。详见 trainer/README.md 和 trainer/SOURCES.md。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

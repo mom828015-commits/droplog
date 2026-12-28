@@ -40,7 +40,7 @@ try{
  $icons=[IO.File]::Create($tmp)
  try{$icon.Save($icons)}finally{$icons.Dispose();$icon.Dispose();$pen.Dispose();$g.Dispose();$b.Dispose()}
  $embed=@("/r:$core","/r:$forms","/resource:$loader,loader","/resource:$core,Microsoft.Web.WebView2.Core.dll","/resource:$forms,Microsoft.Web.WebView2.WinForms.dll","/resource:$WebSdk/LICENSE.txt,LICENSE-WebView.txt","/resource:$WebSdk/NOTICE.txt,NOTICE-WebView.txt")
- foreach($asset in 'index.html','range.css','anatomy.js','art.js','hardware.js','contact.js','mastery.js','armory.js','catalog.js','sights.js','figure.js','rig.js','controls.js','simulation.js','settings.js','calibration.js','loadout.js','workshop.js','hud.js','arena.js','app.js','three.module.min.js','three.core.min.js','THREE-LICENSE.txt'){
+ foreach($asset in 'index.html','range.css','anatomy.js','art.js','hardware.js','contact.js','mastery.js','debrief.js','armory.js','catalog.js','sights.js','figure.js','rig.js','controls.js','simulation.js','settings.js','calibration.js','loadout.js','workshop.js','hud.js','arena.js','app.js','three.module.min.js','three.core.min.js','THREE-LICENSE.txt'){
   $embed+="/resource:$asset,$asset"
  }
  $name='PulseRange.exe'
