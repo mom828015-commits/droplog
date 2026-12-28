@@ -4,8 +4,8 @@ import {catalog} from './catalog.js';
 const D=Math.PI/180,t=x=>Math.tan(x*D*.5),a=x=>2*Math.atan(x)/D;
 export const optics=['1× 经典','2× 格斗家','3× 游侠','2–4× · 4×','6× 狙击','4–8× · 8×','4–10× · 10×','机械瞄具','1–2× · 1×','2–4× · 2×','4–8× · 4×','4–10× · 4×','6–10× · 6×','6–10× · 10×','1× 全息','1–2× · 2×','双持 · 收束'];
 export const mag=[1,2,3,4,6,8,10,1,1,2,4,4,6,10,1,2,1];
-export const groups=['1× / 机瞄','2×','3×','4×','6×','8×','10×','其他'];
-export const scopeIndex=[0,1,2,3,4,5,6,0,0,1,3,3,4,6,0,1,7];
+export const groups=['1× / 机瞄','2×','3×','4×','6×','8×','10×','希尔被动'];
+export const scopeIndex=[0,1,2,3,4,5,6,0,0,1,3,3,4,6,0,1,0];
 export const zoomSwap={8:15,15:8,9:3,3:9,10:5,5:10,11:6,6:11,12:13,13:12};
 export const isLong=i=>i===4||i===5||i===6||i>=10&&i<=13;
 const close=[7,0,14,8,15,1],medium=[...close,2,9,3],long=[...medium,4,10,5,11,6];
@@ -20,27 +20,83 @@ export function compatible(c,i=c.optic){
  const list=allowed(c);
  return list.includes(i)?i:list.includes(0)?0:list[0];
 }
-export const fov43=c=>c.fovType===0&&c.fov<=110?70*(1+(c.fov-70)*.01375):c.fov;
+// The hip camera rounds its 4:3 reference to a whole degree and stops at
+// 115. The sight camera still responds to the fractional, pre-cap value.
+export const rawFov=c=>Math.min(119,Math.max(70,c.fovType===0&&c.fov<=110?70*(1+(c.fov-70)*.01375):c.fov+(c.fovFine||0)*.001));
+export const fov43=c=>Math.min(115,Math.round(rawFov(c)));
 export function opticAngle(c,i=c.optic){
  const m=mag[i]||1;
  if(i===16)return fov43(c)*.975;
  // Use a different sight line for the long-gun irons.
  const base=i===7&&['SR','AR','MM','LMG'].includes(catalog[c.weapon]?.kind)?55:m===1?60:a(t(70)/m);
- return Math.max(3,base*fov43(c)/70);
+ return Math.max(3,base*rawFov(c)/70);
 }
+export const projectedFov=(c,ratio)=>a(.75*t(fov43(c))/ratio);
 export function viewFov(c,blend=0,i=c.optic){
- const hip=t(fov43(c)),ads=t(opticAngle(c,i));
- return a(.75*hip/(1+(hip/ads-1)*blend));
+ return projectedFov(c,1+(zoomRatio(c,i)-1)*blend);
 }
 export function zoomRatio(c,i=c.optic){return t(fov43(c))/t(opticAngle(c,i))}
 export function opticalScale(c,i=c.optic){
- // Default: compensate for lens geometry relative to a 1x. Optional
- // equal-angle or monitor-distance variants are training choices.
  const z=zoomRatio(c,i);
- return c.scopeMode===1?1/z:c.scopeMode===2?1:c.scopeMode===3?1/(mag[i]||1):zoomRatio(c,0)/z;
+ let k;
+ if(c.scopeMode===0){
+  // Empirical camera model. 0.597 is focal length per half-width
+  // at the measured 119° input. Keep the angular conversion separate
+  // from the player's individual optic scalars and from hip rendering.
+  const ref=.597*t(119)/t(rawFov(c));
+  k=i===16?1/z:ref*t(opticAngle(c,i));
+ }else k=c.scopeMode===1?1/z:c.scopeMode===2?1:c.scopeMode===3?1/(mag[i]||1):zoomRatio(c,0)/z;
+ return k*(c['trim'+i]??1000)*.001;
 }
 export const opticScalar=(c,i=c.optic)=>c.useOptic?c['o'+scopeIndex[i]]*.01:1;
 export const scopeFactor=(c,i=c.optic)=>opticalScale(c,i)*opticScalar(c,i);
+// Full-stick acceleration is added after multiplying the base response.
+export const extraScale=(c,i=c.optic)=>c.scopeMode===0?opticalScale(c,i):scopeFactor(c,i);
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const blend=(a,b,k)=>a+(b-a)*k;
+// An optic consists of glass and two independent angular responses.
+// Cache the trigonometry. Only variable-power transitions recompute the
+// coefficients during a round. No texture or frame allocation on a zoom click.
+export function lensState(c){
+ const ratio=zoomRatio(c),f=scopeFactor(c),e=extraScale(c);
+ return {ratio,x:c.ayaw*f,y:c.apitch*f,tx:c.aextra*e,ty:c.aextraY*e,delay:c.adelay,ramp:c.aramp};
+}
+export class OpticDrive {
+ constructor(c){this.reset(c)}
+ reset(c){
+  this.target=this.active=lensState(c);
+  this.from=null;this.elapsed=0;this.duration=0;this.long=isLong(c.optic);
+ }
+ switchTo(c){
+  this.from=this.active;this.target=lensState(c);this.elapsed=0;
+  this.duration=isLong(c.optic)?.185:c.optic===8||c.optic===15?.14:.155;
+ }
+ step(dt){
+  if(!this.from)return;
+  this.elapsed+=dt;
+  if(this.elapsed+1e-9>=this.duration){this.active=this.target;this.from=null;return}
+  const a=this.from,b=this.target,k=smooth(this.elapsed/this.duration);
+  const ratio=a.ratio*Math.pow(b.ratio/a.ratio,k);
+  // Blend on-screen travel, then project through the moving lens.
+  const x=(1-k)*a.ratio/ratio,y=k*b.ratio/ratio;
+  this.active={ratio,x:a.x*x+b.x*y,y:a.y*x+b.y*y,tx:a.tx*x+b.tx*y,ty:a.ty*x+b.ty*y,
+   delay:blend(a.delay,b.delay,k),ramp:blend(a.ramp,b.ramp,k)};
+ }
+ engage(t){
+  // The receiver starts moving before magnification is visible.
+  const first=this.long?.50:.265;
+  return smooth((t-first)/(1-first));
+ }
+ ratio(t){
+  return t<=0?1:t>=1?this.active.ratio:Math.pow(this.active.ratio,this.engage(t));
+ }
+ response(t){
+  if(t<=0||t>=1)return t;
+  const k=this.engage(t),r=this.active.ratio,screen=r**k;
+  // Equivalent mix weight when the lens and handling change together.
+  return (screen-1)*r/(screen*(r-1)||1);
+ }
+}
 export const ratios=['跟随窗口','16∶9','16∶10','4∶3','5∶4','3∶2','21∶9','32∶9','自定义','1∶1'];
 export const sizes=[
  [],

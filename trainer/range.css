@@ -249,3 +249,53 @@ body[data-view=armory] #tint,body[data-view=trace] #tint{background:radial-gradi
 .modal:has(.binds){width:min(94vw,38em)}.modal:has(.binds) .binds{overflow:auto;min-height:7em}
 .modal:has(.binds) .stacked{flex:none}
 *{scrollbar-color:#46616c #0c181e;scrollbar-width:thin}
+
+.lensbank{margin:17px 4px 6px;color:#a0e7db;font-size:14px;font-weight:650}
+.modal:has(.ratebox){width:min(680px,96vw);padding:clamp(14px,3vw,30px)}
+.ratebox{overflow:auto;max-height:clamp(130px,46vh,540px);border:1px solid #2f4650;border-radius:7px}
+.ratebox table{width:100%;border-collapse:collapse;font-size:clamp(12px,1vw,15px);font-variant-numeric:tabular-nums}
+.ratebox thead{position:sticky;top:0;z-index:1;background:#1b333e;color:#c4d3d7}
+.ratebox th,.ratebox td{padding:7px 8px;white-space:nowrap;border-bottom:1px solid #28414b;text-align:right}
+.ratebox tr th:first-child{text-align:left}
+.ratebox table tbody tr.active{color:#99f4df;background:#183931}
+.ratebox table tbody tr:not(.active):hover{background:#223841}
+
+
+.modal:has(#clipReview){width:min(92vw,53em);padding:1.45em 1.7em;gap:.63em}
+.modal:has(#clipReview) .eyebrow{display:none}
+.modal:has(#clipReview) h2{font-size:1.6em}
+.modal:has(#clipReview) .stacked{grid-template-columns:1.3fr 1fr 1fr .8fr;align-items:stretch}
+.modal:has(#clipReview) .stacked button{font-size:.96em;min-height:3.2em;height:100%;padding:.4em .65em}
+.modal:has(#clipReview) .stacked button:disabled{opacity:.42;cursor:default}
+#clipReview{display:grid;gap:.64em}
+.filmTop,.filmBar{display:flex;align-items:center;gap:1em;justify-content:space-between;font-size:.94em}
+.filmTop button{padding:.55em .87em;border:1px solid #578c85;color:#99f4df;background:#173431;border-radius:.53em;font-weight:700}
+.filmBox{height:clamp(132px,36vh,396px);display:grid;background:#091118;border-radius:.7em;position:relative;overflow:hidden}
+.filmBox video{height:100%;width:100%;position:absolute;inset:0;object-fit:contain;pointer-events:none}
+.filmDrop{position:absolute;inset:0;width:100%;background:#10232d;border:1px dashed #62918e;border-radius:.7em;font-size:1.16em;color:#c3f9ed}
+#clipReview small{font-size:.86em;color:#91aeba;line-height:1.5}
+.filmDrop small{display:block;margin-top:.56em}
+.filmBar input{flex:1;min-width:3em;accent-color:var(--hot)}
+.filmBar output{font-variant-numeric:tabular-nums;color:#92fadd}
+.filmFeedback{min-height:2.85em;line-height:1.46;color:#e3eeef;margin:0}
+@media(max-height:660px){.modal:has(#clipReview){padding:.86em 1em}.filmBox{height:31vh}#clipReview{gap:.45em}}
+
+
+.modal:has(.ratebox){width:min(760px,96vw);padding:clamp(14px,2.1vw,30px);gap:.72em}
+.modal:has(.ratebox) .stacked{flex:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.modal:has(.ratebox) .stacked button{font-size:.98em;min-height:3.4em;height:100%;padding:.4em .68em}
+.modal:has(.ratebox) .eyebrow{display:none}
+.modal:has(.ratebox) .sub{line-height:1.52;margin:0}
+.ratebox{max-height:58vh;min-height:8em;position:relative}
+.ratebox table{font-size:clamp(13px,1.13vw,16px)}
+.ratebox th,.ratebox td{padding:clamp(3px,.7vh,8px) 9px}
+.ratebox thead{box-shadow:0 1px 0 #3e636d}
+.pageHint{color:#9cc1c8;font-size:.87em;align-self:flex-end}
+.filmDrop{text-align:center;transition:background .14s,border-color .14s}
+.filmDrop:hover{background:#173b44;border-color:#8bf5db}
+.filmDrop small{text-align:center}
+@media(max-height:660px){
+ .modal:has(.ratebox){padding:1em;gap:.6em}
+ .modal:has(.ratebox) h2{font-size:1.5em}
+ .ratebox th,.ratebox td{padding:4px 7px}
+}

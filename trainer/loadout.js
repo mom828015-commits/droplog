@@ -70,7 +70,7 @@ export function stepped(c,k,n,range){
 }
 export const matchKeys=['drill','weapon','alt','optic','backup','backupOptic','backupAlt','magLevel','barrel','duration','level','distance','life','body','outfit','stance','botStyle','speed','kick','spread','smoothing','scatter','calibrated','autoReload'];
 export const controlsKeys=['preset','look','zoom','baseCurve','baseDead','alc','dead','outer','moveDead','moveZone','curve','expo','trigger','triggerMode','stick','invert','toggle','crouch','layout','modeTap','yaw','pitch','extra','extraY','delay','ramp','ayaw','apitch','aextra','aextraY','adelay','aramp','standardOptic','useOptic','scopeMode','scale','ascale','assist','adhere','targetComp','meleeComp','compStyle','bubble','near','hipReach','fov','fovType','mouse','vertical','verticalAds','responseCal','cal25','cal50','cal75','autoSprint','sprintHold','assistHip','assistAds','assistHighHip','assistHighAds','vibrate','assistGuide','stickGuide'];
-export const keep=k=>k.startsWith('bind_')||k.startsWith('custom_')||controlsKeys.includes(k)||/^[os]\d$/.test(k);
+export const keep=k=>k.startsWith('bind_')||k.startsWith('custom_')||k.startsWith('trim')||['fovFine','sightRGB','accent','reticle'].includes(k)||controlsKeys.includes(k)||/^[os]\d$/.test(k);
 export const carry=k=>!matchKeys.includes(k);
 export function signature(c){
  const equipment=matchKeys.map(k=>c[k]).join('/');
@@ -80,7 +80,7 @@ export function signature(c){
  const content=JSON.stringify([path(c.weapon,c.alt),path(c.backup,c.backupAlt)]);
  let id=0;
  for(let i=0;i<content.length;i++)id=(Math.imul(id,31)+content.charCodeAt(i))>>>0;
- return ['v2',equipment,input,c.aspect,c.res,c.width,c.height,c.fit,id].join('.');
+ return ['v2.1',equipment,input,c.aspect,c.res,c.width,c.height,c.fit,id].join('.');
 }
 export const steady=(c,ads)=>turnRate(c,{edge:true,x:1,y:0},ads?1:0,9999).x;
 export function measure(c,points,w,h,ads=true,aspect=0){

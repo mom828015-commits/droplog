@@ -5,6 +5,10 @@ import {projectPattern,sprayCone} from './armory.js';
 import {deg,rad} from './controls.js';
 
 export const clock=s=>Math.floor(s/60).toString().padStart(2,'0')+' : '+Math.floor(s%60).toString().padStart(2,'0');
+function markerAt(ctx,x,y,r,color,width){
+ ctx.strokeStyle=color;ctx.lineWidth=width;
+ ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();
+}
 const white='#fff7e7',teal='#8bf5db',hot='#ff7845',coal='rgba(8,20,28,.83)';
 
 export class Sound {
@@ -99,52 +103,134 @@ export class Hud {
   const circle=(x,y,r,color,weight=1)=>{
    c.strokeStyle=color;c.lineWidth=u*weight;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.stroke();
   };
-  const s=g.stats,dotColor=[teal,'#ff6544','#fcff7e'][g.c.accent],rt=g.c.reticle,layout=layoutFor(g.c);
-  const op=g.optic,magnification=mag[op],long=isLong(op),lens=long||magnification>=3;
+  const s=g.stats,rt=g.c.reticle,layout=layoutFor(g.c);
+  const dotColor=g.c.accent===4?'#'+g.c.sightRGB.toString(16).padStart(6,'0'):[teal,'#ff6544','#fcff7e','#ff08dd'][g.c.accent];
+  const op=g.optic,magnification=mag[op],long=isLong(op);
   const stretch=arena.box?.stretch||1,fy=y/Math.tan(arena.cam.fov*rad*.5),fx=x/(Math.tan(arena.cam.fov*rad*.5)*arena.cam.aspect);
-  if(g.zoom>.865&&op!==16){
-   const a=clamp((g.zoom-.865)/.135,0,1),col='#112228d9';
-   c.save();c.globalAlpha=a;
-   if(lens){
-    const r=Math.min(x/stretch,y)*(long?.875:.932);
-    c.save();c.translate(x,y);c.scale(stretch,1);
-    c.beginPath();c.rect(-x/stretch,-y,w/stretch,h);c.moveTo(r,0);c.arc(0,0,r,0,Math.PI*2);
-    c.fillStyle=long?'rgba(5,12,17,.965)':'rgba(8,19,28,.7)';c.fill('evenodd');
-    circle(0,0,r,'#10191f',9);circle(0,0,r-5*u,'#a2b6b8',1.3);
-    circle(0,0,r+8*u,'#455963',long?4:2);
-    const mark=long?.095:.134;
-    for(const sign of [-1,1]){
-     line(sign*r*.056,0,sign*r*.96,0,col,1.16);
-     if(long||sign===1)line(0,sign*r*.056,0,sign*r*.96,col,1.16);
-     line(sign*r*.7,0,sign*r*.99,0,'#162c37',4.4);
-     for(let i=1;i<=(long?7:5);i++){
-      const at=sign*r*i*mark,d=(i%2===0?6.1:3.4)*u;
-      line(at,-d,at,d,col,1.14);
-      if(long||sign===1)line(-d,at,d,at,col,1.14);
+  const ads=op===16?0:clamp((g.zoom-.62)/.33,0,1);
+  if(ads>0){
+   const vm=arena.viewModel,axis=vm.axis;
+   // Render at the dimensions of the *unstretched* frame. Only the final
+   // horizontal transform changes when playing 4:3 on a wider display.
+   const H=h/900,ink='#07141ec7';
+   c.save();c.translate(x,y);c.scale(stretch,1);
+   c.globalAlpha=ads;
+   const arc=(r,from,to,color,px)=>{
+    c.beginPath();c.strokeStyle=color;c.lineWidth=px;c.arc(0,0,r,from,to);c.stroke();
+   };
+   if(long){
+    const r=Math.min(h*.581,x/stretch*.978),size=r*(.62+.38*g.lens.engage(g.zoom));
+    c.save();
+    c.globalAlpha=clamp((g.zoom-.74)/.22,0,1);
+    c.beginPath();c.rect(-x/stretch,-y,w/stretch,h);c.moveTo(size,0);c.arc(0,0,size,0,Math.PI*2);
+    c.fillStyle='#080c12';c.fill('evenodd');
+    for(const [m,col,d] of [[1.01,'#0d1015',.028],[1.027,'#353637',.006],[1.05,'#161a1c',.033],[1.075,'#34383c',.006],[1.099,'#111419',.036],[1.119,'#28292c',.005]]){
+     arc(size*m,0,Math.PI*2,col,Math.max(1,size*d));
+    }
+    for(let i=0;i<36;i++){
+     const a=i*Math.PI/18;
+     arc(size*1.057,a-.018,a+.018,i%3?'#232a2e':'#666665',size*.02);
+     if(i%3===0)arc(size*1.119,a-.065,a+.065,'#424343',size*.007);
+    }
+    arc(size*1.006,2.72,3.68,'#667072',size*.004);
+    arc(size*1.01,-.72,.48,'#4a433b',size*.005);
+    c.restore();
+    // Marks are laid out in original-frame units, before horizontal stretch.
+    // Keep the graduated upper scale separate from the lower drop marks.
+    const ruler=(str,a,b,size,color=white,align='center')=>text(str,a,b,size*H/u,color,align,620);
+    if(rt===0){
+     c.save();c.globalAlpha=ads*.72;
+     const unit=Math.max(.66,1.13*H),step=h*.0362,first=h*.0249;
+     const marker=(px,py)=>markerAt(c,px,py,h*.00455,dotColor,unit);
+     for(const sign of [-1,1]){
+      const end=sign*r*.58;
+      line(sign*5*H,0,end,0,dotColor,unit/u);
+      line(0,sign*5*H,0,sign*r*.36,dotColor,unit/u);
+      for(let i=0;i<6;i++){
+       const at=first+step*i;
+       marker(sign*at,0);if(sign<0&&i<4)marker(0,-at);
+      }
+      for(const a of [0,Math.PI*.5]){
+       const px=sign*r*.589*Math.cos(a),py=sign*r*.385*Math.sin(a);
+       c.beginPath();c.arc(px,py,Math.max(.85,2*H),0,Math.PI*2);c.fillStyle=dotColor;c.fill();
+      }
      }
-     if(long)line(0,sign*r*.72,0,sign*r*.985,'#162c37',4.3);
+     c.restore();
+     c.save();c.shadowColor='#080b17';c.shadowBlur=Math.max(1,H*2);
+     for(let i=0;i<4;i++){
+      const at=h*(.0066+.0068*i);
+      markerAt(c,0,at,h*.0023,dotColor,Math.max(.6,1.05*H));
+      ruler(String(i+2),-10*H,at,7,white,'right');
+     }
+     c.restore();
     }
-    if(long){
-     c.shadowColor='#0d1d29';c.shadowBlur=3;
-     text(g.distance+' m',r*.51,-r*.38,13,teal,'center');
-     text(magnification+'×',-r*.54,-r*.38,14,white,'center');
+    c.shadowColor='#08121f';c.shadowBlur=3;
+    ruler(magnification+'×',-r*.47,r*.045,22);
+    ruler(g.trial?'—':String(g.distance),r*.49,-12*H,17);
+    ruler('米',r*.49,14*H,14);
+    if(op===5||op===10||op===6||op===11||op===12||op===13){
+     ruler('弹药  '+g.ammo,r*.30,r*.52,15,dotColor,'left');
+     ruler('弹匣  '+g.weapon.capacity,r*.30,r*.57,15,dotColor,'left');
     }
-    if(!long&&rt===0){
-     line(-8*u,7*u,0,0,dotColor,1.55);line(8*u,7*u,0,0,dotColor,1.55);
+   }else{
+    const ring=op===9||op===3;
+    if(ring){
+     // The range and power labels move with the physical glass. They do
+     // not follow the crosshair out of the aperture during recoil.
+     const r=axis.z*h*.097;
+     c.save();c.translate(axis.x*h,axis.y*h);
+     circle(0,0,r*.988,'#b6dacc38',1.1);
+     arc(r*.972,3.29,4.14,'#b5eef49c',Math.max(1,1.65*H));
+     arc(r*.975,.36,1.18,'#bbdce264',1.5*H);
+     c.shadowColor='#102027';c.shadowBlur=3;
+     text(magnification+'×',r*.80,-r*.045,15.8*H/u,white,'center',550);
+     c.restore();
     }
-    c.restore();
-   }else if(rt===0){
-    // The physical 1x/2x housing is already in the viewmodel.
-    c.save();c.translate(x,y);c.scale(stretch,1);
-    if(op===14||op===8||op===15){
-     circle(0,0,(op===14?13:19)*u,'#13302dbb',2.65);circle(0,0,(op===14?13:19)*u,dotColor,1.25);
+    if(vm.hasCounter){
+     const p=vm.readout;
+     c.save();c.translate(p.x*h,p.y*h);c.rotate(-vm.current[0].o.rotation.z);
+     text(String(g.ammo).padStart(2,'0'),0,0,16.8,g.ammo>g.weapon.capacity*.26?'#7ce5fa':'#ff8e50','center',750);
+     c.restore();
     }
-    if(magnification===2||op===8){
-     for(const s of [-1,1])line(s*8*u,0,s*32*u,0,dotColor,1.44);
-     line(0,9*u,0,31*u,dotColor,1.42);
-     line(-4*u,20*u,4*u,20*u,dotColor,1.24);
+    if(rt===0){
+     const size=op===14?.018:op===8||op===15?.025:.0298;
+     const r=size*h;
+     if(op===14||op===8||op===15||ring){
+      // Segmented illuminated ring. The center stays on the projection ray.
+      for(const [col,t] of [[ink,2.85],[dotColor,1.36]]){
+       if(!ring)arc(r,0,Math.PI*2,col,t*H);
+       else for(const [a,b] of [[3.82,5.61],[2.69,3.54],[-.40,.46]])arc(r,a,b,col,t*H);
+      }
+     }
+     if(op===2){
+      const thin=Math.max(.7,1.15*H),dot=h*.00214;
+      for(const side of [-1,1]){
+       const x=side*h;
+       line(.0198*x,0,.124*x,0,dotColor,thin/u);
+       line(.075*x,0,.111*x,0,dotColor,3.13*H/u);
+       for(let k=0;k<4;k++){
+        const at=h*(.0198+.01346*k);
+        markerAt(c,side*at,0,dot,dotColor,thin);
+        if(side>0)markerAt(c,0,at,dot,dotColor,thin);
+       }
+      }
+      line(0,.020*h,0,.074*h,dotColor,thin/u);
+     }
+     if(op===1)for(const side of [-1,1]){
+      const edge=side*.083*h;
+      line(side*9*H,0,edge,0,ink,2.5);
+      line(side*9*H,0,edge,0,dotColor,1.03);
+      line(edge*.72,0,edge,0,dotColor,1.65);
+     }
+     if(op===1||ring||op===8||op===15){
+      const len=ring?.042*h:.039*h;
+      line(0,8*H,0,len,ink,2.32);line(0,8*H,0,len,dotColor,1);
+      for(let k=1;k<=2;k++){
+       const v=k/2,j=(3.4+7*v)*H;
+       line(-j,len*v,j,len*v,dotColor,1);
+      }
+     }
     }
-    c.restore();
    }
    c.restore();
   }
@@ -205,14 +291,22 @@ export class Hud {
   const spread=clamp(6*u+Math.tan(sprayCone(g.weapon,g)*rad)*fy,6*u,49*u);
   const dt=g.time-this.hitAt;
   if(rt===2)circle(x,y,spread+7*u,'#faf5decc',1.55);
-  if((rt===0&&(g.zoom<.86||op===16))||rt===3){
+  if((rt===0&&ads<1)||rt===3){
+   c.save();if(!rt)c.globalAlpha=1-ads;
    for(let i=0;i<4;i++){
     const a=i*Math.PI*.5,s=Math.sin(a),k=Math.cos(a);
     line(x+spread*k,y+spread*s,x+(spread+7*u)*k,y+(spread+7*u)*s,'#13292dbb',3.74);
     line(x+spread*k,y+spread*s,x+(spread+7*u)*k,y+(spread+7*u)*s,white,1.72);
    }
+   c.restore();
   }
-  if(rt!==3){circle(x,y,2.08*u,'#091019',1.6);rect(x-u*1.72,y-u*1.72,u*3.44,u*3.44,dotColor,1.72)}
+  if(rt!==3){
+   const r=Math.max(.92,rt===0?u*1.76*(1-ads)+h*(long?.00152:.00203)*ads:u*1.76);
+   c.save();c.translate(x,y);c.scale(stretch,1);
+   c.beginPath();c.arc(0,0,r,0,Math.PI*2);
+   c.strokeStyle='#040d15c4';c.lineWidth=Math.max(1,u*1.18);c.stroke();
+   c.fillStyle=dotColor;c.fill();c.restore();
+  }
   if(dt<.155){
    const d=(10+dt*32)*u;
    for(const a of [-1,1])for(const b of [-1,1]){
@@ -229,6 +323,28 @@ export class Hud {
    text((g.overheat?'散热  ':g.weapon.manual?'上箭  ':'换弹  ')+g.reload.toFixed(1)+'s',x,y+116*u,12,white,'center');
   }
   const pad=24*u;
+  if(g.trial){
+   const v=g.trial,ready=v.ready,tag=g.zoom>.5?optics[g.optic]:'腰射';
+   const hint=ready?(v.x>0?'右转':'左转')+'　'+v.arc.toFixed(0)+'° / 360°':v.hint||'水平推满视角摇杆';
+   const y0=pad+20*u,edge=x-282*u;
+   rect(edge,pad,564*u,86*u,coal,10);
+   for(const [dx,label,value,col] of [
+    [-211,tag,'空场试转',white],[-75,'有效推杆',(v.r*100).toFixed(1)+'%',white],
+    [64,'水平转速',Math.abs(v.x).toFixed(1)+'°/s',teal],[206,'上一圈',v.lap?v.lap.toFixed(3)+' s':'—',white]
+   ]){
+    text(label,x+dx*u,y0,13,'#bad2d7','center');
+    text(value,x+dx*u,y0+30*u,22,col,'center');
+   }
+   for(const m of [-143,-4,136])line(x+m*u,y0-6*u,x+m*u,y0+41*u,'#52656b');
+   rect(edge+16*u,pad+74*u,532*u,4*u,'#42525a',2);
+   if(v.arc>.1)rect(edge+16*u,pad+74*u,532*u*(v.arc/360),4*u,teal,2);
+   rect(x-183*u,pad+96*u,366*u,35*u);
+   text(hint,x,pad+114*u,15,ready?teal:white,'center');
+   const controls=labelKey(layout.aim)+' 瞄准　'+(zoomSwap[op]!=null?labelKey(layout.sprint)+' 切倍率　':'')+'Back 归零　菜单 / Esc 返回';
+   rect(edge,h-pad-52*u,564*u,52*u,coal,8);
+   text(controls,x,h-pad-25*u,15,white,'center');
+   return;
+  }
   rect(x-173*u,pad,346*u,60*u);
   text('命中率',x-116*u,pad+16*u,12,'#b9cece','center');
   text(s.shots?Math.round(100*s.hits/s.shots)+'%':'—',x-116*u,pad+40*u,22,teal,'center');

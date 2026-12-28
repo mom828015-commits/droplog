@@ -34,11 +34,21 @@
   cmd('save');go(B.a);cmd('next:look');ok(c.look===5,'adjust');cmd('load');go(B.a);ok(c.look===4,'save and restore slot');
   send('narrow');await wait(370);cmd('tab:4');await shot('narrow');
   log('small '+innerWidth+'x'+innerHeight+' columns '+all('.tabs,.line').map(e=>e.scrollWidth-e.clientWidth).reduce((x,y)=>Math.max(x,y),0));
+  cmd('film:1');
+  const fc=a.clip();
+  ok(fc.ads&&fc.accept.disabled&&fc.video.muted&&fc.video.volume===0,'clip defaults to silent and no acceptance');
+  go(B.y);ok(!fc.ads&&fc.accept.disabled,'Y changes tested camera and rejects previous proposal');
+  fc.load(new File(['broken'],'clip.notvideo'));ok(!fc.url&&fc.accept.disabled,'invalid extension rejected');
+  fc.load(new File(['broken'],'clip.mp4'));ok(await waitFor(()=>!fc.url)&&fc.accept.disabled,'undecodable clip releases object URL');
+  await shot('filmSmall');go(B.b);
+  ok(!a.clip()&&fc.closed&&!fc.video.getAttribute('src'),'close releases local source and callbacks');
   go(B.b);await shot('small');go(B.ls);await shot('armSmall');cmd('bench:trace');await shot('markSmall');go(B.b);go(B.b);
   cmd('drill:0');cmd('start');a.forcePlay();
   ok(await waitFor(()=>a.view()==='run'),'opening countdown');
   await wait(1280);await shot('play');log('fps measured '+a.elapsed());go(B.b);ok(a.view()==='pause','pause and release');
-  go(B.y);go(B.b);ok(a.view()==='pause','return from pause settings');
+  go(B.y);
+  const paused=a.g();cmd('spin');ok(a.g()===paused&&!a.g().trial&&a.view()==='settings','bench cannot replace paused drill');
+  go(B.b);ok(a.view()==='pause','return from pause settings');
   cmd('home');send('wide');await wait(300);
   cmd('drill:2');cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');
   const h=a.g(),b=a.blank(),keys=new Set(),u=a.play(b,c,keys,keys);
@@ -70,7 +80,7 @@
   cmd('tab:4');for(let i=0;i<16&&c.optic!==1;i++)cmd('next:optic');ok(c.optic===1,'2x selected from compatible list');cmd('ads');
   const meter=all('#turnForm input')[1];meter.value='3000';meter.dispatchEvent(new Event('input',{bubbles:true}));
   const prevScale=c.ascale,saved=c.o0;cmd('accepttime');
-  ok(c.ascale===prevScale&&c.o0===saved&&c.o1!==235,'one scope calibrated without changing adjacent settings');
+  ok(c.ascale===prevScale&&c.o0===saved&&c.o1===235&&c.trim1!==1000,'one scope calibrated without changing adjacent settings');
   go(B.b);cmd('drill:4');
   a.link({...device,buttons:B.a,edge:B.a});
   ok(await waitFor(()=>a.view()==='count',1300),'A launches drill');
@@ -207,6 +217,56 @@
   ok(arena.r.info.memory.geometries<760&&arena.r.info.memory.textures<115,'bounded geometry and texture allocation');
   cmd('video');cmd('confirmreset');go(B.b);
 
+  // Rehearse the standard -> advanced (zero values) -> standard route.
+  a.link(device);go(B.y);cmd('tab:0');
+  const sample={gamepad_aim_speed:3,gamepad_aim_speed_ads_0:1,gamepad_look_curve:4,
+   gamepad_use_per_scope_ads_settings:0,gamepad_use_per_scope_sensitivity_scalars:1,
+   gamepad_custom_enabled:0,gamepad_custom_hip_yaw:0,gamepad_custom_ads_yaw:0,gamepad_custom_deadzone_out:.01,
+   cl_fovScale:1.7,sightRGB:0xff08dd,screenWidth:1920,screenHeight:1440};
+  for(let i=0;i<8;i++){
+   sample['gamepad_ads_advanced_sensitivity_scalar_'+i]=[2.1,2.3,2.3,2.3,2.8,2.8,2.8,2.8][i];
+   sample['gamepad_aim_speed_ads_'+i]=[1,2,2,2,2,2,3,3][i];
+  }
+  for(const field of ['ads','hip'])for(const n of ['yaw','pitch','turn_yaw','turn_pitch','turn_delay','turn_time'])sample['gamepad_custom_'+field+'_'+n]=0;
+  a.previewProfile(sample);await shot('import42');go(B.a);
+  ok(c.look===4&&c.zoom===2&&c.useOptic&&!c.standardOptic&&!c.alc&&c.accent===4&&c.sightRGB===0xff08dd,'4-2 independent switches and RGB');
+  cmd('tab:3');ok(q('[data-slider="yaw"]').disabled&&q('[data-slider="yaw"]').value==='0','dormant zero preserved in UI');
+  cmd('next:alc');ok(!c.yaw&&!c.ayaw&&c.outer===1,'actual advanced bank');cmd('scopes:1');
+  ok(q('.tabs .active')?.dataset.setting==='useOptic','advanced optic entry');
+  q('#toast').classList.remove('show');await shot('scopes42');cmd('tab:3');cmd('next:alc');ok(c.yaw===240&&c.ayaw===60&&c.o2===230,'return to normal with scope values');
+  cmd('tab:0');cmd('scopes:0');ok(q('.tabs .active')?.dataset.setting==='standardOptic','normal optic entry');
+  a.set('weapon',7);a.set('optic',2);cmd('audit');
+  ok(q('.ratebox tr.active')?.textContent.includes('42.4'),'calibrated 3x in rate preview');await shot('rates');
+  const historySize=a.history().length;
+  cmd('spin');a.link({...device,rx:1,rt:1,buttons:B.rt});
+  ok(await waitFor(()=>a.g()?.trial?.lap>0)&&Math.abs(a.g().trial.lap-360/460)<.001,'bench measures actual horizontal revolution');
+  ok(a.g().targets.length===0&&a.g().stats.shots===0,'bench ignores combat');
+  a.link({...device,rx:1,lt:1,buttons:B.lt});await wait(790);
+  ok(a.g()?.zoom===1&&Math.abs(a.g().trial.x-42.43)<.15&&a.g().trial.lap===0,'bench resets on ADS');
+  await shot('spin');a.link(device);cmd('pause');
+  ok(a.view()==='settings'&&!a.g()&&a.history().length===historySize,'bench exits to settings without saving');
+  cmd('film:1');await shot('film');go(B.b);
+  a.set('weapon',20);a.set('optic',5);cmd('audit');
+  const table=q('.ratebox'),activeRow=q('tr.active'),r0=table.getBoundingClientRect(),r1=activeRow.getBoundingClientRect();
+  ok(r1.bottom<=r0.bottom+2&&r1.top>=r0.top+1,'long table opens at selected optic');
+  go(B.lb);await wait(140);ok(table.scrollTop<=1,'LB starts at short optics');
+  go(B.rb);await wait(140);ok(table.scrollTop+table.clientHeight+2>=table.scrollHeight,'RB reveals longest optics');
+  go(B.b);go(B.b);
+  a.set('drill',2);a.set('body',0);a.set('duration',3);a.set('botStyle',3);a.set('assistGuide',0);a.set('stickGuide',0);
+  for(const [gun,lens,range,name] of [[0,0,9,'one'],[1,1,4,'bruiser'],[7,2,4,'ranger'],[5,9,4,'circle2'],[5,3,4,'circle4'],[20,10,6,'long4'],[20,5,10,'long8'],[1,14,9,'holo'],[1,8,9,'holo12'],[0,7,9,'iron']]){
+   a.set('weapon',gun);a.set('optic',lens);a.set('distance',range);
+   a.link(device);cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');
+   if(lens===2)await shot('hip42');
+   a.link({...device,lt:1,buttons:B.lt});
+   ok(await waitFor(()=>a.g()?.zoom>.998&&a.g().optic===lens&&arena.viewModel.current[0]?.optic===lens,1800),'visible ADS '+name);
+   await shot(name);
+   if(lens===9){
+    const m=arena.viewModel.current[0].sight;
+    a.g().switchOptic();await wait(240);
+    ok(a.g().optic===3&&arena.viewModel.current[0].sight===m&&!a.g().lens.from,'variable power reuses physical frame');
+   }
+   cmd('pause');cmd('home');a.link(device);
+  }
   ok(q('#failure').hidden,'no uncaught render failure');
   log('PASS '+n);
  }catch(e){log('FAILED '+String(e)+' '+String(e.stack));try{await shot('error')}catch{}}

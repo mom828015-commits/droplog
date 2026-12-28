@@ -1,8 +1,8 @@
 import * as T from './three.module.min.js';
-import {rad,clamp,mix,viewFov} from './controls.js';
+import {rad,clamp,mix} from './controls.js';
 import {defaults} from './controls.js';
 import {allocate,place} from './anatomy.js';
-import {viewport} from './sights.js';
+import {viewport,projectedFov} from './sights.js';
 import {Viewmodel,inspectModel} from './hardware.js';
 import {createSuit} from './rig.js';
 import {dark,metal,coal,cream,hot,mint,boxGeo,sphereGeo,geo,mat,add,group,block,ball,cylinder,hoop,rod,bake,shadow,sign,panel} from './art.js';
@@ -373,7 +373,7 @@ export class Arena {
   if(game){
    cam.position.set(game.mx,game.eye,game.mz);
    cam.rotation.set(game.pitch,-game.yaw,-game.vx*.0019,'YXZ');
-   cam.fov=viewFov(game.c,game.zoom);
+   cam.fov=projectedFov(game.c,game.lens.ratio(game.zoom));
    this.s.fog.density=game.base>72?.00255:.0052;
    this.guys.forEach((o,i)=>o.pose(game.targets[i],time,cam.position));
   }else{

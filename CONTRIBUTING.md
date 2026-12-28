@@ -20,6 +20,8 @@
 
 `tests/requeue.js` 覆盖中英文和繁体标签、开场个人栏、单局换模式、干扰项、跨局边界和分行净分。在添加别名时保留队友、挑战和昵称冲突的反例。
 
+录像校准测试应使用合成画面或经许可的本地测试文件。保留稳定转速、换向、丢帧、静止和不同视野的回归检查，不要提交个人录像或本机路径。
+
 修改控制器、瞄具或武器时，请在 [trainer/SOURCES.md](trainer/SOURCES.md) 更新证据与估算范围。保留旧版手感方案的迁移、两套档位、换镜切枪、交错输入、横纵比和校准的回归用例。仓库仅接收来源和再分发许可明确的美术资产，不加入游戏文件、账号信息或用户截图。更新训练器版本时也要更新主程序和发布脚本的版本、文件摘要检查。
 
 ## 逐局 RP 测试
@@ -82,14 +84,14 @@ node --test ./trainer/verify.mjs
 ./trainer/build.ps1 -Output .
 ./src/build.ps1 -WithTrainer -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.4.5
+./release.ps1 -Repository owner/droplog -Tag v5.4.6
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.4.5
-git push origin v5.4.5
+git tag v5.4.6
+git push origin v5.4.6
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

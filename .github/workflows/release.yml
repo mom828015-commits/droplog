@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.5 -ValidateOnly -Version 5.4.5
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.6 -ValidateOnly -Version 5.4.6
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -117,9 +117,9 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          5.4.5 随附脉场 2.0。完整解压后，先退出游戏并停录，再从跃点的「手柄练枪」或 PulseRange.exe 启动。首页按左杆进入 29 件武器、12 种备用练习模式的武器库。按 Y 设置普通档位、高级视角、分镜、按键和画幅。
+          5.4.6 随附脉场 2.1。完整解压，先退出游戏并停录，再从跃点的「手柄练枪」或 PulseRange.exe 启动。按 Y 进入「瞄准镜」，可以在空场试转、核对满杆和半杆速度。原有按键布局保留。
 
-          新增手柄按键向导、气泡读数、三种体型的白模、转速与个人截图校准。16 件基础武器采用趋势拟合，13 件按参数估算。训练场与游戏独立运行。数据、校准和限制请看压缩包内的 trainer/README.md 和 trainer/SOURCES.md。
+          调整了开镜、变倍、镜框和分划。修正旧档导入备用高级速度全零时的误填。支持在本机用静音靶场录像测转速，确认后只应用到腰射或所选镜头。已用一组 4–2 线性数据校对 1×、2×、3×、4×、8× 的水平满杆速度。6×、10× 按模型估算，手柄与补偿表现受设备和设置影响。使用方法和限制见 trainer/README.md 和 trainer/SOURCES.md。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

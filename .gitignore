@@ -80,6 +80,7 @@
 !/trainer/armory.js
 !/trainer/art.js
 !/trainer/build.ps1
+!/trainer/calibration.js
 !/trainer/catalog.js
 !/trainer/contact.js
 !/trainer/controls.js

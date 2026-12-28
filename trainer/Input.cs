@@ -11,9 +11,9 @@ using System.Collections.Generic;
 
 [assembly: AssemblyTitle("脉场 · Pulse Range")]
 [assembly: AssemblyProduct("脉场 / PULSE RANGE")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
-[assembly: AssemblyInformationalVersion("2.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyInformationalVersion("2.1.0")]
 
 static class EntryPoint {
     internal static byte[] Asset(string key){
@@ -157,6 +157,12 @@ static class ProfileSettings {
             using(var sr=new StreamReader(stream)){
                 for(string line;(line=sr.ReadLine())!=null;){
                     if(line.Length>128)continue;
+                    var rgb=Regex.Match(line.Trim(),"^reticle_color\\s+\"([0-9]{1,3}) ([0-9]{1,3}) ([0-9]{1,3})\"$");
+                    if(rgb.Success){
+                        int r=int.Parse(rgb.Groups[1].Value),g=int.Parse(rgb.Groups[2].Value),b=int.Parse(rgb.Groups[3].Value);
+                        if(r<=255&&g<=255&&b<=255)result["sightRGB"]=(r<<16)|(g<<8)|b;
+                        continue;
+                    }
                     var m=Regex.Match(line.Trim(),"^([a-zA-Z0-9_]+)\\s+\"?([0-9]{1,4}(?:\\.[0-9]{1,10})?)\"?$");
                     double v;
                     if(m.Success&&Regex.IsMatch(m.Groups[1].Value,Fields)&&Double.TryParse(m.Groups[2].Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out v))result[m.Groups[1].Value]=v;

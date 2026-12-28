@@ -1,5 +1,5 @@
 import {clamp,mix,rad,deg,turnRate,syncConfig} from './controls.js';
-import {compatible,zoomSwap,zoomRatio} from './sights.js';
+import {compatible,zoomSwap,OpticDrive} from './sights.js';
 import {weapons,weaponFor,trajectory,arrowDrop,recoilStep,sprayCone,spreadOffset,damage} from './armory.js';
 import {allocate,place,ray} from './anatomy.js';
 import {findContact,assistStep} from './contact.js';
@@ -25,7 +25,7 @@ export class Drill {
   this.slots=[c.weapon,c.backup===c.weapon?(c.weapon+1)%weapons.length:c.backup];
   this.slotOptics=[this.c.optic,c.backupOptic];this.slotAlt=[this.c.alt,c.backupAlt];
   this.spec=weaponFor(this.c);
-  this.adsHold=0;this.stickX=0;this.stickY=0;this.eyeSpeed=0;this.spin=0;this.power=0;
+  this.lens=new OpticDrive(this.c);this.adsHold=0;this.stickX=0;this.stickY=0;this.eyeSpeed=0;this.spin=0;this.power=0;
   this.savedEnergy=0;this.cool=0;this.loadHold=0;this.swapTotal=1;this.loadTotal=1;
   this.slow=0;this.helpTime=0;this.turnHelp=0;this.tipHelp=0;this.helpArc=0;this.influence=0;this.meleeTime=0;
   this.clearTrigger();
@@ -136,19 +136,50 @@ export class Drill {
   this.eye=1.62+this.my-this.crouch*.53;
   this.walk+=this.speedNow*dt*1.9;
  }
+ // A private, target-free bench uses the same sampled stick, optics and
+ // angular integrator as a live drill. It never records a score.
+ startTrial(){
+  this.duration=this.left=0;this.targets.length=0;this.pitch=this.yaw=0;
+  this.hold=this.adsHold=0;
+  this.trial={key:-2,x:0,r:0,sign:0,arc:0,elapsed:0,lap:0,laps:0,ready:false,hint:''};
+ }
+ trialStep(st,edge,speed,dt){
+  const v=this.trial,z=this.zoom===1,key=z?this.optic:-1;
+  const transition=this.lens.from||this.zoom>0&&!z;
+  const delay=z?this.c.adelay+this.c.aramp:this.c.delay+this.c.ramp;
+  const hold=z?this.adsHold:this.hold;
+  const sign=Math.sign(speed);
+  v.x=speed;v.r=st.r;
+  if(v.key!==key){v.key=key;v.lap=v.laps=0}
+  const hint=transition?'等待倍率稳定':!edge?'水平推满视角摇杆':Math.abs(st.y)>.10?'稍微放平摇杆':hold<delay+dt*1000-1e-6?'正在加速':Math.abs(speed)<.01?'水平转速为零':'';
+  if(hint||sign!==v.sign){v.arc=v.elapsed=0;v.sign=sign}
+  v.ready=!hint;v.hint=hint;
+  if(!v.ready)return;
+  v.arc+=Math.abs(speed)*dt;v.elapsed+=dt;
+  if(v.arc+1e-8>=360){
+   v.arc=Math.max(0,v.arc-360);
+   const remainder=v.arc/Math.abs(speed);
+   v.lap=v.elapsed-remainder;v.elapsed=remainder;v.laps++;
+  }
+ }
  getContact(){return findContact(this)}
  look(u,dt){
   const c=this.c,st=u.st,ct=this.getContact();
   this.current=ct?.b||null;
   const help=assistStep(this,u,ct,dt);
   const flip=this.stickX*st.x+this.stickY*st.y<-.22;
-  this.hold=st.edge?(flip?0:this.hold)+dt*1000:0;
-  this.adsHold=st.edge&&this.zoom>0?(flip?0:this.adsHold)+dt*1000:0;
+  // Hold the rim over tiny contact noise, release on a genuine deflection.
+  // No buffering of central motion. A direction reversal starts a new ramp.
+  const edge=st.edge||(!flip&&this.hold>0&&st.r>=.981);
+  const blocked=help.extraFactor<.35;
+  this.hold=edge&&!blocked?(flip?0:this.hold)+dt*1000:0;
+  this.adsHold=edge&&!blocked&&this.zoom>0?(flip?0:this.adsHold)+dt*1000:0;
   this.stickX=st.x;this.stickY=st.y;
-  const rate=turnRate(c,st,this.zoom,this.hold,dt*1000,this.adsHold,help.extraFactor);
+  const rate=turnRate(c,edge===st.edge?st:{...st,edge},this.lens.response(this.zoom),this.hold,dt*1000,this.adsHold,blocked?0:help.extraFactor,this.lens.active);
   const hx=rate.x*rad*help.friction+help.x,hy=rate.y*rad*help.friction+help.y;
   this.yaw=normal(this.yaw+hx*dt);this.pitch=clamp(this.pitch+hy*dt,-1.49,1.49);
   this.spin=Math.hypot(hx,hy)*deg;
+  if(this.trial)this.trialStep(st,edge,hx*deg,dt);
   if(ct){
    this.stats.active+=dt;if(ct.on)this.stats.track+=dt;
    this.stats.aim+=Math.min(45,Math.hypot(ct.ax,ct.ay)*deg)*dt;
@@ -163,7 +194,7 @@ export class Drill {
  }
  setupGun(){
   const c=this.c;c.weapon=this.gun;c.alt=this.slotAlt[this.slot];c.optic=compatible(c,this.slotOptics[this.slot]);
-  this.optic=c.optic;this.slotOptics[this.slot]=this.optic;syncConfig(c);
+  this.optic=c.optic;this.slotOptics[this.slot]=this.optic;syncConfig(c);this.lens.reset(c);
   this.spec=weaponFor(c);this.rounds[this.gun]=Math.min(this.ammo,this.weapon.capacity);
   this.clearTrigger();this.adsHold=0;this.series=0;this.power=0;this.savedEnergy=0;
   this.bloom=0;this.lastShot=-5;this.nextShot=0;
@@ -186,7 +217,7 @@ export class Drill {
  switchOptic(){
   const op=zoomSwap[this.optic];
   if(op==null)return;
-  this.c.optic=this.optic=op;this.slotOptics[this.slot]=op;syncConfig(this.c);this.adsHold=0;
+  this.c.optic=this.optic=op;this.slotOptics[this.slot]=op;syncConfig(this.c);this.lens.switchTo(this.c);
   this.fx.push({kind:'zoom'});
  }
  switchMode(){
@@ -375,15 +406,17 @@ export class Drill {
  advance(dt,u){
   if(this.done||dt<=0)return;
   if(u.adsTap&&this.c.toggle)this.adsOn=!this.adsOn;
-  if(u.swap)this.swap();
-  if(u.switchMode)this.switchMode();
-  if(u.melee)this.melee(u);
-  if(this.c.modeTap&&u.reloadHold){this.loadHold+=dt;if(this.loadHold>.26)this.startReload()}else{this.loadHold=0;if(!this.c.modeTap&&u.reload)this.startReload()}
-  if(u.tap)this.buffer=this.weapon.burst>1?.165:.09;
+  if(!this.trial){
+   if(u.swap)this.swap();
+   if(u.switchMode)this.switchMode();
+   if(u.melee)this.melee(u);
+   if(this.c.modeTap&&u.reloadHold){this.loadHold+=dt;if(this.loadHold>.26)this.startReload()}else{this.loadHold=0;if(!this.c.modeTap&&u.reload)this.startReload()}
+   if(u.tap)this.buffer=this.weapon.burst>1?.165:.09;
+  }
   const up=this.c.toggle?this.adsOn:u.aim;
   if(u.zoomTap&&(this.zoom>.32||up))this.switchOptic();
-  if(u.pointer){
-   const m=.00148*this.c.mouse*.01/mix(1,zoomRatio(this.c),this.zoom);
+  if(u.pointer&&!this.trial){
+   const m=.00148*this.c.mouse*.01/this.lens.ratio(this.zoom);
    this.yaw=normal(this.yaw+u.pointer.x*m);this.pitch=clamp(this.pitch-u.pointer.y*m,-1.49,1.49);
   }
   const count=Math.max(1,Math.ceil(Math.min(.067,dt)*240)),step=Math.min(.067,dt)/count;
@@ -395,7 +428,8 @@ export class Drill {
     continue;
    }
    this.left=this.duration?Math.max(0,this.duration-this.time):this.time;
-   this.prepare(step,u,up);
+   this.lens.step(step);this.prepare(step,u,up);
+   if(this.trial){this.look(u,step);continue}
    const previousEye=this.eye;
    this.move(u,step,i===0);this.eyeSpeed=clamp((this.eye-previousEye)/step,-12,12);
    for(const b of this.targets)this.stepBot(b,step);

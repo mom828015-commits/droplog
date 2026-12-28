@@ -52,19 +52,26 @@ export function assistStep(g,u,ct,dt){
  const input=clamp(Math.max(s.r/.03,u.move.r/.15),0,1);
  // No positional snapping. Relative motion, including one's own lateral
  // movement, drives this component, and a stationary pair produces zero.
- const strength=w*band(input),manual=1-band((s.r-.6)/.38)*.72;
+ const strength=w*band(input),rim=band((s.r-.68)/.30);
+ // Preserve slowdown on a full sweep, while leaving the player free to
+ // turn away. Predict no future positions and never use positional error
+ // to steer. Fast relative crossings fade instead of pulling the camera.
  const relative=ct?Math.hypot(ct.omega,ct.vomega):0;
- const gate=1-.4*band((relative-1.35)/1.9);
- const friction=1-c.assist*.01*strength*manual*gate;
- const rotate=strength*c.adhere*.01*manual*gate;
+ const boundary=mix(.96,.49,g.zoom);
+ const gate=1-band((relative-boundary*.84)/(boundary*1.10));
+ // At the center of an ordinary ADS crossing the configured slowdown
+ // also applies at the rim. Hip sweeps retain some breakaway speed.
+ const friction=1-c.assist*.01*strength*(1-.16*rim*(1-g.zoom))*(.7+.3*gate);
+ const oppose=ct&&s.x*ct.omega<0?band((Math.abs(s.x)-.12)/.58):0;
+ const rotate=strength*c.adhere*.01*(1-.76*rim)*(1-.68*oppose)*gate;
  const x=rotate&&ct?clamp(ct.omega,-3.3,3.3)*rotate:0;
  const y=rotate&&ct?clamp(ct.vomega,-1.85,1.85)*rotate*.72:0;
- g.guided=!!(strength>.001&&(c.adhere||c.assist));
+ g.guided=!!(strength>.001&&(rotate>.0001||c.assist));
  g.contact=ct;
  g.influence=strength;g.slow=1-friction;
  g.turnHelp=x;g.tipHelp=y;
  g.helpState=!c.targetComp?'补偿关闭':!u.hasPad||u.pointer?'手柄未接管':!ct?'等待目标':ct.b.plate?'圆靶无补偿':
   ct.env.normalScale<=.001?'普通 8 档无补偿':ct.env.adsScale<=.001?'狙击镜无补偿':ct.env.enabled<=.001?'当前姿态关闭':ct.env.reach<=.001?'距离范围外':ct.err>=1?'气泡外':!input?'等待摇杆输入':g.guided?'气泡内':'无补偿';
  if(g.guided){g.helpTime+=dt;g.helpArc+=Math.hypot(x,y)*dt*deg}
- return {friction,x,y,extraFactor:1-strength*.81*clamp((c.assist+c.adhere)/60,0,1)};
+ return {friction,x,y,extraFactor:1-strength*clamp((c.assist+c.adhere)/46,0,1)};
 }

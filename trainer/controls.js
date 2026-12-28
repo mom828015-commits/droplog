@@ -1,11 +1,11 @@
 // Pulse Range. Angular velocity is in degrees/s, ramp times in ms.
-import {optics,mag,scopeIndex,scopeFactor,viewFov,compatible,matchResolution,setRatio,solutions,resolutionList} from './sights.js';
+import {optics,mag,scopeIndex,scopeFactor,extraScale,viewFov,rawFov,compatible,matchResolution,setRatio,solutions,resolutionList} from './sights.js';
 import {catalog} from './catalog.js';
 export {optics,mag,viewFov,scopeFactor};
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t;
 export const rad=Math.PI/180,deg=180/Math.PI;
 export const B={up:1,down:2,left:4,right:8,start:16,back:32,ls:64,rs:128,lb:256,rb:512,a:4096,b:8192,x:16384,y:32768,lt:65536,rt:131072};
-export const options=['4–3 线性','4–1 分镜','4–2 线性','4–3 经典','自定义','3–3 经典','5–4 线性','4–4 经典','4–3 线性 · 小死区','6–4 线性'];
+export const options=['4–3 线性','4–1 分镜','4–2 线性','4–3 经典','自定义','3–3 经典','5–4 线性','4–4 经典','4–3 线性 · 小死区','6–4 线性','4–2 线性 · 分镜'];
 export const curves=['线性','传统','稳定','高速','精细瞄准','自定义'];
 // Public controller measurements. See SOURCES.md. Normal and ADS have independent
 // yaw/pitch, extra yaw/pitch, delay and acceleration duration. These are estimates.
@@ -15,17 +15,17 @@ export const hip=[
 export const ads=[
  [35,35,20,0,50,500],[60,50,35,35,0,500],[110,75,30,30,250,1000],[150,80,0,0,0,0],
  [200,90,0,0,0,0],[450,300,0,0,0,0],[500,500,0,0,0,0],[500,500,0,0,0,0]];
-const presetTable=[[4,3,0,0],[4,1,0,0],[4,2,0,0],[4,3,1,6],null,[3,3,1,6],[5,4,0,0],[4,4,1,6],[4,3,0,6],[6,4,0,0]];
+const presetTable=[[4,3,0,0],[4,1,0,0],[4,2,0,0],[4,3,1,6],null,[3,3,1,6],[5,4,0,0],[4,4,1,6],[4,3,0,6],[6,4,0,0],[4,2,0,0]];
 export const actions=['aim','fire','hop','slide','reload','swap','sprint','melee','switchMode'];
 export const pads=['lt','rt','a','b','x','y','ls','rs','lb','rb','up','down','left','right'];
 export const defaults={
- preset:0,look:4,zoom:3,dead:0,outer:1,moveDead:12,curve:0,expo:0,trigger:8,stick:0,invert:0,toggle:0,crouch:0,layout:0,
+ preset:0,look:4,zoom:3,dead:0,outer:2,moveDead:12,curve:0,expo:0,trigger:8,stick:0,invert:0,toggle:0,crouch:0,layout:0,
  yaw:240,pitch:200,extra:220,extraY:0,delay:0,ramp:300,ayaw:110,apitch:75,aextra:30,aextraY:30,adelay:250,aramp:1000,
  useOptic:0,scale:100,ascale:100,assist:30,adhere:30,fov:110,optic:0,
  drill:0,weapon:0,duration:1,level:1,volume:35,dynamic:1,quality:1,fps:0,reticle:0,device:0,mouse:100,
  leftOffsetX:0,leftOffsetY:0,rightOffsetX:0,rightOffsetY:0,autoReload:1,kick:100,record:1,spread:100,
- distance:0,speed:100,life:0,accent:0,autoNext:0,shotDisplay:1,botStyle:0,
- version:2,alc:0,baseCurve:0,baseDead:0,standardOptic:0,scopeMode:0,triggerMode:1,moveZone:0,
+ distance:0,speed:100,life:0,sightRGB:0xff08dd,accent:0,autoNext:0,shotDisplay:1,botStyle:0,
+ version:2,fovFine:0,alc:0,baseCurve:0,baseDead:0,standardOptic:0,scopeMode:0,triggerMode:1,moveZone:0,
  targetComp:1,meleeComp:1,assistHip:1,assistAds:1,assistHighHip:1,assistHighAds:1,compStyle:0,bubble:100,assistGuide:0,near:30,hipReach:33,fovType:0,
  body:0,outfit:0,alt:0,magLevel:0,barrel:0,backup:1,backupOptic:0,backupAlt:0,
  aspect:0,res:0,width:1920,height:1080,fit:0,vibrate:0,autoSprint:0,sprintHold:1,responseCal:0,cal25:100,cal50:100,cal75:100,
@@ -38,25 +38,32 @@ export const bounds={preset:[0,options.length-1],look:[1,8],zoom:[1,8],dead:[0,5
  trigger:[0,90],stick:[0,3],invert:[0,1],toggle:[0,1],crouch:[0,1],layout:[0,10],yaw:[0,500],pitch:[0,500],extra:[0,300],extraY:[0,300],
  delay:[0,1000],ramp:[0,1000],ayaw:[0,500],apitch:[0,500],aextra:[0,300],aextraY:[0,300],adelay:[0,1000],aramp:[0,1000],
  useOptic:[0,1],scale:[15,350],ascale:[15,350],assist:[0,80],adhere:[0,80],fov:[70,125],optic:[0,optics.length-1],drill:[0,5],weapon:[0,catalog.length-1],duration:[0,3],
- level:[0,3],volume:[0,100],dynamic:[0,1],quality:[0,3],fps:[0,6],reticle:[0,3],accent:[0,2],device:[0,5],mouse:[10,300],autoReload:[0,1],kick:[0,200],record:[0,1],
+ level:[0,3],volume:[0,100],dynamic:[0,1],quality:[0,3],fps:[0,6],reticle:[0,3],sightRGB:[0,16777215],accent:[0,4],device:[0,5],mouse:[10,300],autoReload:[0,1],kick:[0,200],record:[0,1],
  spread:[0,150],distance:[0,12],speed:[50,180],life:[0,5],autoNext:[0,1],shotDisplay:[0,1],botStyle:[0,4],
- version:[2,2],baseCurve:[0,4],baseDead:[0,2],scopeMode:[0,3],triggerMode:[0,5],moveZone:[0,3],
+ version:[2,2],fovFine:[-500,499],baseCurve:[0,4],baseDead:[0,2],scopeMode:[0,4],triggerMode:[0,5],moveZone:[0,3],
  compStyle:[0,4],bubble:[50,165],assistGuide:[0,2],near:[0,60],hipReach:[8,100],body:[0,4],
  magLevel:[0,3],barrel:[0,3],backup:[0,catalog.length-1],backupOptic:[0,optics.length-1],
  aspect:[0,9],res:[0,solutions.length-1],width:[480,7680],height:[360,4320],fit:[0,2],vibrate:[0,100],
  cal25:[35,180],cal50:[35,180],cal75:[35,160],vertical:[15,300],verticalAds:[15,300],stance:[0,3]};
+// Aim calibration is per physical endpoint. It never modifies the in-game scalar bank.
+for(let i=0;i<optics.length;i++){defaults['trim'+i]=1000;bounds['trim'+i]=[150,3500]}
 for(const k of actions)bounds['bind_'+k]=[0,pads.length-1];
 for(const k of Object.keys(defaults))if(!bounds[k])bounds[k]=/^o\d$/.test(k)?[20,1000]:/^s\d$/.test(k)?[1,8]:k.includes('Offset')?[-150,150]:[0,1];
 const fields=['dead','outer','expo','yaw','pitch','extra','extraY','delay','ramp','ayaw','apitch','aextra','aextraY','adelay','aramp'];
 for(const k of fields){defaults['custom_'+k]=defaults[k];bounds['custom_'+k]=bounds[k]}
+defaults.custom_outer=1;
 const B1=[0,6,14],B2=[12,22,0],B3=[0,8,18,30,50];
 export function speedOf(c,i=c.optic){
  return ads[(c.standardOptic?c['s'+scopeIndex[i]]:c.zoom)-1]||ads[2];
 }
+export function lookTitle(c){
+ if(c.alc)return '高级视角 · 自定义';
+ return c.look+'–'+c.zoom+' '+curves[c.baseCurve]+(c.standardOptic?' · 普通分镜':'')+(c.useOptic?' · 分镜':'');
+}
 function standard(c){
  [c.yaw,c.pitch,c.extra,c.extraY,c.delay,c.ramp]=hip[c.look-1]||hip[3];
  [c.ayaw,c.apitch,c.aextra,c.aextraY,c.adelay,c.aramp]=speedOf(c);
- c.curve=c.baseCurve;c.dead=B1[c.baseDead]??0;c.outer=1;c.expo=exponent(c);
+ c.curve=c.baseCurve;c.dead=B1[c.baseDead]??0;c.outer=2;c.expo=exponent(c);
 }
 function storeAlc(c){for(const k of fields)c['custom_'+k]=c[k]}
 function switchAlc(c,v){
@@ -100,8 +107,12 @@ export function applyPreset(c,n){
  c.preset=clamp(n|0,0,options.length-1);
  if(c.preset===4){switchAlc(c,1);return}
  const [look,zoom,curve,dead]=presetTable[c.preset];
- Object.assign(c,{look,zoom,baseCurve:curve,baseDead:B1.indexOf(dead),scale:100,ascale:100,vertical:100,verticalAds:100,responseCal:0,standardOptic:0,useOptic:c.preset===1?1:0});
- if(c.preset===1)for(let i=0;i<8;i++)c['o'+i]=[210,230,230,230,280,280,280,280][i];
+ Object.assign(c,{look,zoom,baseCurve:curve,baseDead:B1.indexOf(dead),scale:100,ascale:100,vertical:100,verticalAds:100,responseCal:0,standardOptic:0,useOptic:c.preset===1||c.preset===10?1:0});
+ if(c.useOptic)for(let i=0;i<8;i++)c['o'+i]=[210,230,230,230,280,280,280,280][i];
+ if(c.preset===10){
+  Object.assign(c,{standardOptic:0,scopeMode:0,moveZone:0,moveDead:B2[0],invert:0,triggerMode:0,trigger:0,targetComp:1,meleeComp:1});
+  for(let i=0;i<8;i++)c['s'+i]=[2,3,3,3,3,3,4,4][i];
+ }
  switchAlc(c,0);
 }
 export function updateSetting(c,k,value){
@@ -127,6 +138,7 @@ export function updateSetting(c,k,value){
  if(k==='backup'&&c.backup!==value)c.backupAlt=0;
  c[k]=value;
  if(k==='aspect')setRatio(c,value);
+ if(k==='fov'||k==='fovType')c.fovFine=0;
  if(k==='fovType'&&!value)c.fov=Math.min(110,c.fov);
  if(k==='triggerMode'&&value!==5)c.trigger=B3[value];
  if(k==='trigger')c.triggerMode=5;
@@ -154,8 +166,13 @@ export function fromProfile(data,current){
  d.moveDead=B2[d.moveZone];d.triggerMode=num('trigger_threshold',4,0);d.trigger=B3[d.triggerMode];
  d.toggle=val('toggle_ads',0)?1:0;d.invert=data.joy_inverty?1:0;d.crouch=val('togglecrouch_hold',1)?0:1;
  d.stick=num('stick_layout',3,0);
- if(Number.isFinite(data.cl_fovScale)){d.fov=Math.round(clamp(data.cl_fovScale*70,70,125));d.fovType=1}
- d.scale=d.ascale=d.vertical=d.verticalAds=100;d.responseCal=0;
+ if(Number.isFinite(data.cl_fovScale)){
+  const f=clamp(data.cl_fovScale*70,70,125);
+  d.fov=Math.round(f);d.fovFine=Math.round((f-d.fov)*1000);d.fovType=1;
+ }
+ // Pulling settings from disk must not silently discard local calibration.
+ // Mode zero maps input and optics together. Alternative modes stay opt-in.
+ d.scopeMode=0;
  d.useOptic=num('use_per_scope_sensitivity_scalars',1,0);
  d.standardOptic=num('use_per_scope_ads_settings',1,0);
  for(let i=0;i<8;i++){
@@ -172,25 +189,50 @@ export function fromProfile(data,current){
  if(Number.isFinite(data.player_setting_holdtosprint))d.sprintHold=data.player_setting_holdtosprint?1:0;
  // Respect a local choice to disable vibration. Turning it on is opt-in.
  if(data.joy_rumble===0)d.vibrate=0;
+ if(Number.isInteger(data.sightRGB)&&data.sightRGB>=0&&data.sightRGB<=0xffffff){
+  d.sightRGB=data.sightRGB;d.accent=4;
+ }
  // A custom game layout is not encoded in the ordinary numeric profile.
  // Preserve existing assignments for custom or unrecognized layout indices.
  if(Number.isInteger(data.gamepad_button_layout)&&data.gamepad_button_layout>=0&&data.gamepad_button_layout<6)
   d.layout=[0,5,6,7,10,8][data.gamepad_button_layout];
  const enabled=val('custom_enabled',0)===1;
  const norm=(v,max)=>v<=1?v*max:v;
- const temp={...d};standard(temp);
+ const temp={...d};
+ for(const k of fields)temp[k]=d['custom_'+k]??d[k];
  for(const [field,prefix] of [['hip',''],['ads','a']]){
   for(const [prop,label,max] of [['yaw','yaw',500],['pitch','pitch',500],['extra','turn_yaw',300],['extraY','turn_pitch',300],['delay','turn_delay',1000],['ramp','turn_time',1000]]){
    const raw=val('custom_'+field+'_'+label,NaN);
-   if(Number.isFinite(raw)&&(enabled||raw>0))temp[prefix+prop]=norm(raw,max);
+   if(Number.isFinite(raw))temp[prefix+prop]=norm(raw,max);
   }
  }
- temp.dead=norm(val('custom_deadzone_in',0),100);temp.outer=norm(val('custom_deadzone_out',.01),100);
- temp.expo=norm(val('custom_curve',0),30);
+ for(const [k,name,max] of [['dead','deadzone_in',100],['outer','deadzone_out',100],['expo','curve',30]]){
+  const raw=val('custom_'+name,NaN);
+  if(Number.isFinite(raw))temp[k]=norm(raw,max);
+ }
  for(const k of fields)d['custom_'+k]=temp[k];
  d.preset=4;switchAlc(d,enabled);
  if(matchResolution(d,data.screenWidth,data.screenHeight))d.fit=0;
  return sanitize(d);
+}
+// v2.0 substituted standard speeds for stored zeroes. Repair only the exact
+// inert signature of that import bug. Keep local adjustments and saved slots.
+export function legacyCandidate(raw,c){
+ return raw?.version===2&&!Object.hasOwn(raw,'sightRGB')&&c.preset===4&&!c.alc&&!!c.useOptic&&
+  fields.slice(3).every(k=>raw['custom_'+k]===raw[k]);
+}
+export function repairBank(raw,c,data){
+ if(!legacyCandidate(raw,c)||data?.gamepad_custom_enabled!==0)return false;
+ for(const part of ['hip','ads'])for(const name of ['yaw','pitch','turn_yaw','turn_pitch','turn_delay','turn_time']){
+  if(data['gamepad_custom_'+part+'_'+name]!==0)return false;
+ }
+ const d=fromProfile(data,c);
+ const same=['look','zoom','baseCurve','baseDead','useOptic','standardOptic','custom_dead','custom_outer','custom_expo'];
+ for(let i=0;i<8;i++)same.push('o'+i,'s'+i);
+ if(!d||Math.abs(rawFov(d)-rawFov(c))>.001||!same.every(k=>d[k]===c[k]))return false;
+ for(const k of fields.slice(3))c['custom_'+k]=0;
+ if(c.accent===0&&d.accent===4){c.sightRGB=d.sightRGB;c.accent=4}
+ return true;
 }
 export function shape(x,y,dead,outer,expo=0){
  const r=Math.hypot(x,y);
@@ -229,8 +271,8 @@ export function moveStick(raw,c){
  const a=axes(raw,c,false);
  return shape(a.x,a.y,c.moveDead*.01,.012);
 }
-export function turnRate(c,st,zoom,hold,elapsedMs=0,adsHold=hold,extraFactor=1){
- const f=scopeFactor(c);
+export function turnRate(c,st,zoom,hold,elapsedMs=0,adsHold=hold,extraFactor=1,lens=null){
+ const f=lens?0:scopeFactor(c),extra=lens?0:extraScale(c);
  // Exact integral of a delayed linear acceleration over this sample.
  const rise=(delay,ramp,h)=>{
   const t=h-delay;
@@ -240,10 +282,10 @@ export function turnRate(c,st,zoom,hold,elapsedMs=0,adsHold=hold,extraFactor=1){
   const area=x=>x<=0?0:x>=ramp?x-ramp/2:x*x/(2*ramp);
   return clamp((area(t)-area(t-elapsedMs))/elapsedMs,0,1);
  };
- const h=st.edge?rise(c.delay,c.ramp,hold)*extraFactor:0,z=st.edge?rise(c.adelay,c.aramp,adsHold)*extraFactor:0;
+ const h=st.edge?rise(c.delay,c.ramp,hold)*extraFactor:0,z=st.edge?rise(lens?.delay??c.adelay,lens?.ramp??c.aramp,adsHold)*extraFactor:0;
  return {
-  x:st.x*mix((c.yaw+c.extra*h)*c.scale*.01,(c.ayaw+c.aextra*z)*f*c.ascale*.01,zoom),
-  y:st.y*(c.invert?-1:1)*mix((c.pitch+c.extraY*h)*c.scale*c.vertical*.0001,(c.apitch+c.aextraY*z)*f*c.ascale*c.verticalAds*.0001,zoom)
+  x:st.x*mix((c.yaw+c.extra*h)*c.scale*.01,(lens?lens.x+lens.tx*z:c.ayaw*f+c.aextra*z*extra)*c.ascale*.01,zoom),
+  y:st.y*(c.invert?-1:1)*mix((c.pitch+c.extraY*h)*c.scale*c.vertical*.0001,(lens?lens.y+lens.ty*z:c.apitch*f+c.aextraY*z*extra)*c.ascale*c.verticalAds*.0001,zoom)
  };
 }
 
