@@ -150,7 +150,7 @@ function startFeed(){
 }
 function confirmFeed(){
  if(rankService==='als')return dialog('开启 ID 总分核对',`<p class="hint">每 4 分钟用当前档案的 Apex Legends Status 密钥查询一次总 RP。结合本地每局净分计算未分配差额，单帧净分与短时间内的独立总分变化一致时可补录。无法从总分推断具体局数。切换档案或退出软件即停止。</p><div class="row bottom">${btn('close','取消','','text')}${btn('fusion-on','确认开启','refresh','primary')}</div>`);
- dialog('开启 UID 逐局补录',`<p class="hint">当前档案　${esc(profileLabel())}</p><p class="hint top">将核对最近 24 小时内最新 25 条已收录的排位记录，每 2 分钟查询一次段位和逐局接口。无须开窗口识别，也可搭配使用。请求计入你的 ABT 套餐。</p><p class="hint top">逐局接口只按 UID 返回。程序先检查平台和总分，再核对连续的积分变化。跨平台共用 UID 时仍可能混淆，请核实后再启用。切换档案或退出软件即停止。</p><div class="row bottom">${btn('close','取消','','text')}${btn('fusion-on','确认开启','refresh','primary')}</div>`);
+ dialog('开启 UID 逐局补录',`<p class="hint">当前档案　${esc(profileLabel())}</p><p class="hint top">将核对最近 24 小时内最新 25 条已收录的排位记录，每 2 分钟查询一次段位和逐局接口。可独立运行，也可与窗口识别同时使用。查询消耗 ABT 套餐额度。</p><p class="hint top">逐局接口只按 UID 返回。程序先检查平台和总分，再核对连续的积分变化。跨平台共用 UID 时仍可能混淆，请核实后再启用。切换档案或退出软件即停止。</p><div class="row bottom">${btn('close','取消','','text')}${btn('fusion-on','确认开启','refresh','primary')}</div>`);
 }
 function captureRow(d,opt,t){
  if(d.type==='game')return buildMatch(d,opt,t);
@@ -229,7 +229,7 @@ async function storeEvent(w,ev,t){
   if(ev.round)ev.round.ambiguous=true;
   const seen=same&&cfg.inbox?.some(x=>x.kind==='conflict'&&x.link===last.id&&x.row.at>=ev.round.from&&
    x.row.mode===row.mode&&rpFields.every(k=>x.row[k]===row[k]));
-  const mismatch=['total','tier'].includes(ev.weak)?'单帧净分与大厅变化不同，请核对这局的结算分':'同一局出现不同读数，请核对分数和战绩';
+  const mismatch=['total','tier'].includes(ev.weak)?'单帧净分与大厅分差不符，请核对本局结算净分':'同一局出现不同读数，请核对分数和战绩';
   if(!seen&&queueIn(cfg,row,'conflict',same?mismatch:'附近有其他对局，请确认是否同一局',null,same?last.id:'')){
    await save({cfg},'',true);
    if(!same)captureFeedback(w,t,row.rp,true,false,row.id);
@@ -317,7 +317,7 @@ function cueDialog(id){
  if(linked){
   const usable=linked.review&&linked.origin==='auto'&&!proof(linked);
   const next=conflictReading(linked,x.row),scored=linked.rp!=null&&next.rp!=null&&next.rp!==linked.rp;
-  return dialog('同一局的两次读数',`<p class="hint">${fmt(linked.at)}　${usable?'选出与结算页一致的读数。这一局仍需确认后才计入统计。':'这局已有确定记录，保留原值。'}</p>
+  return dialog('同一局的两次读数',`<p class="hint">${fmt(linked.at)}　${usable?'选择与结算页一致的读数。确认后本局才计入统计。':'本局战绩已确认，保留原值。'}</p>
    ${conflictCard('当前记录',linked,linked)}${conflictCard('另一读数',next,x.row)}
    <div class="row wrap bottom">${btn('close','稍后核对','','text')}${btn('fusion-ignore',scored?'保留 '+signed(linked.rp)+' RP':'保留原记录','','soft',id)}
    ${usable?btn('fusion-use',scored?'改用 '+signed(next.rp)+' RP':'采用另一读数','','primary',id):''}</div>`);
@@ -333,7 +333,7 @@ async function resolveCue(action,key){
  const cfg={...db.cfg,inbox:db.cfg.inbox.filter(i=>i!==x)},rows=[];
  if(action==='fusion-use'){
   const r=x.kind==='conflict'&&x.link&&db.rows.find(r=>r.id===x.link&&r.mode===x.row.mode);
-  check(r?.review&&r.origin==='auto'&&!proof(r),'这局已经处理，请重新打开记录核对。');
+  check(r?.review&&r.origin==='auto'&&!proof(r),'本局已处理，请重新打开记录核对。');
   const next=conflictReading(r,x.row);
   if(x.row.rp!=null)rankSourceNote(cfg,r.id,'review');
   rows.push(next);

@@ -77,7 +77,7 @@ export class Workshop{
   const ammo=w.id==='l-star'?'热容量':w.manual?'箭':'弹匣';
   const scope=groups[scopeIndex[c.optic]];
   const caption=w.id==='bocek'?'满弓速度':'初速';
-  const tip=tips[w.id]||(w.burst>1?'注意连发间隔和换弹时机。':w.semi?'每次扣扳机打一发。练习松开扳机后再点射。':'先观察连续射击的走势，再试短点射。');
+  const tip=tips[w.id]||(w.burst>1?'按连发间隔控制开火节奏。':w.semi?'半自动射击。每发射击后需松开扳机。':'连射观察后坐轨迹，短点射对照弹着分布。');
   const cand=candidates.map(i=>`<button data-cmd="bench:lens:${i}" class="chip${i===c.optic?' on':''}" aria-pressed="${i===c.optic}">${optics[i]}</button>`).join('');
   this.a.screen('armory',`<section class="sheet panel workshop"><div class="sheethead split">
     <div class="row"><h2>武器库</h2><span class="pill">${weapons.length} 件武器</span></div>
@@ -186,7 +186,7 @@ export class Workshop{
    case 'lens':if(allowed(c).includes(v))c.optic=v;break;
    case 'lensStep':c.optic=stepped(c,'optic',v);break;
    case 'mode':
-    if(!weapons[c.weapon].alt)return a.toast('这把武器只有一种射击模式');
+    if(!weapons[c.weapon].alt)return a.toast('当前武器仅支持一种射击模式');
     c.alt=1-c.alt;this.pair=false;c.optic=compatible(c);break;
    case 'mag':c.magLevel=wrap(c.magLevel+v,4);break;
    case 'barrel':c.barrel=wrap(c.barrel+v,4);break;
@@ -208,22 +208,22 @@ export class Workshop{
   this.savedLens=c.optic;
   this.a.screen('trace',`<section class="sheet panel workshop tracing"><div class="sheethead split">
     <div class="row"><h2>截图校准</h2><span class="pill">${w.label}</span></div>
-    <span class="mini">仅保存角度　·　图片留在本机，离开时释放</span>${button('back','返回','B')}</div>
+    <span class="mini">仅保存角度　·　原图仅在本机临时读取</span>${button('back','返回','B')}</div>
     <div class="traceGrid"><div class="imageStage">
     <canvas id="marking" aria-label="按开火顺序选择弹孔位置"></canvas>
-    <div id="fileIntro"><div class="eyebrow">RECOIL LAB</div><h2>选择一张完整靶场截图</h2><p class="sub">PNG、JPEG 或 WebP　/　最大 32 MB</p>${button('bench:choose','选择图片','A',true)}</div>
+    <div id="fileIntro"><div class="eyebrow">RECOIL LAB</div><h2>选择完整靶场截图</h2><p class="sub">PNG、JPEG 或 WebP　/　最大 32 MB</p>${button('bench:choose','选择图片','A',true)}</div>
     <input type="file" hidden id="filePicker" accept="image/png,image/jpeg,image/webp">
     <div id="imgTools" hidden>滚轮缩放　·　拖动平移　·　单击标记　·　右键撤销</div></div>
     <aside class="traceInfo">
     <div class="split"><b>描点前</b><span class="pill">FOV ${c.fov}</span></div>
-    <p class="sub">对正平墙，站定，卸掉稳定器，不压枪打一串。保持视角与倍率，截图保留完整画面，裁掉黑边。先点第一发，再按顺序标记后续弹孔。</p>
+    <p class="sub">移除枪管稳定器，正对平墙站定。保持视角和倍率连续射击，不压枪。截图仅裁去黑边，按射击顺序标记弹孔。</p>
     <div class="split"><span>瞄准</span><button class="flip" data-cmd="bench:aim" id="aimType"></button></div>
     <div class="pick"><span>瞄具</span><button data-cmd="bench:lensStep:-1">‹</button><b id="lensLabel"></b><button data-cmd="bench:lensStep:1">›</button></div>
     <div class="split"><span>源画幅</span><button class="flip" data-cmd="bench:original" id="original"></button></div>
     <div id="markRead"></div><p class="sub" id="infoRead"></p>
     <div class="traceButtons">${button('bench:undo','撤销','X')}${button('bench:clear','重画')}${button('bench:fit','全图')}${button('bench:choose','换图')}</div>
-    ${button('bench:erase','清除本枪当前模式的个人数据')}
-    <p class="sub">描点能校正单次连射的前段走势。散布、回正和弹孔顺序都会影响结果，未描点的部分沿用内置模型。</p>
+    ${button('bench:erase','清除当前模式的个人轨迹')}
+    <p class="sub">据弹孔位置校准连射轨迹。未标记部分沿用内置模型。散布、回正和标记顺序会影响结果。</p>
     </aside></div>
     <div class="foot"><span>${key('Y',true)}腰射 / 开镜</span><span>${key('LB')+key('RB')}选择瞄具</span><span class="spacer"></span>${button('bench:accept','保存到当前模式','A',true)}</div></section>`);
   const file=$('#filePicker'),cv=$('#marking');
@@ -266,7 +266,7 @@ export class Workshop{
    if(image.width<320||image.height<180||image.width*image.height>36000000){image.close();this.a.toast('请使用至少 320 × 180 且不超过 3600 万像素的图片');return}
    this.image?.close();this.image=image;this.zoom=1;this.pan=[0,0];this.points=[];this.confirm='';
    $('#fileIntro').hidden=true;$('#imgTools').hidden=false;this.updateTrace();
-  }catch{if(serial===this.serial)this.a.toast('图片没能解码，原数据未改动。')}
+  }catch{if(serial===this.serial)this.a.toast('图像解码失败，已保留原轨迹。')}
  }
  transform(){
   const cv=$('#marking'),img=this.image,w=cv.clientWidth,h=cv.clientHeight;
@@ -303,24 +303,24 @@ export class Workshop{
   $('#original').textContent=this.native||!ww?'跟随截图':ww+' × '+hh;
   const old=tunedPaths.get(recoilKey(w));
   this.path=im?measure(c,this.points,im.width,im.height,this.ads,ratio):null;
-  $('#markRead').textContent=n+' 个弹孔　·　'+(old?'已有 '+old.length+' 段个人走势':'使用内置走势');
-  $('#infoRead').textContent=this.confirm==='accept'?'再按一次保存，覆盖已有个人走势。':this.confirm==='erase'?'再次点击清除，恢复内置走势。':n<3?'至少标记 3 个弹孔。拉伸截图请选原游戏画幅。':this.path?'本次可校准 '+this.path.length+' 段，保存后自动启用。':'相邻角度过大，请检查顺序、瞄具和画幅。';
+  $('#markRead').textContent=n+' 个弹孔　·　'+(old?'已有 '+old.length+' 段个人轨迹':'使用内置轨迹');
+  $('#infoRead').textContent=this.confirm==='accept'?'再次保存将覆盖当前个人轨迹。':this.confirm==='erase'?'再次点击清除，恢复内置轨迹。':n<3?'至少标记 3 个弹孔。拉伸截图请选原游戏画幅。':this.path?'本次可校准 '+this.path.length+' 段，保存后自动启用。':'相邻角度过大，请检查顺序、瞄具和画幅。';
   $('[data-cmd="bench:erase"]').disabled=!old;
   $('[data-cmd="bench:accept"]').disabled=!this.path;
  }
  store(which){
   const w=weaponFor(this.t),id=recoilKey(w),old=tunedPaths.get(id);
-  if(which==='accept'&&!this.path)return this.a.toast('请先在截图中按顺序标出至少 3 个有效弹孔。');
+  if(which==='accept'&&!this.path)return this.a.toast('请按射击顺序标记至少 3 个有效弹孔。');
   if(old&&this.confirm!==which){this.confirm=which;this.updateTrace();this.a.toast(which==='erase'?'再按清除确认删除':'再按保存确认覆盖');return}
   if(which==='erase')tunedPaths.delete(id);
-  else if(!loadPath(id,this.path))return this.a.toast('没有有效的角度，保留原数据。');
+  else if(!loadPath(id,this.path))return this.a.toast('未检测到有效角度，已保留原轨迹。');
   if(!this.a.save('paths',Object.fromEntries(tunedPaths))){
    if(old)tunedPaths.set(id,old);else tunedPaths.delete(id);
    this.a.toast('空间不足，保留原数据。');return;
   }
   if(which==='accept')this.t.calibrated=this.a.config.calibrated=1;
   this.a.changed('calibrated');this.confirm='';
-  this.a.toast(which==='erase'?'已恢复内置走势':w.label+'　已保存 '+this.path.length+' 段个人走势');
+  this.a.toast(which==='erase'?'已恢复内置轨迹':w.label+'　已保存 '+this.path.length+' 段个人轨迹');
   this.back();
  }
 }

@@ -90,7 +90,7 @@ function scoreChoices(values,status){
   const input=$('#'+key);
   if(!input||input.disabled||input.value!=='')continue;
   const line=document.createElement('div');
-  line.className='row wrap';line.textContent=ocrLabels[key]+'选哪个？';
+  line.className='row wrap';line.textContent=ocrLabels[key]+' · 请选择识别结果';
   for(const n of list){
    const b=document.createElement('button');
    b.className='soft sm';b.type='button';b.textContent=key==='rp'?signed(n):String(n);
@@ -99,7 +99,7 @@ function scoreChoices(values,status){
     if(input.value!==''){input.focus();return}
     input.value=String(n);input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();
     line.remove();if(!panel.children.length)panel.remove();
-    status.textContent='已按你的选择填写'+ocrLabels[key]+'，请核对其他项目后保存。';
+    status.textContent='已按所选数据栏填写'+ocrLabels[key]+'，请核对其他项目后保存。';
    };
    line.appendChild(b);
   }
@@ -138,9 +138,9 @@ function fillRecognition({data,multi,rechecked,conflicts,choices,columns},status
   const el=$('#'+k);
   if(!el.disabled&&el.value===''){el.value=v;el.parentNode.classList.add('filled');n++}
  }
- status.textContent=n?'已试填 '+n+' 项（绿色边框），请逐项核对后保存。手填值不会被覆盖。':'未找到可试填的空项。请框选个人数据，或手动填写。';
+ status.textContent=n?'已识别 '+n+' 项（绿色边框），请逐项核对后保存。手填值不会被覆盖。':'暂无可自动填写的项目。请框选本人战绩栏或手动录入。';
  if(multi){
-  status.textContent=columns?.length>=2?'哪栏是你？请对照原图点选，或框选本人数据。':'检测到多组数据，请在图上框选自己的数据栏。个人击杀、助攻和伤害暂不填写。';
+  status.textContent=columns?.length>=2?'请选择本人战绩栏，或在原图上框选本人数据。':'检测到多组战绩。请框选本人数据栏，确认前将保留击杀、助攻和伤害的原值。';
   scoreTeam(columns,status);
  }
  else if(cached)status.textContent+=' 可拖框重识别。';

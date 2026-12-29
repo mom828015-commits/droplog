@@ -193,7 +193,7 @@
    }
    if(i===4)await shot('focusShoot');
    go(B.b);ok(a.view()==='review3','original report preserved '+i);
-   if(i===2){ok(q('.cupPlot').innerText.includes('反向压准'),'mirror and counter strafe split');await shot('reportDual')}
+   if(i===2){ok(q('.cupPlot').innerText.includes('反向在靶率'),'mirror and counter strafe split');await shot('reportDual')}
    if(i===3){ok(q('.cupPlot').innerText.includes('第 4 发起'),'early and late shot split');await shot('reportBurst')}
    if(i===4)await shot('reportSwitch');
    if(i===5)await shot('reportPeek');
@@ -364,15 +364,18 @@
   q('[data-cmd="orbit"]').click();go(B.b);
   ok(a.view()==='settings'&&q('.rail .on').dataset.cmd==='tab:5','return to target compensation menu');
   a.set('zoneModel',0);
+  ok(q('#keys').textContent.includes('1.35 → 0.15'),'gain legend updates in the same settings event, independent of frame timing');
   const threshold=q('[data-slider="fullSpeed"]'),settingsBefore=JSON.stringify(c),scoresBefore=a.history().length;
   await waitFor(()=>!q('#toast').classList.contains('show'));
   await shot('assist');
   ok(q('#keys').innerText.includes('1.35 → 0.15')&&q('#keys').innerText.includes('5.36 → 0.30'),'gain preview shows the three test speeds');
   ok(c.fullSpeed===27&&threshold&&q('[data-setting="compStyle"]').innerText.includes('0.30'),'PC preset has an adjustable relative speed threshold');
   threshold.value=42;threshold.dispatchEvent(new Event('input',{bubbles:true}));
+  ok(q('#keys').textContent.includes('3 → 0.24'),'velocity coefficient updates synchronously');
   ok(c.fullSpeed===42&&q('[data-setting="fullSpeed"]').innerText.includes('4.2 m/s'),'threshold slider and units');
   ok(await waitFor(()=>q('#keys').innerText.includes('3 → 0.24')),'live curve and numeric preview change with threshold');
   a.set('targetComp',0);
+  ok(q('#keys').textContent.includes('已关闭'),'disable feedback updates before the next frame');
   ok(await waitFor(()=>q('#keys').innerText.includes('已关闭')),'disabled preview');
   a.set('targetComp',1);
   a.set('fullSpeed',27);a.link(device);await wait(100);

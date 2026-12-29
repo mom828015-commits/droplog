@@ -15,13 +15,13 @@ async function initSession(){
 }
 function sessionStatus(){
  const w=watch,s=sessionState;
- if(real)return ['演示档案','试试战绩复盘','看看哪几局拉高了均伤，哪几局值得再练。','看本次战报','desk-session','trend'];
- if(w.live)return [w.clips?'正在录制':'正在识别',w.packOnly?'正在记录开包':w.clips?'正在记录对局和高光':'正在自动记战绩',w.packOnly?'礼包数量变化后会自动核对。':liveSummary(w),'停止联动','desk-off','close'];
- if(s.armed)return ['已准备好','等待 Apex 启动',s.reason||'发现游戏窗口后自动开始，不用再回来点。','取消等待','desk-off','close'];
- if(s.reason)return ['需要处理','记录暂未开始',s.reason,'检查设置','desk-link','tune'];
- if(s.ended&&s.last)return ['已结束','本次对局小结',w.lastRP||w.drafted?liveSummary(w):'可以核对遗漏的分数，回看留下的片段。','查看小结','desk-session','trend'];
- return [gamePresent?'已找到游戏':s.allowed?'已允许本次联动':'仅限复盘',gamePresent?'开始记这一局':'自动记录对局',
- gamePresent?'开启后自动读取结算，分数和战绩保存在本机。':'先开记录，再进游戏。赛后看战绩。','开启自动记录','desk-link','circlePlay'];
+ if(real)return ['演示档案','战绩复盘','查看示例对局的场均伤害和排位净分。','查看小结','desk-session','trend'];
+ if(w.live)return [w.clips?'正在录制':'正在识别',w.packOnly?'正在记录开包':w.clips?'正在记录对局与录像':'对局记录中',w.packOnly?'礼包数量变化后会自动核对。':liveSummary(w),'停止联动','desk-off','close'];
+ if(s.armed)return ['已准备好','等待 Apex 启动',s.reason||'检测到 Apex 窗口后自动开始记录。','取消等待','desk-off','close'];
+ if(s.reason)return ['需要处理','记录未启动',s.reason,'检查设置','desk-link','tune'];
+ if(s.ended&&s.last)return ['已结束','本次对局小结',w.lastRP||w.drafted?liveSummary(w):'核对排位净分，回看本次录像。','查看小结','desk-session','trend'];
+ return [gamePresent?'已找到游戏':s.allowed?'已允许本次联动':'仅限复盘',gamePresent?'记录当前对局':'自动记录对局',
+ gamePresent?'开启后自动读取结算，分数和战绩保存在本机。':'启动 Apex 后识别结算，战绩仅保存在本机。','开启自动记录','desk-link','circlePlay'];
 }
 function paintSession(){
  const hero=$('#deskLive'),bar=$('#deskRecorder');if(!hero&&!bar)return;
@@ -29,8 +29,8 @@ function paintSession(){
  const chip=`<span class="deskPhase ${running?'ready':''}"><i></i>${esc(phase)}</span>`;
  if(hero){
   const alt=real?btn('demo','退出演示','close','soft'):running?btn('desk-tray','缩到托盘','tray','soft'):
-   act==='desk-session'?btn('desk-link','再开一局','circlePlay','soft'):btn('desk-session','查看小结','trend','soft');
-  refreshPanel(hero,`<div class="deskKicker">${chip}</div><h2>${esc(title)}</h2><p>${esc(hint)}</p><div class="row">${btn(act,label,k,running?'soft stop':'primary')}${!real&&!db.rows.length&&!running?btn('demo','看看示例','play','soft'):alt}</div>`);
+   act==='desk-session'?btn('desk-link','重新开启记录','circlePlay','soft'):btn('desk-session','查看小结','trend','soft');
+  refreshPanel(hero,`<div class="deskKicker">${chip}</div><h2>${esc(title)}</h2><p>${esc(hint)}</p><div class="row">${btn(act,label,k,running?'soft stop':'primary')}${!real&&!db.rows.length&&!running?btn('demo','查看示例','play','soft'):alt}</div>`);
  }
  if(bar){
   const active=!!s.armed&&!watch.live;
@@ -41,7 +41,7 @@ function paintSession(){
    return;
   }
   bar.hidden=false;
-  refreshPanel(bar,`<div class="between wrap deskRun">${chip}<span>${esc(s.reason||'游戏打开后自动开始')}</span>${btn('desk-off','取消等待','close','soft sm')}</div>`);
+  refreshPanel(bar,`<div class="between wrap deskRun">${chip}<span>${esc(s.reason||'检测到游戏窗口后自动记录')}</span>${btn('desk-off','取消等待','close','soft sm')}</div>`);
  }
 }
 function sessionToggle(id,label,hint,on=false){
@@ -61,14 +61,14 @@ async function sessionSetup(spec=null){
  <div class="acctNow">${icon('person',15)}<span>战绩保存到　<b>${esc(accName(accProfile()))}</b></span>${btn('acct-open','换档案','swap','text sm')}</div>
  ${flightLead(found,packOnly)}
  ${found.length>1?`<label>选择游戏窗口<select id="sessionWindow"><option value="">请选择</option>${found.map((w,i)=>`<option value="${w.key}">${esc(w.name)} · 窗口 ${i+1}${w.paused?'（最小化）':''}</option>`).join('')}</select></label>`:''}
- ${packOnly?'':`<div class="sessionIdentity"><label>游戏昵称 <small>选填，帮助找出自己那一栏</small><input id="deskAlias" maxlength="48" placeholder="可稍后填写" value="${esc(settings.nickname)}"></label>
- <label>模式自动识别 <small>未读到时用</small>${select('deskMode',modes,settings.mode)}</label></div>
- <div class="acctWarning" id="acctAliasWarning" hidden></div><div id="verifyBlock" hidden>${sessionToggle('deskVerify','本人结算自动计入统计','按昵称找本人，核对模式、传奇、地图和战绩，有疑问留待核对',!!settings.verify)}</div>
- ${sessionToggle('deskVideo','自动留高光','击倒和淘汰时回存，连续交火会自动延长',video)}
- <div class="sessionMedia" id="deskMedia" ${video?'':'hidden'}>${sessionToggle('deskAudio','游戏声','包含游戏内语音',prefs.game)}${sessionToggle('deskMic','麦克风','仅本次录入自己的声音',!!spec?.clips?.mic)}</div>
- ${sessionToggle('deskPacks','顺便记开包','没看清的数量留给你核对',trackLog().follow)}`}
- ${sessionToggle('deskHud','游戏悬浮窗','仅显示战绩和录制状态，能随时关')}
- <p class="sessionRisk">${recalled?'已带入上次选择，麦克风默认关闭。':''}仅本次允许读取选定的 Apex 窗口画面。游戏联动未经 EA 认证，存在账号风险。训练和战术功能在游戏运行时暂停。</p>
+ ${packOnly?'':`<div class="sessionIdentity"><label>游戏昵称 <small>选填，用于定位本人战绩栏</small><input id="deskAlias" maxlength="48" placeholder="可稍后填写" value="${esc(settings.nickname)}"></label>
+ <label>模式自动识别 <small>未识别时使用</small>${select('deskMode',modes,settings.mode)}</label></div>
+ <div class="acctWarning" id="acctAliasWarning" hidden></div><div id="verifyBlock" hidden>${sessionToggle('deskVerify','本人结算自动计入统计','按昵称匹配本人战绩。模式、传奇、地图或战绩存疑时转入待核对',!!settings.verify)}</div>
+ ${sessionToggle('deskVideo','自动录制高光','识别到击倒或淘汰时保存片段，连续交火时延长录像',video)}
+ <div class="sessionMedia" id="deskMedia" ${video?'':'hidden'}>${sessionToggle('deskAudio','游戏声','包含游戏内语音',prefs.game)}${sessionToggle('deskMic','麦克风','仅本次录制麦克风声音',!!spec?.clips?.mic)}</div>
+ ${sessionToggle('deskPacks','同步记录开包','开包数量存疑时转入待核对',trackLog().follow)}`}
+ ${sessionToggle('deskHud','游戏悬浮窗','显示战绩和录制状态，可随时关闭')}
+ <p class="sessionRisk">${recalled?'已沿用上次设置，麦克风默认关闭。':''}仅本次允许读取选定的 Apex 窗口画面。游戏联动未经 EA 认证，存在账号风险。训练和战术功能在游戏运行时暂停。</p>
  <div class="between wrap">${btn('close','保持关闭','','text')}<button class="primary" id="sessionConfirm">${icon('check')}仅本次开启</button></div>
  <div id="sessionError" role="alert"></div></div>`);
  const box=$('#sessionPanel'),record=$('#deskVideo');
@@ -90,9 +90,9 @@ async function sessionSetup(spec=null){
   const b=e.currentTarget;b.disabled=true;
   try{
    check(profile===db&&!real&&!watch.live,'档案已切换，请重新开启。');
-   check(!$('#acctKeep')||$('#acctKeep').checked,'该昵称对应另一个本机档案，请先确认记录到哪个账号。');
+   check(!$('#acctKeep')||$('#acctKeep').checked,'该昵称已关联其他档案，请确认战绩归属。');
    const picked=$('#sessionWindow')?.value||'';
-   check(found.length<=1||picked,'有多个窗口，请明确选择一个。');
+   check(found.length<=1||picked,'检测到多个窗口，请选择要记录的游戏窗口。');
    const options=packOnly?settings:{...settings,nickname:get('deskAlias').trim(),mode:get('deskMode'),verify:!$('#verifyBlock').hidden&&$('#deskVerify').checked};
    const clips=record?.checked?{...prefs,game:$('#deskAudio').checked,mic:$('#deskMic').checked}:null;
    const follow=!!$('#deskPacks')?.checked;
@@ -132,7 +132,7 @@ async function probeSession(){
   if(!eligible())return;
   if(!windows.length){
    retry=gamePresent===true?2400:5000;
-   s.reason='游戏打开后自动开始。可缩到托盘等待。';return;
+   s.reason='检测到游戏窗口后自动记录。可缩到托盘等待。';return;
   }
   const win=item.picked?windows.find(w=>w.key===item.picked):windows.length===1?windows[0]:null;
   if(!win){throw Error('有多个游戏窗口或窗口已变化，请重新选择。')}

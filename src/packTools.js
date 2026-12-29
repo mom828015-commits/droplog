@@ -14,7 +14,7 @@ function paintTrack(){
  const msg=$('#ptMessage');
  if(msg){
   const recent=trackLog().items[0],tracker=watch.tracker;
-  const status=tracked()?tracker.status+(tracker.stock!==null?' · 库存 '+tracker.stock:''):recent?'最近 · '+trackKinds[recent.type]+'  '+trackStates[recent.state]:'识别库存和开包结果，不确定的记录留给你核对';
+  const status=tracked()?tracker.status+(tracker.stock!==null?' · 库存 '+tracker.stock:''):recent?'最近 · '+trackKinds[recent.type]+'  '+trackStates[recent.state]:'识别库存和开包结果，存疑记录列入待核对';
   if(msg.textContent!==status)msg.textContent=status;
  }
 }
@@ -133,7 +133,7 @@ async function readPackFile(file,imageMode){
   <p>跳过 ${r.skipped} 条含义不明或不计数的内容，略过 ${r.duplicates} 条相同记录。</p></div></div>
   ${r.count?'<div class="ptSteps">'+r.sizes.slice(0,12).map(([n,c])=>n+' 包 × '+c+' 条').join('　')+(r.sizes.length>12?'　…':'')+'</div>':''}
   <p>EA 文件可能只有点券和订单。相同金额、重复订单或缺失的平台记录会影响结果。这里无法获取官方开包计数。</p>
-  ${r.count?disabled?'<p>当前使用直接填写。想核对购买数量，请切换到按等级估算再导入。</p>':`<label>确认购买的普通包总数（替换当前 ${esc(packDraft().p.bought||0)} 包）<input id="ptPurchases" type="text" inputmode="numeric" value="${r.total}"></label>`:''}
+  ${r.count?disabled?'<p>当前为「直接填写」。如需核对购买数量，请切换至「按等级估算」后再导入。</p>':`<label>确认购买的普通包总数（替换当前 ${esc(packDraft().p.bought||0)} 包）<input id="ptPurchases" type="text" inputmode="numeric" value="${r.total}"></label>`:''}
   <small>只填入草稿，核对后再保存。文件原文和账号资料不会写入档案。</small></div>
   <div class="row bottom end">${btn('close','关闭','','text')}${r.count&&!disabled?btn('pt-fill','填入购买数','','primary'):''}</div>`);
   return;

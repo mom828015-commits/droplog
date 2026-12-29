@@ -490,8 +490,8 @@ function rankStrip(withNet=false,drafts=rankDrafts()){
 }
 
 function rankDraftList(){
- dialog('局中暂存',`<div class="rankDraftList"><p class="hint">每局只留最后一次稳定读数。它可能是入场扣分或交火时的数值，核对后才计入战绩。</p>
- ${rankDrafts().map(d=>`<div class="rankItem"><div><b>${fmt(d.from)} 起</b><small>${d.link&&db.rows.some(r=>r.id===d.link)?'已关联战绩 · ':''}${hour(d.at)} 读到${d.squads?' · 剩 '+d.squads+' 队':''}</small></div><strong>${amount(d.rp)} RP</strong>${btn('draft-edit','核对','next','soft sm',d.key)}</div>`).join('')||'<p>暂存已处理完。</p>'}</div>`);
+ dialog('局中暂存',`<div class="rankDraftList"><p class="hint">每局保留最后一次稳定的 RP 读数，可能只包含入场扣分或部分战斗得分。核对结算净分后计入战绩。</p>
+ ${rankDrafts().map(d=>`<div class="rankItem"><div><b>${fmt(d.from)} 起</b><small>${d.link&&db.rows.some(r=>r.id===d.link)?'已关联战绩 · ':''}${hour(d.at)} 读到${d.squads?' · 剩 '+d.squads+' 队':''}</small></div><strong>${amount(d.rp)} RP</strong>${btn('draft-edit','核对','next','soft sm',d.key)}</div>`).join('')||'<p>暂无待核对的局中读数。</p>'}</div>`);
 }
 function rankEdit(key){
  const d=rankDrafts().find(x=>x.key===key);
@@ -504,10 +504,10 @@ function rankEdit(key){
  const locked=link&&link.rp!=null;
  dialog('核对排位净分',`<form id="rankEdit" data-key="${key}" data-at="${d.at}">
   <div class="rankEvidence"><div><b>${fmt(d.at)} · 局中读数</b><small>${d.squads?'当时还剩 '+d.squads+' 队':'末次可见分数'}</small></div><strong>${amount(d.rp)} RP</strong></div>
-  ${active?'<p class="hint">还在记录这局，结算分出现后会自动更新。回到大厅或停止记录后可手动确认。</p>':locked?`<p class="hint">这局已有 ${signed(link.rp)} RP。保留现有战绩即可。</p>`:
+  ${active?'<p class="hint">本局记录中，识别到结算净分后自动更新。返回大厅或停止记录后可手动确认。</p>':locked?`<p class="hint">本局已记录 ${signed(link.rp)} RP，无需重复录入。</p>`:
   `<p class="hint">局中分数可能继续变化。请输入结算页的净 RP，扣分请带负号。</p>
   ${related.length?`<label class="top">对应对局<select id="rankLink">${allow.map(r=>`<option value="${r.id}" ${r===link?'selected':''}>补到 ${fmt(r.at)} · ${esc(r.legend)} · ${esc(r.map)}</option>`).join('')}<option value="">单独保存一局</option></select></label>`:''}
-  ${related.some(r=>r.rp!=null)?'<p class="hint">附近已有带分对局，请留意重复。</p>':''}
+  ${related.some(r=>r.rp!=null)?'<p class="hint">相近时间已有排位净分记录，请核对是否为同一局。</p>':''}
   <div class="row rankConfirm"><label class="grow">最终净 RP<input id="rankFinal" type="text" autocomplete="off" required maxlength="5" placeholder="例如 +62 或 -24"></label>${btn('draft-copy','与读数相同','','soft sm',key)}</div>`}
   <div class="row bottom">${btn('draft-remove','移除暂存','','text sm',key)}<div class="grow"></div>${btn('draft-list','返回','','text')}${!locked&&!active?'<button class="primary" type="submit">确认净分</button>':''}</div></form>`);
 }

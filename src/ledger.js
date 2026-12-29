@@ -34,10 +34,10 @@ function rpChips(today){
  ${btn('rp-book','看走势','arrow','text sm',0,'打开今天的逐局 RP')}</div>`;
 }
 function rpNewDay(count){
- if(count)return `<div class="firstFlight">${icon('note',28)}<div><b>先核对刚才的结算</b><p>待核对的对局尚未计入战绩。只识别出净分也可以单独确认。</p></div>${btn('desk-pending','去核对','arrow','soft sm')}</div>`;
+ if(count)return `<div class="firstFlight">${icon('note',28)}<div><b>结算记录待核对</b><p>待核对的对局不计入统计。仅识别到净分时，可单独确认。</p></div>${btn('desk-pending','核对记录','arrow','soft sm')}</div>`;
  const current=watch.live||!!sessionState.armed,has=db.rows.length>0;
- const label=watch.live?'等待本局结算':current?'在等待游戏窗口':has?'今天还没有确认的对局':'打完第一局，就能看到每局加减分';
- const tip=current?'结算页停留两秒，回来查看记录和待核对的分数。':has?'今天的对局会显示在这里，也可以回看最近的排位。':'点上方“开启自动记录”。已经打完了？也能用结算截图或手动补记。';
+ const label=watch.live?'等待本局结算':current?'等待游戏窗口':has?'今日暂无已确认对局':'暂无逐局 RP 记录';
+ const tip=current?'建议在结算页停留 2 秒。识别存疑的分数将列入待核对。':has?'可查看近期排位记录，或补录今日战绩。':'开启自动记录后，逐局显示排位净分。已结束的对局可导入结算截图或手动补录。';
  return `<div class="firstFlight"><div class="startWing">${fxCrest()}</div><div><b>${label}</b><p>${tip}</p></div>
  <div class="row">${has?btn('rp-book','最近排位','trend','soft sm',1):btn('flight-panel','开局检查','shield','soft sm')}${btn('new','手动记录','plus','text sm')}</div></div>`;
 }
@@ -106,8 +106,8 @@ function rpBook(scope=1,selected){
  <div class="rpStage"><div class="rpPlot">${rpGraph(d,sel)}</div>
  <div class="rpController">${btn('rp-prev','','back','icon','','上一局')}<input type="range" id="rpSlider" min="0" max="${num-1}" value="${sel}" step="1" aria-label="逐局查看排位">${btn('rp-next','','next','icon','','下一局')}</div>
  <div class="rpLine" id="rpLine" aria-live="polite"></div></div>`:
- `<div class="firstFlight"><div class="startWing">${fxCrest()}</div><div><b>${scope?'还没有已确认的排位':'今天还没有已确认的排位'}</b><p>${scope?'可以补记一局，或先核对已有记录。':'试试最近 10 局，或在上方切换范围。'}</p></div>${scope?btn('new','手动记录','plus','soft sm'):btn('rp-range','最近 10 局','trend','soft sm',1)}</div>`}
- <div class="between wrap"><p class="hint">${num?((num>50?'图表每次显示 50 局，滑动可换段。':'')+'从零累加已知净分，不代表账号总分。虚线表示缺分。点击圆点或拖动滑块查看那一局。'):''}</p>${!real&&(db.cfg.inbox?.length||db.rows.some(r=>r.review))?btn('desk-pending','待核对','note','soft sm'):''}</div></div>`,true);
+ `<div class="firstFlight"><div class="startWing">${fxCrest()}</div><div><b>${scope?'暂无已确认的排位记录':'今日暂无已确认的排位记录'}</b><p>${scope?'可手动补录或核对现有记录。':'可查看最近 10 局，或切换统计范围。'}</p></div>${scope?btn('new','手动记录','plus','soft sm'):btn('rp-range','最近 10 局','trend','soft sm',1)}</div>`}
+ <div class="between wrap"><p class="hint">${num?((num>50?'每次显示 50 局，滑动查看其他区间。':'')+'已知净分从 0 开始累计，与账号总分分开统计。虚线表示净分缺失。点击圆点或拖动滑块查看单局详情。'):''}</p>${!real&&(db.cfg.inbox?.length||db.rows.some(r=>r.review))?btn('desk-pending','待核对','note','soft sm'):''}</div></div>`,true);
  const el=$('#scoreBook');el._d=d;el._scope=scope;
  if(!num)return;
  const input=$('#rpSlider');input.oninput=()=>rpSelect(el,+input.value,false);
@@ -151,7 +151,7 @@ function canReverse(change){
 }
 function offerReverse(row,kind,after){
  if(!row||real||modal.open&&!$('#reviewQueue'))return;
- toast(kind==='remove'?'已删除这局':'已核对，计入统计');
+ toast(kind==='remove'?'已删除对局':'已核对，计入统计');
  clearTimeout(toastId);
  toastBox.insertAdjacentHTML('beforeend',btn('rp-undo','撤销','backTo','undoRecent'));
  const change=recentChange={kind,owner:db,slot:users.active,rev:db.rev,epoch:memo.epoch,expire:performance.now()+9000,
@@ -167,7 +167,7 @@ async function undoRecent(){
  await save({rows:[item]},'');
  if(change.owner!==db||change.slot!==users.active||real)return;
  if(queue)reviewPending();
- toast(change.kind==='remove'?'已恢复这局':'已放回待核对，统计已更新');
+ toast(change.kind==='remove'?'已恢复对局':'已放回待核对，统计已更新');
 }
 async function removeLoggedGame(id){
  const item=db.rows.find(r=>r.id===id),profile=db;

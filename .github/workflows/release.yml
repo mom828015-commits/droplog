@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.10 -ValidateOnly -Version 5.4.10
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.11 -ValidateOnly -Version 5.4.11
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -117,11 +117,14 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.10 随附独立训练器脉场 2.5。退出游戏并停录，点击首页「手柄练枪」。按 Y 进入设置，再按一次收起说明。右杆移动指针，A 点选，十字键调整。普通和高级分镜单独保存。
+          跃点 5.4.11 随附离线手柄训练器脉场 2.5.1。原有按键和个人训练方案保持不变。
 
-          在音频页试听当前武器、破盾和左右脚步。专注、均衡、轻声三种混音均支持分项音量和单声道。加入随枪移动的弹量显示和紫金靶服，调整 29 把训练武器的外观与持枪位置，保留原键位和单镜校准。
+          - 逐局 RP 区分局中暂存、待核对和已确认状态。点击分数可核对结算净分。
+          - 账号页分开说明本机档案和客户端登录。录像页列出片段判定、声音来源和保存限制。
+          - 修复领航室排位战报文字与卡片底色冲突。数据管理和反馈报告显示当前版本。
+          - 脉场补全 175 项设置说明，显示可用条件和参数单位。横移样本不足时不再判定弱侧。
 
-          训练模型为离线近似。音效使用原创声音与 CC0 素材，未包含游戏资源、个人录屏或语音。训练方法和数据依据见 trainer/README.md 与 trainer/SOURCES.md。
+          退出游戏并停止录制后，选择「手柄练枪」。按 Y 进入设置，按 RS 或 T 打开专项训练。训练器为独立模拟，数据和素材来源见 trainer/SOURCES.md。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

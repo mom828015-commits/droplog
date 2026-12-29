@@ -39,9 +39,9 @@ function duetDialog(prefill=''){
  const code=duetParse(prefill)?prefill:duetCode(navQueue(false,-1,[]));
  if(!code)return toast('本机题库不足五题，暂时无法约战。');
  dialog('同题约战',`<div class="duetCard"><div class="duetHead">${craneMark(30)} 约点娘　/　双人练习</div>
- <h3>这一圈，你想站哪儿？</h3><p>转发题码，和队友按相同顺序猜五个圈。</p>
+ <h3>组队猜圈</h3><p>分享题码后，队友可按相同顺序练习这 5 题。</p>
  <div class="duetSend"><input aria-label="本组题码" id="duetCode" value="${esc(code)}" readonly spellcheck="false">${btn('nav-duet-copy','复制题码','copy','soft sm')}</div>
- <div class="row">${btn('nav-duet-start',prefill?'再练这组':'我先开练','arrow','primary sm')}${btn('nav-duet','换五题','refresh','text sm')}</div></div>
+ <div class="row">${btn('nav-duet-start',prefill?'再练这组':'开始练习','arrow','primary sm')}${btn('nav-duet','换五题','refresh','text sm')}</div></div>
  <label for="duetText" class="duetLabel">收到队友的题码？</label>
  <div class="duetSend"><input id="duetText" autocomplete="off" spellcheck="false" maxlength="64" placeholder="粘贴 Y4 开头的题码" aria-describedby="duetInfo">${btn('nav-duet-accept','接受挑战','compass','primary')}</div>
  <p id="duetInfo" role="status" class="hint">无需登录。两人各自在本机作答，题码不含账号和成绩。</p>`);
@@ -51,7 +51,7 @@ function duetDialog(prefill=''){
 }
 async function duetCopy(){
  const field=$('#duetCode');if(!field||!duetParse(field.value))return;
- try{await api('copyChallenge',{code:field.value});toast('已复制题码，发给队友吧')}
+ try{await api('copyChallenge',{code:field.value});toast('题码已复制')}
  catch{if(field.isConnected){field.focus();field.select();toast('暂时无法写入剪贴板，按 Ctrl+C 复制已选题码。')}}
 }
 function duetStart(pasted){

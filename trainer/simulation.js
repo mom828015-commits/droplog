@@ -7,12 +7,12 @@ import {startSession,practiceMove,stepTarget,observe,blocked,recordFire,recordHi
 export {weapons};
 
 export const drills=[
- ['贴身变向','CLOSE STRAFE','跟住近身急停的靶子，用左摇杆配合右手微调。',7,0],
- ['中距跟枪','SUSTAIN','用一到三倍镜，跟住偶尔回头的横移目标。',24,1],
- ['连射压枪','RECOIL','固定人形靶。打完一梭，观察弹着方向与回正。',32,1],
- ['快速切靶','SWITCH','靶场一次点亮三只目标，击破后立刻转向下一只。',14,2],
- ['移动出枪','MOTION','从两道标线间横移、滑跳，练习落地接枪。',12,0],
- ['单发抢点','PRECISION','打掉亮起的圆心，下一只靶会从不同高低处出现。',19,3]
+ ['贴身变向','CLOSE STRAFE','跟踪近距离变向目标，移动杆横移，视角杆微调。',7,0],
+ ['中距跟枪','SUSTAIN','使用 1× 至 3× 瞄具，持续跟踪横移目标。',24,1],
+ ['连射压枪','RECOIL','对固定人形靶连续射击，观察弹着分布和后坐回正。',32,1],
+ ['快速切靶','SWITCH','在三个目标间切换，击破后立即转火。',14,2],
+ ['移动出枪','MOTION','在标线间横移并滑跳，落地时瞄准开火。',12,0],
+ ['单发抢点','PRECISION','单发射击不同高度的圆靶，命中后切换靶位。',19,3]
 ];
 export const lengths=[30,60,90,0],ranges=[0,5,10,15,25,40,65,3,7,20,80,120,200];
 export const lives=[0,100,175,225,200,999999];
@@ -176,7 +176,7 @@ export class Drill {
   const sign=Math.sign(speed);
   v.x=speed;v.r=st.r;
   if(v.key!==key){v.key=key;v.lap=v.laps=0}
-  const hint=transition?'等待倍率稳定':!edge?'水平推满视角摇杆':Math.abs(st.y)>.10?'稍微放平摇杆':hold<delay+dt*1000-1e-6?'正在加速':Math.abs(speed)<.01?'水平转速为零':'';
+  const hint=transition?'等待倍率稳定':!edge?'水平推满视角摇杆':Math.abs(st.y)>.10?'保持水平输入':hold<delay+dt*1000-1e-6?'正在加速':Math.abs(speed)<.01?'水平转速为零':'';
   if(hint||sign!==v.sign){v.arc=v.elapsed=0;v.sign=sign}
   v.ready=!hint;v.hint=hint;
   if(!v.ready)return;

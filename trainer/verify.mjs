@@ -841,7 +841,7 @@ test('stationary crossing suppresses extra turn and resets acceleration only on 
 
 // Practice 2.3. All inputs below go directly to in-memory synthetic scenes.
 import {cutoff,zoneWeights,zones,assistStep} from './contact.js';
-import {practiceRun,routeKey,newRoute,courses,labStart,labNames,routeFor,legAt,blocked as coverBlock,recordFire,recordHit,sessionResult,validAttempt,advanceLevel,nextCourse,unitSeconds} from './mastery.js';
+import {courseFeedback,practiceRun,routeKey,newRoute,courses,labStart,labNames,routeFor,legAt,blocked as coverBlock,recordFire,recordHit,sessionResult,validAttempt,advanceLevel,nextCourse,unitSeconds} from './mastery.js';
 function lesson(id,level=0,raw=false,seed=95473,config=ref42(2)){
  const r=practiceRun(config,id,level,raw,seed);
  return new Drill(r.c,r.seed,r);
@@ -1310,7 +1310,7 @@ test('diagnostics choose the largest actionable deviation, never persist an inva
  const worst=segments(l)[0];assert.equal(worst.pivot,5);
  assert.equal(describeLeg(l,worst).title,'准星偏高');
  a.above=0;a.below=.91;assert.equal(describeLeg(l,worst).title,'准星偏低');
- a.over=true;assert.match(describeLeg(l,worst).title,/越过/);
+ a.over=true;assert.equal(describeLeg(l,worst).title,'准星过冲');
  const sample=repeatOf(g,worst);play(sample,12,hand(sample),60);
  assert.equal(sessionResult(sample),null);assert.equal(segmentStats(sample.lesson).primary,null);
 });
@@ -1434,7 +1434,7 @@ import {profiles as shellProfiles} from './foundry.js';
 import {inspectModel as displayModel} from './hardware.js';
 import {createSuit as trainingSuit} from './rig.js';
 import {Vector3 as Point3} from './three.module.min.js';
-import {numericFactor,visibleSettings} from './settings.js';
+import {describe,numericFactor,visibleSettings} from './settings.js';
 import * as surfaceMaps from './surface.js';
 test('hip and full 1x stay in the measured 4:3 frame envelope at either stretch',()=>{
  const c=ref42(0,0),g=new Drill(c),vm=new Viewmodel(new Scene());
@@ -1575,4 +1575,66 @@ test('hit feedback survives bursts and pointing around a menu cannot evict it',(
  assert.equal([...mix.voices].filter(v=>v.bus==='hit').length,1);
  mix.play({kind:'nav'});assert.equal([...mix.voices].filter(v=>v.bus==='menu').length,0);
  assert.equal(mix.voices.size,24);mix.quiet();assert.equal(mix.voices.size,0);
+});
+
+test('Every control and disabled state has a concise field description without changing the profile',()=>{
+ const controls=new Set(sections.flatMap(([, ,rows])=>rows.map(([name])=>name)));
+ assert.equal(controls.size,175);
+ const available=new Set();
+ for(const alc of [0,1])for(const zoneModel of [0,1])for(const bank of [0,1])for(const optic of [0,2,7,15]){
+  const c=sanitize({...defaults,optic,weapon:1,backup:7,zoneModel,useOptic:bank,standardOptic:bank,moveZone:3,triggerMode:5,responseCal:1,aspect:1});
+  pad.updateSetting(c,'alc',alc);
+  const before=JSON.stringify(c);
+  for(const key of controls){
+   const hint=describe(c,key);
+   assert.ok(hint?.trim()&&hint.length<=55,key+' '+hint);
+   assert.doesNotMatch(hint,/undefined|NaN|Infinity|[<>]/);
+   const lock=blocked(key,c);
+   if(lock)assert.equal(hint,lock);else available.add(key);
+  }
+  assert.equal(JSON.stringify(c),before);
+ }
+ assert.ok(available.size>=170);
+});
+test('Optic, compensation and trigger explanations use the current values and units',()=>{
+ const c=sanitize({...defaults,weapon:1,optic:2,trigger:19,triggerMode:5});
+ pad.applyPreset(c,10);
+ assert.match(describe(c,'o2'),/2\.30.*当前瞄具/);
+ assert.match(describe(c,'s2'),/需开启普通分镜/);
+ assert.match(describe(c,'alc'),/高级分镜倍率仍生效/);
+ pad.updateSetting(c,'fullSpeed',39);assert.match(describe(c,'fullSpeed'),/3\.9 m\/s/);
+ pad.updateSetting(c,'trigger',17);assert.match(describe(c,'trigger'),/17%/);
+ pad.updateSetting(c,'alc',1);
+ assert.equal(describe(c,'look'),blocked('look',c));
+ assert.match(describe(c,'cutoffScale'),/完整减速区/);
+ pad.updateSetting(c,'delay',85);assert.match(describe(c,'delay'),/85 ms/);
+});
+test('Directional comparisons distinguish no measurement, zero hits and percentage point gaps',()=>{
+ const s={valid:true,id:2,move:80,over:0,score:83,track:75,acquire:90};
+ assert.match(courseFeedback({...s,split:[93,null]}),/反向横移样本不足 0.5/);
+ assert.match(courseFeedback({...s,split:[null,51]}),/同向横移样本不足 0.5/);
+ assert.match(courseFeedback({...s,split:[null,null]}),/同向、反向横移样本不足/);
+ assert.match(courseFeedback({...s,split:[0,19]}),/同向.*低 19 个百分点/);
+ assert.match(courseFeedback({...s,split:[63,50]}),/反向.*低 13 个百分点/);
+ assert.doesNotMatch(courseFeedback({...s,split:[62,50]}),/百分点/);
+ assert.match(courseFeedback({...s,id:3,split:[75,null]}),/无连续射击样本/);
+ assert.match(courseFeedback({...s,id:3,split:[75,45]}),/下降 30 个百分点/);
+ assert.equal(courseFeedback({valid:false,reason:'未计分'}),'未计分');
+});
+test('Practice tips stay local to the measured drill and never attribute errors to unobserved actions',()=>{
+ const r={valid:true,id:4,score:23,shots:10,track:22,acquire:0,events:4,failed:4,over:33};
+ const cue={good:3,cues:6,wrong:3,trigger:91,first:16,back:50,median:700};
+ assert.match(courseFeedback({...r,cue}),/3 轮误击/);
+ assert.match(courseFeedback({...r,id:5,cue}),/遮挡/);
+ assert.match(courseFeedback({...r,id:5,cue:{...cue,good:0}}),/本轮未命中/);
+ assert.match(courseFeedback({...r,cue:{...cue,wrong:0}}),/16%/);
+ assert.match(courseFeedback({...r,id:5,cue:{...cue,wrong:0}}),/50%/);
+ assert.match(courseFeedback({...r,id:1,cue:null}),/33%/);
+ for(let id=0;id<6;id++){
+  const data={...r,id,cue:id>=4?cue:null,split:[45,86],move:70};
+  const snapshot=JSON.stringify(data),msg=courseFeedback(data);
+  assert.equal(JSON.stringify(data),snapshot);
+  assert.ok(msg.length>6&&msg.length<68);
+  assert.doesNotMatch(msg,/undefined|NaN|Infinity/);
+ }
 });

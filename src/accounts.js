@@ -70,7 +70,7 @@ function accFilter(){
  });
  const hotkeys=accOrder(true).filter(x=>x.pin).slice(0,4).map(x=>x.slot);
  const previous=accPrevious()?.slot;
- area.innerHTML=found.map(x=>accRow(x,hotkeys,previous)).join('')||`<div class="acctEmpty">${accountQuery?'没找到这个 ID 或备注，试试其他关键词。':accountHidden?'没有收起的档案。':'为大号、小号各建一个档案，战绩和录像会分开存。'}${accountHidden?'':btn('acct-new',accountQuery?'用这个 ID 新建':'添加第一个档案','plus','text sm')}</div>`;
+ area.innerHTML=found.map(x=>accRow(x,hotkeys,previous)).join('')||`<div class="acctEmpty">${accountQuery?'未找到匹配的 ID 或备注。':accountHidden?'暂无已收起的档案。':'每个游戏账号可单独建档，战绩与录像按档案保存。'}${accountHidden?'':btn('acct-new',accountQuery?'使用此 ID 建档':'新建档案','plus','text sm')}</div>`;
 }
 function accountHub(keep=false){
  if(real)return toast('请先退出演示，再切换账号。');
@@ -89,7 +89,7 @@ function accountHub(keep=false){
  </div>`,true);
  modal.classList.add('acctModal');
  const q=$('#acctSearch');
- if(!size){$('.acctHead').hidden=true;$('#acctList').innerHTML=`<div class="acctEmpty">给大号和小号各建一个档案，战绩、礼包和录像会分开存。${btn('acct-new','添加第一个档案','plus','primary sm')}</div>`;return}
+ if(!size){$('.acctHead').hidden=true;$('#acctList').innerHTML=`<div class="acctEmpty">给大号和小号各建一个档案，战绩、礼包和录像会分开存。${btn('acct-new','新建档案','plus','primary sm')}</div>`;return}
  q.oninput=()=>{accountQuery=q.value;accFilter()};
  q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const list=$$('#acctList .acctPick');if(list.length===1)list[0].click();else if(!list.length&&!accountHidden)accountEdit(-1)}};
  accFilter();
@@ -168,10 +168,10 @@ function accountEdit(id,after=''){
  <div class="acctColumns"><label>备注 <small>选填</small><input id="acLabel" maxlength="24" value="${esc(x.label)}" placeholder="例如 主号、练习号"></label>
  <label id="acLauncherField" ${!x.platform||x.platform==='PC'?'':'hidden'}>常用客户端${accClientSelect('acClient',x.client)}</label></div>
  <label class="acctCheck"><input type="checkbox" id="acPin" ${x.pin?'checked':''}>置顶这个档案 <small>前四个可用 Alt + 1 至 4 快切</small></label>
- <div class="acctNote">${create?'不需要游戏密码，也不要输入邮箱、验证码或密钥。建档只影响本机，登录请到官方客户端完成。':'备注仅用于本机显示。改名不会改变公开 ID、账号关联或历史战绩。'}</div>
+ <div class="acctNote">${create?'档案仅保存在本机。请在官方客户端登录，勿在此输入密码、邮箱、验证码或密钥。':'备注仅用于本机显示。改名不会改变公开 ID、账号关联或历史战绩。'}</div>
  <div class="acctEnd">${!create&&id!==0&&id!==users.active?btn(x.hidden?'acct-unhide':'acct-hide',x.hidden?'恢复':'收起此档案','boxRestore','text sm',id,'不删除战绩和录像'):''}<i></i>${after?btn('acct-client','返回','','soft',after):btn('acct-back','返回','','soft')}<button id="accountSave" type="submit" class="primary">${create?'创建并使用':'保存'}</button></div></form>`);
  if(!create){$('#acLabel').focus();return}
- if(after){$('#acPlatform').disabled=true;$('#acClient').disabled=true;$('#accountEdit .acctNote').textContent='先填公开 ID，等你在官方客户端换好号并回来确认，才会建档或切换。请勿输入登录信息。'}
+ if(after){$('#acPlatform').disabled=true;$('#acClient').disabled=true;$('#accountEdit .acctNote').textContent='填写公开 ID。在官方客户端换号并返回确认后，跃点才会创建或切换档案。请勿输入登录信息。'}
  const refresh=()=>{
   const platform=get('acPlatform'),sw=platform==='SWITCH';
   if(sw)$('#acKind').value='uid';
@@ -223,14 +223,14 @@ function accClient(client,target,plan=null){
  const which=steam?'在 Steam 左上角菜单选择「更改账号」或退出登录，选择另一个账号。':'在 EA app 左上角菜单选择「退出登录」，再登录另一个 EA 账号。';
  dialog('换游戏账号',`<section class="acct" id="clientHub" data-kind="${client}">
   <div class="acctChooser">${Object.entries(clientNames).map(([k,n])=>`<button type="button" class="${k===client?'chosen':''}" data-act="acct-client" data-v="${k}" aria-pressed="${client===k}">${icon('client',19)}${n}</button>`).join('')}</div>
-  <div class="acctStep"><i>1</i><div><b>选择换号后的战绩档案</b><div class="row acctTarget">${accOptions(all,'clientSlot',pick.slot)}${btn('acct-new','新建','plus','text sm',client)}</div><small>当前仍是 ${esc(accName(accProfile()))}，最后一步才切换。</small></div></div>
-  <div class="acctStep"><i>2</i><div><b>去 ${name} 换号</b><p>${which}</p>
+  <div class="acctStep"><i>1</i><div><b>选择换号后的战绩档案</b><div class="row acctTarget">${accOptions(all,'clientSlot',pick.slot)}${btn('acct-new','新建','plus','text sm',client)}</div><small>当前档案为 ${esc(accName(accProfile()))}，确认后切换。</small></div></div>
+  <div class="acctStep"><i>2</i><div><b>在 ${name} 切换账号</b><p>${which}</p>
   <div class="row wrap">${btn('acct-launch','打开 '+name,'arrowUp','soft sm','open')}${btn('acct-launch','手动定位','folder','text sm','pick')}</div>
   <p id="clientStatus" role="status">仅打开官方程序，登录和验证都在客户端内完成。</p>
   <div id="clientInstall" hidden>${btn('acct-launch','前往官网下载','link','text sm','install')}</div></div></div>
-  <div class="acctStep"><i>3</i><div><b>回来确认</b><p id="clientCheck"></p></div></div>
-  <div class="acctNote">请先退出 Apex。无需解除 Steam 与 EA 的关联。跃点不会读取登录状态、代填密码或替你退出账号。</div>
-  <div class="acctEnd">${btn('acct-back','返回','','text')}${btn('acct-finish','已在客户端换好，使用此档案','check','primary')}</div></section>`);
+  <div class="acctStep"><i>3</i><div><b>返回跃点确认档案</b><p id="clientCheck"></p></div></div>
+  <div class="acctNote">切换前请退出 Apex，无需解除 Steam 与 EA 的关联。跃点不读取登录状态，不代填密码或退出账号。</div>
+  <div class="acctEnd">${btn('acct-back','返回','','text')}${btn('acct-finish','已在客户端换号，使用此档案','check','primary')}</div></section>`);
  const field=$('#clientSlot');
  if(plan){
   field.planned=plan;
@@ -241,7 +241,7 @@ function accClient(client,target,plan=null){
  field.onchange=()=>{
   if(field.value==='pending'){
    const p=field.planned;
-   $('#clientCheck').textContent='登录后核对 '+(p.data.kind==='uid'?'UID ':'ID ')+p.data.player+'。回来确认后再'+(p.existing?'恢复并使用已有档案。':'新建并使用此档案。');
+   $('#clientCheck').textContent='登录后核对 '+(p.data.kind==='uid'?'UID ':'ID ')+p.data.player+'。返回跃点确认档案后再'+(p.existing?'恢复并使用已有档案。':'新建并使用此档案。');
    return;
   }
   const a=accProfile(+field.value);
@@ -269,9 +269,9 @@ async function accOpen(op){
 async function accCompare(left=users.active,right=accOrder()[0]?.slot,days=7){
  if(real)return;
  const source=users.active,all=accOrder(true);
- if(all.length<2)return toast('有两个可见档案后就能对比。');
+ if(all.length<2)return toast('至少需要两个未收起的档案才能对比。');
  if(left===right)right=all.find(a=>a.slot!==left).slot;
- dialog('档案对比',`<div class="acct" id="acctCompare"><div class="between wrap"><small>仅看本机战绩，不用切换档案</small><div class="seg">${[7,30,0].map(d=>btn('acct-range',d?'最近 '+d+' 天':'全部','',days===d?'on':'',d)).join('')}</div></div>
+ dialog('档案对比',`<div class="acct" id="acctCompare"><div class="between wrap"><small>对比本机战绩，当前档案保持不变</small><div class="seg">${[7,30,0].map(d=>btn('acct-range',d?'最近 '+d+' 天':'全部','',days===d?'on':'',d)).join('')}</div></div>
  <div class="acctColumns"><label>左侧档案${accOptions(all,'acctLeft',left)}</label><label>右侧档案${accOptions(all,'acctRight',right)}</label></div>
  <div id="acctNumbers" aria-live="polite" class="acctNumbers">读取本机汇总…</div>
  <p class="hint">按本机自然日统计。净 RP 只算已确认且有净分的排位。前五率只算已填名次的对局。</p>
@@ -302,7 +302,7 @@ function accReset(){
  const backup=lastRecovery,counts={matches:db.rows.length+' 局',training:(db.cfg.ringLog?.length||0)+' 次'};
  dialog('重置与恢复',`<section class="acct" id="acctReset">
  <div class="acctDetail">${accAvatar(accProfile())}${accIdentity(accProfile())}${btn('backup','先备份','download','soft sm')}</div>
- <div class="acctNote">只改当前档案。录像、截图原件、其他账号、密钥、悬浮窗和全局设置都会保留。可以跨重启撤销最近一次重置。</div>
+ <div class="acctNote">重置仅影响当前档案，保留录像、截图原件、其他账号、密钥、悬浮窗和全局设置。重启后仍可撤销最近一次重置。</div>
  ${drafts.length?`<div class="acctNote acctAlert">有未保存的${drafts.join('和')}。请先保存或撤销修改，再重置或恢复。</div>`:''}
  ${backup?`<div class="acctRestore"><div><b>可恢复 · ${esc(accountScopes[backup.scope]?.[0]||'档案')}</b><small>${fmt(backup.at)}${backup.matches?' · '+backup.matches+' 局':''}</small></div>${btn('acct-scope','恢复','resetBack','soft sm','undo')}</div>`:''}
  <div class="acctGrid">${Object.entries(accountScopes).map(([id,[label,hint,k]])=>deskCard('acct-scope',icons[k]?k:'boxRestore',label+(counts[id]?' · '+counts[id]:''),hint,id,id==='all'?'acctCaution':'')).join('')}</div>
@@ -317,8 +317,8 @@ function accConfirmReset(scope){
  dialog(undo?'恢复上一次重置':'确认重置',`<form class="acct" id="acctResetForm" data-scope="${scope}" data-slot="${a.slot}" data-rev="${db.rev}" data-before="${lastRecovery?.at||0}">
  <div class="acctDetail">${accAvatar(a,true)}${accIdentity(a)}</div>
  <p class="acctQuestion">${undo?'恢复':'重置'}「${item[0]}」${clearRows?' · '+(undo?lastRecovery.matches:db.rows.length)+' 局':''}</p>
- <p class="hint">${undo?'恢复旧记录，保留重置后新增的对局。若出现相同记录或设置，优先保留现在的内容。恢复完成后撤销点将用掉。':item[1]+'。不会移除录像、其他档案或官方平台账号。'}</p>
- ${!undo&&lastRecovery?'<div class="acctNote acctAlert">这次操作会覆盖上一次可恢复的内容。仍需旧数据时，请先返回并恢复。</div>':''}
+ <p class="hint">${undo?'恢复旧记录，保留重置后新增的对局。记录或设置冲突时保留当前内容。恢复后，此撤销点将失效。':item[1]+'。不会移除录像、其他档案或官方平台账号。'}</p>
+ ${!undo&&lastRecovery?'<div class="acctNote acctAlert">本次重置将覆盖上次的撤销点。如需保留上次重置前的数据，请先返回并恢复。</div>':''}
  ${!undo&&clearRows?'<label>为防误触，请输入「重置」<input id="acctWord" autocomplete="off" required placeholder="重置"></label>':''}
  <label class="acctCheck"><input id="acctAcknowledge" type="checkbox" required>我已核对当前档案和${undo?'恢复':'重置'}范围</label>
  <div class="acctEnd">${btn('acct-reset','返回','','soft')}<button class="primary" type="submit" disabled id="acctDo">${undo?'确认恢复':'确认重置'}</button></div></form>`);
@@ -335,7 +335,7 @@ async function accSubmitReset(form){
   const result=await api('accountReset',{slot:users.active,scope,rev:db.rev,confirm:true,previous:+form.dataset.before});
   applyAccount({users,data:result.data,service:rankService,backup:result.backup,views:result.views,epoch:result.epoch});
   memo.silent=true;try{go(0);accReset()}finally{memo.silent=false}
-  toast(scope==='undo'?(result.kept?'已恢复，保留了重置后修改的设置':'已恢复上一次重置'):'已重置，可在这里恢复');
+  toast(scope==='undo'?(result.kept?'已恢复，保留了重置后修改的设置':'已恢复上一次重置'):'已重置，可在「重置与恢复」中撤销');
  }finally{busy=false}
 }
 
@@ -355,7 +355,7 @@ function accountAliasHint(value){
   return;
  }
  const hit=hits[0];dest.hidden=false;
- dest.innerHTML=`<div class="between wrap"><b>这个昵称和「${esc(hit.title)}」的 ID 相同</b>${btn('acct-alias','切到这个档案','swap','soft sm',hit.slot)}</div><label class="acctCheck"><input type="checkbox" id="acctKeep">仍把这一局记在「${esc(mine.title)}」</label>`;
+ dest.innerHTML=`<div class="between wrap"><b>当前昵称与「${esc(hit.title)}」的 ID 相同</b>${btn('acct-alias','切换至此档案','swap','soft sm',hit.slot)}</div><label class="acctCheck"><input type="checkbox" id="acctKeep">仍把这一局记在「${esc(mine.title)}」</label>`;
 }
 async function accountAction(a,v,el){
  if(real)return toast('请先退出演示。');
@@ -434,7 +434,7 @@ function accMoveDialog(id){
  const list=accOrder(),src=accProfile();
  dialog('更正对局归属',`<form id="acctMove" class="acct" data-match="${esc(r.id)}" data-from="${users.active}" data-rev="${db.rev}">
  <div class="acctDetail">${accAvatar(src)}<div class="acctName"><b>${esc(src.title)}　·　${esc(r.map)}　·　${esc(r.legend)}</b><small>${fmt(r.at)}　${esc(r.mode)}　${r.rp==null?'':signed(r.rp)+' RP'}</small></div></div>
- <label>记到哪个档案${accOptions(list,'acctDestination',-1)}</label>
+ <label>目标档案${accOptions(list,'acctDestination',-1)}</label>
  <div class="acctNote">会移动这一局及其笔记。录像、段位快照和个人设置留在原档案。若目标档案在相近时间已有对局，移动会暂停。</div>
  <label class="acctCheck"><input type="checkbox" required id="acctMoveCheck"><span id="acctMoveLabel">已核对账号与对局</span></label>
  <div class="acctEnd">${btn('acct-review','返回','','soft',r.id)}<button class="primary" id="acctMoveSubmit" type="submit" disabled>确认移动</button></div></form>`);
@@ -458,6 +458,6 @@ async function accMoveSubmit(form){
    const data=await api('accountMove',{slot:users.active,target:+target,rev:db.rev,match:id,confirm:true});
    db.rev=data.rev;db.rows=data.rows;db.cfg=validCfg(data.cfg);
    shut();render();
-   dialog('已更正归属',`<div class="acct"><p>已移入「${esc(accName(dest))}」。当前仍在「${esc(accName(accProfile()))}」。</p><p class="hint">如需移回，在目标档案里打开这局，再点「改归属」。</p><div class="acctEnd">${btn('close','留在这里','','soft')}${btn('acct-use','切到目标档案','swap','primary',dest.slot)}</div></div>`);
+   dialog('已更正归属',`<div class="acct"><p>已移入「${esc(accName(dest))}」。当前仍在「${esc(accName(accProfile()))}」。</p><p class="hint">如需移回，请在目标档案中打开本局并选择「改归属」。</p><div class="acctEnd">${btn('close','保留当前档案','','soft')}${btn('acct-use','切换至目标档案','swap','primary',dest.slot)}</div></div>`);
  }finally{busy=false}
 }

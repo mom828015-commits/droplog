@@ -35,7 +35,7 @@ function record(id,scan=false,resume=false){
  const cols=[['place','1–30',1,30],['kills','选填',0,999],['assists','选填',0,999],['deaths','选填',0,99],['damage','选填',0,99999],['rp','如 +55 或 -40',-9999,9999]];
  dialog(original?'修改对局':'记录对局',form('recordForm',original?'保存修改':'保存对局',`<div class="scanlayout"><div class="scan">
  <div class="preview" id="preview"><div class="empty">${icon('photo',31)}<b>选择结算截图或按 Ctrl + V</b>${btn('choose','选择图片','upload','soft sm')}</div></div>
- <p class="hint top">在图上拖框选中自己的数据栏。只识别选区，松开后自动重试。</p>
+ <p class="hint top">拖动鼠标框选本人战绩栏。松开后，仅重新识别所选区域。</p>
  <div class="row wrap top">${btn('choose','更换图片','','soft sm')}${btn('rescan','识别整图','','soft sm')}</div><p class="hint top" id="readStatus">仅在本机处理，不保存截图。</p><div id="readout" hidden></div></div>
  <div><div class="between wrap" style="margin-bottom:13px"><p class="hint">未记录的数值留空，至少填一项。</p>${btn('choose','导入截图','photo','text')}</div>
  <div class="formgrid">
@@ -82,5 +82,3 @@ function download(isCsv,scope){
  const text=isCsv?csv(rows):JSON.stringify({type:'droplog-apex-v1',profile:profileLabel(),created:new Date().toISOString(),rows,cfg:db.cfg},null,2);
  return api('export',{text,format:isCsv?'csv':'json'}).then(ok=>{if(ok)toast('已导出 '+rows.length+' 局')});
 }
-
-

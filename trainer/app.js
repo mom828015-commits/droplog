@@ -2,7 +2,7 @@ import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,syncConfig,
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,lookTitle,lookStick,turnRate} from './controls.js';
 import {Drill,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
 import {Arena} from './arena.js';
-import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRoute,advanceLevel,nextCourse,validAttempt,sessionResult} from './mastery.js';
+import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRoute,advanceLevel,nextCourse,validAttempt,sessionResult,courseFeedback} from './mastery.js';
 import {cutoff} from './contact.js';
 import {Playback,cloneSegment,segmentStats} from './debrief.js';
 import {Sound,Hud,clock} from './hud.js';
@@ -23,7 +23,7 @@ function toast(s,ms=2350){
 }
 function save(k,v){
  try{localStorage.setItem('pr1.'+k,JSON.stringify(v));return true}
- catch{toast('本机存储空间不足，这次修改只在当前窗口有效。');return false}
+ catch{toast('本地存储空间不足。当前设置仅在本次运行期间有效。');return false}
 }
 const incoming=read('config',{}),config=sanitize(incoming),sound=new Sound(),input=new Input(),hud=new Hud($('#hud'));
 sound.configure(config);
@@ -117,7 +117,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.5</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.5.1</span></div>
  </section>`,f);
  choose(f);
 }
@@ -222,26 +222,26 @@ function inputStep(dir,boost=false){
 function putNumber(k){
  const input=$('#directValue input');if(!input||input.dataset.bind!==k)return;
  const f=numericFactor(k),z=+input.value*f;
- if(!input.value||!Number.isFinite(z)||z<bounds[k][0]||z>bounds[k][1]||Math.abs(z-Math.round(z))>1e-6){toast('请核对范围和小数位数。');return}
+ if(!input.value||!Number.isFinite(z)||z<bounds[k][0]||z>bounds[k][1]||Math.abs(z-Math.round(z))>1e-6){toast('数值超出范围或小数位过多。');return}
  set(k,Math.round(z));settings();
 }
 
 
 const directions=['瞄准','开火','跳跃','蹲下 / 滑铲','换弹','换枪','冲刺 / 开镜切倍率','近战攻击','切换射击模式'];
 function setupWizard(){
- if(!p.source){toast('请先连接手柄，也可以逐项修改按键。');return}
+ if(!p.source){toast('未检测到手柄。连接后可录入按键，或在列表中单独设置。');return}
  wizard={device:slot(p),buttons:[],released:false};wizardStep();
 }
 function wizardStep(){
  const n=wizard.buttons.length;
  if(n===actions.length){
-  dialog('确认按键方案','应用后只修改脉场。随时可在按键布局里换回预设。',[['bindsave','应用自定义布局','A',true],['bindredo','重新录入','X'],['back','取消','B']],
+  dialog('确认按键方案','仅应用于脉场。可在「按键布局」恢复预设。',[['bindsave','应用自定义布局','A',true],['bindredo','重新录入','X'],['back','取消','B']],
    '<div class="binds">'+directions.map((s,i)=>'<div class="split"><span>'+s+'</span><b>'+labelKey(B[pads[wizard.buttons[i]]])+'</b></div>').join('')+'</div>','settings');
   return;
  }
  screen('binding',`<section class="sheet modal keyWizard"><div class="eyebrow">手柄按键　/　${n+1} · ${actions.length}</div>
  <h2>按下「${directions[n]}」对应的键</h2>
- <p class="sub">每次只按一个键，松开后继续。支持十字键、左右扳机、肩键与摇杆按下。菜单键或查看键取消。</p>
+ <p class="sub">逐个按下并松开按键。支持十字键、扳机、肩键和摇杆按键。按菜单键或查看键取消。</p>
  <div class="keySteps">${directions.map((s,i)=>`<div class="${i===n?'next':i<n?'done':''}"><small>${s}</small><b>${i<n?labelKey(B[pads[wizard.buttons[i]]]):i===n?'等待按键':'—'}</b></div>`).join('')}</div>
  <div class="row">${n?button('bindundo','退回上一步'):''}${button('back','取消','查看')}</div></section>`);
 }
@@ -253,9 +253,9 @@ function readBind(){
  if(!wizard.released||!p.edge)return;
  wizard.released=false;
  const down=pads.map((s,i)=>p.edge&B[s]?i:-1).filter(i=>i!==-1);
- if(down.length!==1){toast('松开后只按一个键');return}
+ if(down.length!==1){toast('仅支持单键录入，请松开后重试。');return}
  const i=wizard.buttons.indexOf(down[0]);
- if(i!==-1){toast('这个键已经用于'+directions[i]+'，请换一个键。');return}
+ if(i!==-1){toast('该键已分配给'+directions[i]+'，请选择其他按键。');return}
  wizard.buttons.push(down[0]);wizardStep();
 }
 function settings(t=tab,n=line,bank=t===4?scopeLayer:-1){
@@ -280,6 +280,9 @@ function updateRows(){
  if(root)root.dataset.closed=String(tab===3&&!config.alc);
  if(tab===3&&!config.alc)selectRow(0);
  hint();
+ // Reflect the selected settings in the reference panel even between render ticks.
+ // The live input graph still runs on the normal display cadence.
+ if(tab===5&&!config.wideSettings){meter(config,p,input.step,sound);meterAt=now}
 }
 function dialog(title,desc,items,detail='',back='home',idx=0){
  modal={back};
@@ -287,15 +290,15 @@ function dialog(title,desc,items,detail='',back='home',idx=0){
   ${desc?`<p class="sub">${desc}</p>`:''}${detail}<div class="stacked">${items.map(v=>button(...v)).join('')}</div></section>`,idx);
 }
 function help(){
- dialog('按键说明','首页按右杆 / T 进猎杀专项，按 X 对照绕靶，按查看键 / H 看专项成绩。冲刺后蹲伏进入滑铲，再起跳即可滑跳。',[['back','知道了','B',true]],
+ dialog('按键说明','首页按右杆或 T 进入猎杀专项。专项页按 X 进入绕靶对照，按查看键或 H 查看成绩。冲刺时蹲下可滑铲，滑铲中起跳可滑跳。',[['back','关闭','B',true]],
  `<div class="binds">${mapping(config).map(([s,k,m])=>`<div class="split"><span>${s}</span><b>${k}　/　${m}</b></div>`).join('')}</div>`,view);
 }
 function previewProfile(data){
  if(view!=='settings')return;
  preview=fromProfile(data,config);
- if(!preview){toast('没有找到可读的手柄参数。可用预设和整圈计时手动校准。');return}
+ if(!preview){toast('未读取到手柄参数。可选择手感预设，或使用整圈计时校准。');return}
  const d=preview;
- dialog('应用本机手柄设置？','只读本机设置，保留训练器的校准值。请核对普通档位与高级分镜两个开关。',[['apply','应用到脉场','A',true],['back','取消','B']],
+ dialog('导入手柄设置','仅读取本机游戏配置，保留脉场校准值。应用前请核对普通分镜和高级分镜的开关状态。',[['apply','应用到脉场','A',true],['back','取消','B']],
  `<div class="binds"><div class="split"><span>生效设置</span><b>${lookTitle(d)}</b></div><div class="split"><span>准星 / 扳机键盲区</span><b>${display('accent',d.accent,d)} / ${display('triggerMode',d.triggerMode,d)}</b></div>
  <div class="split"><span>视野死角 / 腰射视角</span><b>${d.dead}%　/　${fov43(d)}°</b></div>
  <div class="split"><span>满杆腰射 / ${optics[d.optic]}</span><b>${+steady(d,false).toFixed(1)} / ${steady(d,true).toFixed(1)} °/s</b></div>
@@ -311,7 +314,7 @@ function previewProfile(data){
 function customScreen(){
  const [w,h]=resolution(config);
  const values=[w||Math.round(innerWidth*devicePixelRatio),h||Math.round(innerHeight*devicePixelRatio)];
- dialog('自定义分辨率','只调整训练画面。在视频设置里选择拉伸、黑边或原大居中。',[['submitres','应用','A',true],['back','取消','B']],
+ dialog('自定义分辨率','仅调整训练画面。可在「视频」选择拉伸、保持比例或居中显示。',[['submitres','应用','A',true],['back','取消','B']],
   `<div class="binds" id="screenForm">${['宽度','高度'].map((s,i)=>`<div class="split"><span>${s}</span><span class="inline"><button data-cmd="resLess:${i}">−</button><input type="number" step="1" min="${i?360:480}" max="${i?4320:7680}" value="${values[i]}" aria-label="${s}"><button data-cmd="resMore:${i}">＋</button></span></div>`).join('')}<p class="sub">LB / RB 调宽度，← → 调高度，按住 RT 快调。<br>480 × 360 至 7680 × 4320，最多 1900 万像素。</p></div>`,'settings');
 }
 function changeScreen(i,n){
@@ -335,17 +338,17 @@ function rumble(weight,test=false){
   motor=act;buzzTime=now;
   act.playEffect('dual-rumble',{duration:test?86:46,weakMagnitude:level,strongMagnitude:level*.38}).catch(()=>{if(test)toast('当前设备不支持振动测试')});
  }catch{
-  if(test&&now>=buzzTip){toast('未检测到可振动的手柄。请只连接一只支持振动的手柄。');buzzTip=now+2000}
+  if(test&&now>=buzzTip){toast('无法启用振动。请仅连接一只支持振动的手柄后重试。');buzzTip=now+2000}
  }
 }
 function slotPicker(writing){
  const buttons=slots.map((s,i)=>[`${writing?'put':'get'}:${i}`,`方案 ${i+1}　${s?preset(s)+' · FOV '+s.fov:'空'}`]);
- dialog(writing?'保存手感方案':'切换手感方案','保存视角、按键、倍镜与辅助参数，不改变训练项目和显示器设置。',[...buttons,['back','返回','B']],'','settings');
+ dialog(writing?'保存手感方案':'切换手感方案','方案包含视角、按键、分镜和目标补偿参数。训练项目和显示设置保持不变。',[...buttons,['back','返回','B']],'','settings');
 }
 function startCenter(){
  if(!p.source){toast('请先连接手柄');return}
  center={device:slot(p),start:performance.now()+850,taps:[],values:[0,0,0,0]};
- dialog('请松开两根摇杆','将手柄平放。只测量当前手柄槽位，若摇杆明显移动会取消本次校准。',[['back','取消','B']],'<div class="centerRead">准备测量</div>','settings');
+ dialog('摇杆中心校准','平放手柄并松开双杆。校准值按设备槽位保存，检测到明显移动时自动取消。',[['back','取消','B']],'<div class="centerRead">准备测量</div>','settings');
 }
 function sampleCenter(){
  const c=center;
@@ -353,7 +356,7 @@ function sampleCenter(){
  if(!p.source||slot(p)!==c.device){settings();toast('手柄已断开，保留原校准');return}
  if(now<c.start)return;
  const sample=[p.lx,p.ly,p.rx,p.ry];
- if(sample.some(a=>Math.abs(a)>.15)){settings();toast('摇杆偏移超过 15%，请完全松手后重试。');return}
+ if(sample.some(a=>Math.abs(a)>.15)){settings();toast('摇杆偏移超过 15%。请松开双杆后重试。');return}
  c.taps.push(sample);
  for(let i=0;i<4;i++)c.values[i]+=sample[i];
  const remain=Math.max(0,2000-now+c.start);
@@ -361,11 +364,11 @@ function sampleCenter(){
  if(remain)return;
  const average=c.values.map(t=>t/c.taps.length);
  if(c.taps.length<24||c.taps.some(v=>v.some((n,i)=>Math.abs(n-average[i])>.04))){
-  settings();toast('摇杆还在移动，请稍后重试。');return;
+  settings();toast('检测到摇杆移动，请保持静止后重试。');return;
  }
  const data={};
  ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'].forEach((k,i)=>data[k]=Math.round(average[i]*1000));
- save('offset.'+c.device,data);Object.assign(config,data);settings();toast('中心位置已校准。若仍有漂移，可稍微加大视角死区。',3200);
+ save('offset.'+c.device,data);Object.assign(config,data);settings();toast('摇杆中心已校准。仍有漂移时可适当增大死区。',3200);
 }
 function audit(){
  const c=config,stick=x=>lookStick({rx:x,ry:0,lx:x,ly:0},{...c,leftOffsetX:0,rightOffsetX:0,leftOffsetY:0,rightOffsetY:0});
@@ -380,7 +383,7 @@ function audit(){
  dialog('转速核对',lookTitle(c)+'　·　'+fmt.scopeMode[c.scopeMode]+'　·　'+weapons[c.weapon].name,
  [['back','返回','B',true],...(runSettings?[]:[['spin','空场试转']]),['ads','校准 '+optics[c.optic]]],
  `<div class="ratebox" tabindex="0" aria-label="预计转速表"><table><thead><tr><th>瞄具</th><th>分镜</th><th>25%</th><th>50%</th><th>满杆</th><th>一圈</th></tr></thead><tbody>${row('腰射',c,false)}${glass}</tbody></table></div>
- <p class="sub">空场水平转速（度/秒），满杆为加速完成后。${optics[c.optic]} 画面放大 ${zoomRatio(c).toFixed(2)} 倍，单镜校正 ${c['trim'+c.optic]/10}%。${c.scopeMode===0?' 6×、10× 为估算。':''}</p><small class="pageHint">LB / RB 翻页</small>`,'settings');
+ <p class="sub">水平转速单位为 °/s。满杆值取加速结束时的转速。${optics[c.optic]} 画面放大 ${zoomRatio(c).toFixed(2)} 倍，单镜校正 ${c['trim'+c.optic]/10}%。${c.scopeMode===0?' 6×、10× 为估算。':''}</p><small class="pageHint">LB / RB 翻页</small>`,'settings');
  const box=$('.ratebox');
  if(box.scrollHeight>box.clientHeight){
   const tr=box.querySelector('tr.active');
@@ -389,9 +392,9 @@ function audit(){
 }
 function timeTurn(ads){
  const turns=3,rate=steady(config,ads);
- if(rate<.001){toast('满杆转速为零。请先调高左右移动速度。');return}
+ if(rate<.001){toast('满杆转速为 0。请检查水平转速和额外转向速度。');return}
  turn={ads,turns,ms:clamp(Math.round(turns*360000/rate),100,120000)};
- dialog('整圈计时 · '+(ads?optics[config.optic]+' 开镜':'腰射'),'在原游戏的空旷位置，水平推满摇杆，等转速稳定后，选地标计时。将经过的整圈数和总用时填在下方。',[['accepttime','应用校准','A',true],['back','取消','B']],
+ dialog('整圈计时 · '+(ads?optics[config.optic]+' 开镜':'腰射'),'在游戏靶场选定远处地标。水平满杆，待转速稳定后计时，输入完整圈数和总用时。',[['accepttime','应用校准','A',true],['back','取消','B']],
  `<div class="binds" id="turnForm">${['整圈数','总用时（毫秒）'].map((s,i)=>`<div class="split" data-clock="${i}"><span>${s}</span><span class="inline"><button data-cmd="dec:${i}">−</button><input type="number" step="1" min="${i?100:1}" max="${i?120000:10}" value="${i?turn.ms:turn.turns}"><button data-cmd="inc:${i}">＋</button></span></div>`).join('')}<div id="newRate" class="sub"></div><p class="sub">LB / RB 选圈数，← → 调用时，按住 RT 快调。</p></div>`,'settings');
  calculate();
 }
@@ -417,7 +420,7 @@ function recordPage(f=0){
  ${history.length?history.map((r,i)=>{
  const t=new Date(r.ts),s=num(t.getMonth()+1)+'/'+num(t.getDate())+'　'+num(t.getHours())+':'+num(t.getMinutes());
  return `<button class="rline" data-cmd="review:${i}"><span>${s}</span><b>${drills[r.drill][0]} · ${levels[r.tier]}</b><span>${clock(r.secs)}</span><span>${r.accuracy}%</span><b>${r.score}　›</b></button>`;
- }).join(''):'<p class="coach">还没有成绩。完成一轮训练，或从自由练习的暂停菜单结算，就能在这里查看。</p>'}
+ }).join(''):'<p class="coach">暂无训练记录。完成训练或在自由练习暂停菜单选择「结束并结算」。</p>'}
  </div><div class="foot"><span>${key('↑ ↓')}选择记录　${key('A',true)}查看详情</span><span class="spacer"></span>仅保存在此电脑，最多 120 次</div></section>`);
  listFocus(listIndex);
 }
@@ -489,9 +492,9 @@ function school(select=null,chosenLevel=null){
    <div class="cupData"><div><small>起始距离</small><b>${spec.distance} m</b></div><div><small>进阶目标</small><b>${spec.goal} 分</b></div><div><small>本档最佳</small><b>${scores.length?best:'—'}</b></div></div>
    <p>${spec.tip}</p>
    <div class="cupLevel"><button aria-label="降低难度" data-cmd="courseLevel:-1">${key('LB')}　−</button><div><b>Lv. ${tier+1}　${sets[tier]}</b>${sets.map((v,i)=>'<i class="'+(i<=tier?'lit':'')+'"></i>').join('')}</div><button aria-label="提高难度" data-cmd="courseLevel:1">＋　${key('RB')}</button></div>
-   <small>${levelPicked?'已手动选档。':scores.length?'最近一次 '+scores[0].score+' 分。':'首次练习从这档开始。'}连续两条不同路线达标会建议升档。</small>
+   <small>${levelPicked?'手动难度。':scores.length?'最近一次 '+scores[0].score+' 分。':'当前为初始难度。'}同档连续两条不同路线达标后建议升档。</small>
    </div></div>
-   <div class="cupActions">${marked('practice','开始训练','A',true)}${marked('unassist',config.targetComp?(raw?'恢复补偿':'练无补偿'):'补偿已关','Y')}${marked('orbit','绕靶对照','X')}${marked('progress3','成绩','查看')}${marked('back','首页','B')}</div>
+   <div class="cupActions">${marked('practice','开始训练','A',true)}${marked('unassist',config.targetComp?(raw?'恢复补偿':'关闭补偿'):'补偿已关闭','Y')}${marked('orbit','绕靶对照','X')}${marked('progress3','成绩','查看')}${marked('back','首页','B')}</div>
    <div class="cupFoot">方向键左右切换项目　·　${key('LB')} ${key('RB')} 调难度　·　${config.record?'成绩仅保存在本机':'已关闭记录'}　·　沿用当前按键</div>
   </section>`);
 }
@@ -504,7 +507,7 @@ function progressPage(complete=false){
  const cards=courses.map((s,i)=>{
   const r=parts[i],keep=rows.filter(a=>a.id===i&&a.level===r?.level);
   const prev=keep.find(a=>r&&a.revision===r.revision&&routeKey(a)!==routeKey(r)),diff=prev?r.score-prev.score:null;
-  const note=r?[`停点 ${measureText(r.settle)}`,`回正 ${measureText(r.settle)}`,`移动压准 ${r.control}%`,`命中 ${r.acc}%`,`首发 ${r.cue?.first}%`,`回掩 ${r.cue?.back}%`][i]:'待练';
+  const note=r?[`停点 ${measureText(r.settle)}`,`回正 ${measureText(r.settle)}`,`移动在靶 ${r.control}%`,`命中 ${r.acc}%`,`首发 ${r.cue?.first}%`,`回掩 ${r.cue?.back}%`][i]:'待练';
   const target=r?advanceLevel(rows,i):0;
   return `<button data-nav data-cmd="inspectCourse:${i}" class="cupRow ${next===i?'pick':''}">
    <b>${pad2(i)}　${s.name}</b><span>${r?'Lv. '+(1+r.level):'—'}</span>
@@ -541,11 +544,11 @@ function orbitMenu(index=0){
     <path d="M80 38 A21 36 0 0 0 80 110" fill="none" stroke="#ff786f" stroke-dasharray="4 3"/>
     <path d="M31 74H68M62 68L68 74L62 80" stroke="#fff" fill="none"/></g></svg>
    <div><div class="cupLegend"><b>蓝 · 停额外转向</b><b>黄 · 向内加速</b><b>绿 · 标准减速</b><b>红 · ALC 整区</b></div>
-    <p>双杆水平反向推，观察准星落在中线还是外沿。近身先用移动杆约六成、视角杆推满。视频组试双杆推满。按查看键重新起步。</p>
-    <small>仅固定移动半径，视角完全手动。前四项临时套用参考参数，后两项对比你当前的腰射基础转速。距离与强度为训练估算。</small>
+    <p>双杆水平反向输入，观察准星相对中线的偏移。近身组移动杆约 60%、视角杆满杆。视频组双杆均满杆。按查看键重置。</p>
+    <small>固定绕靶半径，手动控制视角。前四组使用参考参数，后两组匹配当前腰射基础转速。距离和补偿强度为估算值。</small>
    </div></div>
    <div class="orbitGrid">${layouts}</div>
-   <div class="cupFoot">方向键选择　·　A 开始　·　菜单 / Esc 返回　·　不保存成绩和临时参数</div>
+   <div class="cupFoot">方向键选择　·　A 开始　·　菜单 / Esc 返回　·　不计分，不保存临时参数</div>
   </section>`,1+index);
 }
 function startPractice(id=course,lev=tier,raw=manualOnly,replay=0,pass=0){
@@ -581,7 +584,7 @@ function restoreReview(){
 }
 function practiceSlice(pass=1){
  if(!reviewCache?.player?.selected)return;
- if(lastRound?.group!==controlsKey()){school(course,tier);toast('配置已变化，请用当前配置重新练一轮。');return}
+ if(lastRound?.group!==controlsKey()){school(course,tier);toast('训练配置已更改，请开始新一轮。');return}
  if(pass===1)reviewCache.tries=[];
  startPractice(lastRound.id,lastRound.level,lastRound.raw,lastRound.seed,pass);
 }
@@ -616,40 +619,28 @@ function lessonReview(){
  const spec=courses[r.id];
  const cue=r.cue,peek=r.id===5;
  const player=r.valid&&game.lesson.trace?.n?new Playback(game.lesson,r):null;
- const explanation=!r.valid?r.reason:cue&&cue.trigger<70?'扫射时间太长。每次亮标打 1 到 5 发，打中后松开扳机，把准星送回交火区。':
-  peek&&cue.back<60?'命中以后松开扳机，反推移动杆。底部白线回到绿区时稍停，确认提示变成「已回掩」。':
-  r.id===4&&cue.wrong>2?'打错目标的轮次有 '+cue.wrong+' 次。先松扳机，看清黄标，甩到胸线再开火。':
-  r.id===4&&cue.first<65?'先压住转火的第一发。看到黄标再转，快到胸口时收杆，留一点距离做最后修正。':
-  peek&&cue.median>1250?'探身时间较长。出掩体前先放好准星，命中就回，不要等打完整梭。':
-  r.id===2&&r.move<60?'移动时间偏少。用移动杆连续横移，视角杆只补位置差。':
-  r.id===2&&(r.split[1]==null||r.split[1]+12<r.split[0])?'反向横移时容易脱靶。视角杆提前加一点量，白模减速就收，别等越过了再猛拉。':
-  r.id===2&&(r.split[0]==null||r.split[0]+12<r.split[1])?'同向时视角杆多推了一截。让移动杆先跟上，视角杆只修正剩下的距离。':
-  r.id===3&&r.split[1]!=null&&r.split[1]+15<r.split[0]?'第 4 发后命中下降。把连射缩到 4 至 6 发，先保持横移和下压均匀，再延长开火。':
-  r.over>=24?'过冲比较多。准星快到胸口前先松一部分右杆，尽量只做一次小修正。':
-  r.acquire<60?'变向后容易丢靶。先降一档，看到白模减速就回杆，确认方向后再推。':
-  r.id===3&&r.acc<55?'先把第一发打准，再练短连射。用换弹间隔把准星送回胸线。':
-  r.score>=spec.goal?'这一轮已达标。换一条路线再练，看看能否保持。':'守住胸线，多练停稳后的微调。先看准星有没有越过白模，再决定是否反推。';
+ const explanation=courseFeedback(r);
  const source=game.lesson.transfer;
  const change=r.score-(source?.score??0);
- const pair=source&&r.valid?'新路线 · 原 '+source.score+' 分 · '+(change===0?'持平':change>0?'提高 '+change+' 分':'降低 '+(-change)+' 分'):peer?'同轨'+(peer.raw?'无补偿':'有补偿')+' '+peer.score+' 分 · 胸线 '+peer.track+'%':prev?'本档上次 '+prev.score+' 分 · 胸线 '+prev.track+'%':config.targetComp?'同一路线可切换补偿再测':'X 原路重试';
+ const pair=source&&r.valid?'新路线 · 原 '+source.score+' 分 · '+(change===0?'持平':change>0?'提高 '+change+' 分':'降低 '+(-change)+' 分'):peer?'同轨'+(peer.raw?'无补偿':'有补偿')+' '+peer.score+' 分 · 胸线 '+peer.track+'%':prev?'上次同档 '+prev.score+' 分 · 胸线 '+prev.track+'%':config.targetComp?'可切换补偿后同轨复测':'X 原路重试';
  const values=cue?[[peek?'命中并回掩':'首发命中',(peek?cue.back:cue.first)+'%'],[spec.metric+'中位',measureText(cue.median)],['有效命中',cue.precise+'%'],[peek?'错侧 / 遮挡':'打错靶',cue.wrong+' 轮']]:
-  [['胸线内时间',r.track+'%'],[spec.metric+'中位',measureText(r.settle)],['过冲占比',r.over+'%'],r.id===3?['命中率',r.acc+'%']:r.id===2?['移动中压准',r.control+'%']:['平均偏差',r.error.toFixed(2)+'°']];
+  [['胸部在靶率',r.track+'%'],[spec.metric+'中位',measureText(r.settle)],['过冲占比',r.over+'%'],r.id===3?['命中率',r.acc+'%']:r.id===2?['移动在靶率',r.control+'%']:['平均偏差',r.error.toFixed(2)+'°']];
  const parts=r.split?.map(n=>n==null?'—':n+'%');
- const detail=r.id===2?`同向压准 ${parts[0]}　·　反向压准 ${parts[1]}`:r.id===3?`前 3 发 ${parts[0]}　·　第 4 发起 ${parts[1]}`:
+ const detail=r.id===2?`同向在靶率 ${parts[0]}　·　反向在靶率 ${parts[1]}`:r.id===3?`前 3 发 ${parts[0]}　·　第 4 发起 ${parts[1]}`:
   cue?`命中 ${cue.good}/${cue.cues} 轮　·　共 ${r.shots} 发`:`稳定 90 ms　·　${r.events-r.failed}/${r.events} 段`;
  const line=r.samples.map((n,i)=>(i?'L':'M')+(i*900/Math.max(1,r.samples.length-1)).toFixed(1)+' '+(60-clamp(n,-80,80)*.66).toFixed(1)).join('');
  const html=`<section class="sheet camp roundReport">
  <div class="cupHead"><div><span class="eyebrow">CONTROL　/　LV. ${r.level+1}　·　${r.raw?'无补偿':'当前补偿'}</span><h2>${spec.name}</h2></div><div class="cupMeta"><b class="cupScore">${r.valid?r.score+' 分':'未计分'}</b><small>${pair}</small></div></div>
  <div class="cupData metrics">${values.map(([s,v])=>`<div><small>${s}</small><b>${v}</b></div>`).join('')}</div>
  <div class="cupPlot"><div class="split"><b>水平偏差　±8°</b><small>上方需向右修正　·　下方需向左修正</small></div>
- <svg viewBox="0 0 900 120" preserveAspectRatio="none" aria-label="每四分之一秒的水平偏差，越靠中线越稳">
+ <svg viewBox="0 0 900 120" preserveAspectRatio="none" aria-label="每 250 ms 采样一次的水平偏差，中线为零偏差">
  <path d="M0 6H900M0 114H900M300 0V120M600 0V120" stroke="#526066" stroke-dasharray="4 6" fill="none"/>
  <path d="M0 60H900" stroke="#82e6d3" stroke-width="2"/>
  <path d="${line}" fill="none" stroke="#ff945e" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
  <div class="split"><small>${detail}</small><small>${spec.metric} P90　${measureText(cue?cue.p90:r.tail)}</small></div></div>
  <p class="cupCoach">${explanation}</p>
  <div class="cupActions">${marked('nextLesson',r.valid?(isFull()?'本组总评':'下一项'):'重新练习','A',true)}${player?.selected?marked('debrief','控杆复盘','RS'):''}${marked('repeatLesson','同轨重试','X')}${config.targetComp?marked('swapLesson',r.raw?'同轨开补偿':'同轨关补偿','Y'):''}${marked('back','专项','B')}</div>
- <div class="cupFoot">${stored?'已保存到本机':!config.record?'已关闭成绩保存':'仅本轮预览'}　·　${cue?peek?'命中并退回挡板中间才算回掩。露头时间统计命中轮的累计暴露。':'首发按所有亮标轮次统计。首中用时从亮标算到命中那发扣扳机时。':'只比较同配置、同难度的记录。过冲按停稳前越过胸口并离开另一侧的段数统计。'}</div>
+ <div class="cupFoot">${stored?'已保存到本机':!config.record?'已关闭成绩保存':'仅本轮预览'}　·　${cue?peek?'命中后返回中央绿区计为回掩。暴露时间仅统计命中轮次。':'首发命中率按全部亮标轮次计算。首中用时为亮标至首次命中弹发射的间隔。':'仅比较同配置、同难度的记录。稳定前越过胸部中线并偏出对侧计为过冲。'}</div>
  </section>`;
  reviewCache=player?.selected?{player,html,tries:[]}:null;
  screen('review3',html);
@@ -660,13 +651,13 @@ function lessonExit(reason=''){
  pausedMessage=reason;
  if(l.slice){
   screen('pause',`<section class="sheet modal"><span class="eyebrow">REPEAT　/　${l.slice.pass} OF 3</span><h2>${l.name} · 短练暂停</h2>
-   <p class="sub">${reason||'继续保留本次进度。返回复盘将放弃这组三次短练，原成绩不变。'}</p>
-   <div class="stacked">${button('resume','继续','A',true)}${button('repeatLesson','重来这一次','X')}${button('cancelSlice','回到复盘')}</div></section>`);
+   <p class="sub">${reason||'继续训练可保留进度。返回复盘将结束本组三次短练，原成绩不变。'}</p>
+   <div class="stacked">${button('resume','继续','A',true)}${button('repeatLesson','重练本次','X')}${button('cancelSlice','回到复盘')}</div></section>`);
   return;
  }
  screen('pause',`<section class="sheet modal"><span class="eyebrow">CONTROL　/　${clock(game.time)}</span><h2>${l.name} · 暂停</h2>
  <p class="sub">${reason||'暂停期间不计时。重新开始会使用相同路线，退出不会保存本轮。'}</p>
- <div class="stacked">${button('resume','继续','A',true)}${button('repeatLesson','从头再练','X')}${button('leaveLesson','退出本轮')}</div></section>`);
+ <div class="stacked">${button('resume','继续','A',true)}${button('repeatLesson','重新开始','X')}${button('leaveLesson','退出本轮')}</div></section>`);
 }
 function repeatLesson(toggle=false){
  const l=view==='review3'?lastRound:game?.lesson;
@@ -678,13 +669,13 @@ function repeatLesson(toggle=false){
 
 
 function coach(r){
- if(!r.shots)return '这一轮没有开火。先在手感调校里确认扳机读数，再试试连射压枪。';
- if(r.drill===2)return r.accuracy<55?'先把距离缩短到 15 米。开镜连射十发，观察左下角的弹着图，每次只调整一个方向。':'这一轮最长连中 '+r.streak+' 发。下一轮把连续开火拉长，观察弹匣后半程的准星位置。';
- if(r.drill===5||r.drill===3)return r.accuracy<40?'下一轮先把准星停在靶心再扣扳机。把命中稳定住，再缩短两次开火的间隔。':'试着在击破当前靶前就看向下一只。眼睛先到，右摇杆再跟上。';
- if(r.drill===4&&r.move<58)return '只有 '+r.move+'% 的时间在移动。下轮先保持横移，换弹时尝试冲刺、滑铲再起跳。';
- if(r.follow<24)return '先把速度调到 80%。用左摇杆跟住横移，右摇杆做小幅修正，避免追过头。';
- if(r.accuracy<38)return '准星能跟上，子弹还有些散。中距离试试开镜短连射，靶子变向时先停火。';
- return '最长连中 '+r.streak+' 发。下一轮把靶速加 5%，试着守住这次的命中率。';
+ if(!r.shots)return '本轮未开火。可在「手感调校」检查扳机输入和激活阈值。';
+ if(r.drill===2)return r.accuracy<55?'命中率 '+r.accuracy+'%。在 15 米处开镜连射 10 发，按弹着图分别校正垂直和水平偏差。':'最长连中 '+r.streak+' 发。延长连射，对比弹匣前后段的弹着分布。';
+ if(r.drill===5||r.drill===3)return r.accuracy<40?'命中率 '+r.accuracy+'%。准星进入靶心后点射，减少转火期间的无效射击。':r.drill===5?'首次命中后松开扳机，确认新靶位置再转移准星。':'击破当前目标前确认下一靶位，缩短转火间隔。';
+ if(r.drill===4&&r.move<58)return '移动时间占比 '+r.move+'%。在两条标线之间持续横移，换弹时练习滑跳。';
+ if(r.follow<24)return '在靶时间占比 '+r.follow+'%。靶速可调至 80%，移动杆跟随横移，视角杆修正偏差。';
+ if(r.accuracy<38)return '命中率 '+r.accuracy+'%。中距离使用开镜短连射，目标变向时暂停开火。';
+ return '最长连中 '+r.streak+' 发。提高一档靶速，复测命中率和在靶时间。';
 }
 function recap(r,archived=false){
  summary=r;archivedView=archived;
@@ -699,7 +690,7 @@ function recap(r,archived=false){
  <div class="four">${stats.map(([a,b])=>`<div class="stat"><small>${a}</small><b>${b}</b></div>`).join('')}</div>
  <div class="topLabel">每 2 秒造成的伤害　/　最近 ${r.chart.length} 段</div><div class="chart">${r.chart.map(n=>`<i style="height:${Math.max(1,n*100/max)}%" title="${n}"></i>`).join('')}</div>
  <div class="coach">${r.version===2?'目标补偿 '+r.assistSec+' 秒　·　'+(r.zoneModel?'手动加速 ':'跟随 ')+r.assistArc+'°'+(Number.isFinite(r.fullSec)?'　·　满效 '+r.fullSec+' 秒':'')+'　·　近战 '+r.melee+' 次<br>':''}${coach(r)}</div>
- <div class="row">${archived?button('backlist','返回记录','B',true)+button('remove','删除本条'):button('start','再来一轮','A',true)+button('repeat','同种子重试','X')+button('home','返回','B')}<span class="spacer"></span><span class="sub" id="nextTime">${archived?'历史记录':stored?'已保存到本机':config.record?'仅当前会话':'未开启成绩保存'}</span></div></section>`);
+ <div class="row">${archived?button('backlist','返回记录','B',true)+button('remove','删除本条'):button('start','开始新一轮','A',true)+button('repeat','同轨重试','X')+button('home','返回','B')}<span class="spacer"></span><span class="sub" id="nextTime">${archived?'历史记录':stored?'已保存到本机':config.record?'仅当前会话':'未开启成绩保存'}</span></div></section>`);
 }
 function finish(){
  if(!game||!active()&&view!=='pause')return;
@@ -711,7 +702,7 @@ function finish(){
  if(game.trial||game.pace){pause();return}
  sound.play({kind:'end'});
  const r=game.result();r.primaryAlt=game.initial.alt;r.kind=game.customRun?game.key+'.changed':game.key;
- if(game.time<2||r.secs<2){home();toast('训练不足 2 秒，没有保存成绩。');return}
+ if(game.time<2||r.secs<2){home();toast('训练时长不足 2 秒，本轮未记录。');return}
  stored=false;
  if(config.record){
   history.unshift(r);history=history.slice(0,120);stored=save('history',history);
@@ -756,7 +747,7 @@ function resume(){
 function resetAngle(){
  if(!game)return;
  if(game.lesson){
-  if(game.lesson.trial)repeatLesson();else toast('专项中不能回正。按菜单键可同轨重练。');return;
+  if(game.lesson.trial)repeatLesson();else toast('专项训练期间无法重置视角。可在暂停菜单同轨重试。');return;
  }
  if(game.trial){game.startTrial();return}
  game.yaw=0;game.pitch=-.018;game.hold=game.adsHold=game.recoilX=game.recoilY=0;
@@ -791,7 +782,7 @@ function back(){
 }
 function peeled(){
  const changed=game&&game.key!==signature(config);
- return changed?'手感设置会在继续后生效，项目与训练规则从下一轮开始使用。':'手感设置已保存。';
+ return changed?'视角设置恢复训练后生效。项目和训练规则下轮生效。':'手感设置已保存。';
 }
 function command(cmd){
  if(cmd.startsWith('bench:'))return workshop.handle(cmd.slice(6));
@@ -805,7 +796,7 @@ function command(cmd){
  }
  case 'full':send('full');break;
  case 'quit':
-  dialog('退出脉场？',game?'退出后，未结算的本轮进度将丢失。':'手感设置和已保存的训练记录会保留。',[['back','先不退出','B',true],['close','退出程序']],'',view);break;
+  dialog('退出脉场？',game?'退出后，未结算的本轮进度将丢失。':'手感设置和已保存的训练记录会保留。',[['back','取消','B',true],['close','退出程序']],'',view);break;
  case 'close':commit();send('close');break;
  case 'home':home();break;case 'back':back();break;
  case 'start':begin();break;case 'repeat':begin(true);break;
@@ -828,7 +819,7 @@ function command(cmd){
  case 'school':manualOnly=false;lap=[];school();break;
  case 'lesson':if(view==='school'&&i>=0&&i<courses.length)school(i);break;
  case 'courseLevel':if(view==='school')school(course,tier+i);break;
- case 'unassist':if(config.targetComp){manualOnly=!manualOnly;school(course,tier)}else toast('当前目标补偿已关闭。请在手感调校中开启。');break;
+ case 'unassist':if(config.targetComp){manualOnly=!manualOnly;school(course,tier)}else toast('目标补偿已关闭。可在「手感调校」中开启。');break;
  case 'orbit':orbitMenu();break;
  case 'orbitRun':if(view==='orbit'&&i>=0&&i<labNames.length)startPractice(i+labStart,0,false);break;
  case 'practice':if(view==='school')startPractice();break;
@@ -859,12 +850,12 @@ function command(cmd){
  case 'pace':
   if(runSettings){toast('请先结束当前训练，再进入横移试跟。');break}
   begin(false,true);count=0;document.body.dataset.view=view='run';
-  if(!p.source)toast('接上手柄试跟，按 Esc 返回调校。');
+  if(!p.source)toast('连接手柄后可试跟。按 Esc 返回设置。');
   break;
  case 'spin':
   if(runSettings){toast('请先结束当前训练，再从手感调校进入空场。');break}
   begin();game.startTrial();count=0;document.body.dataset.view=view='run';
-  if(!p.source)toast('接上手柄，水平推满视角摇杆。按 Esc 返回调校。');
+  if(!p.source)toast('连接手柄并水平推满视角杆。按 Esc 返回设置。');
   break;
  case 'film':
   dialog('录像测转速','',[['takefilm','测量 2.4 秒','A',true],['savefilm','应用读数'],['browsefilm','更换录像','X'],['back','返回','B']],clipView(),'settings');
@@ -876,7 +867,7 @@ function command(cmd){
   if(film?.proposal){
    const {key,scale}=film.proposal;
    set(key,scale);settings();toast('已应用转速校正，游戏分镜数值保持不变。');
-  }else toast('先完成一段稳定的测量。');
+  }else toast('暂无有效读数，请选取匀速片段重测。');
   break;
  case 'trimzero':set('trim'+config.optic,1000);toast(optics[config.optic]+' 已恢复默认校正');break;
  case 'armory':workshop.open(view);break;
@@ -903,10 +894,10 @@ function command(cmd){
  case 'drill':set('drill',i);home();break;
  case 'help':help();break;case 'profile':send('profile');break;
  case 'apply':
-  if(preview){Object.assign(config,preview);locker.remember(config);preview=null;changed('all');settings(0,0);toast('已应用到脉场。可在瞄准镜页核对各镜转速。',3450)}break;
+  if(preview){Object.assign(config,preview);locker.remember(config);preview=null;changed('all');settings(0,0);toast('配置已导入。可在「瞄准镜」核对各镜转速。',3450)}break;
  case 'save':case 'load':slotPicker(op==='save');break;
  case 'get':
-  if(!slots[i]){toast('这个方案还是空的');break}
+  if(!slots[i]){toast('该槽位暂无方案');break}
   for(const k of Object.keys(config))if(keep(k))config[k]=slots[i][k];
   syncConfig(config);
   changed('all');settings();toast('已切换到方案 '+(i+1));break;
@@ -916,17 +907,17 @@ function command(cmd){
  case 'write':slots[i]={...config};save('slots',slots);settings();toast('已保存到方案 '+(i+1));break;
  case 'center':startCenter();break;
  case 'zero':offsets(true);toast('中心校准已清除');break;
- case 'turn':dialog('校准哪一组？','先测量不开镜的满杆速度，再单独调整常用瞄具。',[['hip','腰射','A',true],['ads','开镜 · '+optics[config.optic]],['back','返回','B']],'','settings');break;
+ case 'turn':dialog('选择校准项目','先校准腰射满杆转速，再分别校准各瞄具。',[['hip','腰射','A',true],['ads','开镜 · '+optics[config.optic]],['back','返回','B']],'','settings');break;
  case 'hip':case 'ads':timeTurn(op==='ads');break;
  case 'dec':case 'inc':calculate(i,(op==='inc'?1:-1)*(i?10:1));break;
- case 'accepttime':if(turn?.valid){set(turn.key,turn.factor);settings();toast('整圈速度已校准')}else toast('请先填入有效的圈数和用时');break;
+ case 'accepttime':if(turn?.valid){set(turn.key,turn.factor);settings();toast('整圈速度已校准')}else toast('圈数或总用时无效');break;
  case 'reset':dialog('恢复默认设置？','保留训练记录、个人方案、截图描点和摇杆中心，清除武器搭配记忆。',[['confirmreset','恢复默认','A',true],['back','取消','B']],'','settings');break;
  case 'confirmreset':Object.assign(config,defaults);locker=new Locker(config);changed('all');settings(0,0);toast('已恢复默认设置');break;
  case 'history':recordPage();break;
  case 'review':if(history[i]){listIndex=i;recap(history[i],true)}break;
  case 'backlist':recordPage(listIndex);break;
  case 'remove':
-  dialog('删除这条成绩？','仅删除本条训练记录。',[['back','取消','B',true],['delete','确认删除']],'','recap');break;
+  dialog('删除训练记录','删除后无法恢复，其他训练记录不受影响。',[['back','取消','B',true],['delete','确认删除']],'','recap');break;
  case 'delete':
   history=history.filter(h=>h!==summary);save('history',history);command('backlist');break;
  }
@@ -1052,8 +1043,8 @@ function loseFocus(){
  if(view==='film3'&&reviewCache.player.playing)reviewCache.player.togglePlay();
  film?.interrupt();stopRumble();vent();again=0;
  if(view==='binding'){settings();toast('录入中断，未改动原方案。')}
- if(center){settings();toast('离开训练场，已取消校准。')}
- if(active())pause('窗口失去焦点，已暂停训练。');
+ if(center){settings();toast('窗口失焦，校准已取消。')}
+ if(active())pause('窗口失焦，训练已暂停。');
 }
 function bindings(){
  document.body.classList.add('mouse');

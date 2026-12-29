@@ -136,7 +136,7 @@ sealed class RangeWindow:Form {
 #else
             SendPad();
 #endif
-            Notice(new {kind="ready",version="2.5.0"});
+            Notice(new {kind="ready",version="2.5.1"});
         }
         else if(s=="fast"||s=="idle"){if(sampler!=null)sampler.FullRate=s=="fast";}
         else if(s=="full")ScreenMode();

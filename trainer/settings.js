@@ -47,48 +47,48 @@ export function display(k,v,c){
 }
 const scopeLabel=i=>i===0?'1× 光学缩放 / 瞄具':i===7?'希尔被动':groups[i]+' 光学缩放';
 export const sections=[
- ['控制器','先核对视角灵敏度。使用自定义视角后，普通档位会暂时停用。',[
+ ['控制器','设置视角灵敏度、响应曲线与按键。自定义视角控制优先于普通档位。',[
   ['@branch:2','按键布局…'],['stick','摇杆布局'],['modeTap','互动 / 装填按钮'],['crouch','蹲下按钮'],['toggle','瞄准按钮'],['vibrate','振动'],['triggerMode','扳机键盲区'],['pointerSpeed','菜单指针速度'],
   ['look','视线灵敏度'],['zoom','视线灵敏度 (ADS)'],['@scopes:0','每项视觉设置…'],['baseCurve','响应曲线'],['baseDead','视野死角'],['moveZone','移动死角'],['invert','反向视角'],['@branch:3','高级视角控制…'],
   ['@profile','预览本机 Apex 设置'],['preset','手感预设'],['trigger','扳机激活位置'],['moveDead','移动激活位置'],['autoSprint','自动冲刺'],['sprintHold','冲刺按钮'],['@branch:1','校准与方案…']
  ]],
- ['校准与方案','在靶场对着远处标记测腰射和开镜转速，再填入测量结果。中心偏移按设备槽位保存。',[
+ ['校准与方案','分别校准腰射与开镜转速。摇杆中心偏移按设备槽位保存。',[
   ['device','控制器来源'],['@center','摇杆中心校准'],['@zero','清除当前中心校准'],['@spin','空场试转'],['@film:0','用靶场录像测转速'],['@turn','整圈计时校准'],['@audit','核对各镜转速'],['@trimzero','重置当前瞄具校正'],['scale','腰射速度校正'],['ascale','开镜速度校正'],['vertical','腰射纵向校正'],['verticalAds','开镜纵向校正'],
   ['responseCal','分段手感校正'],['cal25','微调 · 输出 25%'],['cal50','中段 · 输出 50%'],['cal75','大转身 · 输出 75%'],['@save','保存到个人方案'],['@load','切换个人方案'],['@reset','恢复训练器默认设置']
  ]],
- ['按键布局','选择布局，也可直接改键。分配已占用的按键时，两项动作会自动对调。瞄准时用冲刺键切换可变倍率。',[
+ ['按键布局','自定义按键或选择预设。瞄准时使用冲刺键切换倍率。',[
   ['@bindwizard','用手柄依次录入按键'],['layout','按键布局'],...actions.map((k,i)=>['bind_'+k,['瞄准','开火','跳跃','蹲下 / 滑铲','装填弹药','切换武器','冲刺 / 切换倍率','近战攻击','切换射击模式'][i]]),['@help','按键说明']
  ]],
- ['高级视角控制','开启自定义视角控制后，使用这里的参数。关闭时恢复普通灵敏度，已设数值会保留。',[
+ ['高级视角控制','高级视角控制单独保存。关闭后恢复普通灵敏度。',[
   ['alc','自定义视角控制'],['dead','死角'],['outer','外部阈值'],['expo','响应曲线'],['@scopes:1','每项视觉设置…'],['yaw','左右移动速度'],['pitch','上下移动速度'],['extra','转向额外左右移动'],['extraY','转向额外上下移动'],['ramp','转向启动时间'],['delay','转向启动延迟'],
   ['ayaw','ADS 左右移动速度'],['apitch','ADS 上下移动速度'],['aextra','ADS 转向额外左右移动'],['aextraY','ADS 转向额外上下移动'],['aramp','ADS 转向启动时间'],['adelay','ADS 转向启动延迟'],['targetComp','目标补偿'],['meleeComp','近战目标补偿'],['@branch:5','目标补偿训练参数…']
  ]],
- ['瞄准镜','普通分镜设档位，高级分镜设倍率。关闭自定义视角控制后，高级倍率仍可生效。',[
+ ['瞄准镜','普通分镜调整档位，高级分镜调整倍率。两套参数独立保存。',[
   ['optic','当前瞄准镜'],['@scopes:0','普通分镜…'],['@scopes:1','高级分镜…'],['@spin','空场试转'],['@audit','核对各镜转速'],['@film:1','用靶场录像测转速'],['@ads','单镜整圈计时'],['scopeMode','镜间换算'],['standardOptic','每个光学变焦等级的 ADS 灵敏度'],...groups.map((s,i)=>['s'+i,scopeLabel(i)]),
   ['useOptic','每个光学变焦等级的 ADS 灵敏度'],...groups.map((s,i)=>['o'+i,scopeLabel(i)])
  ]],
- ['目标补偿','蓝圈停用满杆额外转向，黄圈向内加速，内圈减速。只影响脉场白模，无 RC 滤波。',[
+ ['目标补偿','蓝圈抑制额外转向，黄圈向内加速，内圈减速。仅对训练场人形靶生效。',[
   ['targetComp','目标补偿'],['zoneModel','补偿模型'],['compStyle','训练预设'],['@orbit','绕靶对照 · 标准与 ALC'],['@pace','横移试跟 · 不计成绩'],['assistGuide','气泡可视化'],['stickGuide','训练时显示摇杆'],
   ['cutoffScale','半区角速度门槛（估算）'],['fullSpeed','相对速度满效值（估算）'],['assist','内圈减速强度'],['adhere','加速 / 跟随系数上限'],['bubble','范围尺寸'],['zoneNear','三区近距离截止'],['near','2.2 对照近距离截止'],['hipReach','腰射最远距离'],['meleeComp','近战目标补偿'],
   ['assistHip','低倍镜 · 腰射补偿'],['assistAds','低倍镜 · 开镜补偿'],['assistHighHip','狙击镜 · 腰射补偿'],['assistHighAds','狙击镜 · 开镜补偿许可']
  ]],
- ['武器与弹道','在武器库查看射击模式、后坐走势、飞行时间和参考来源。切换瞄具只影响观察和瞄准，子弹沿同一世界弹道运动。',[
+ ['武器与弹道','武器库提供射击模式、后坐轨迹与弹道数据。切换倍率不改变弹道。',[
   ['@armory','打开武器库'],['@recommend','恢复按项目推荐主武器'],['weapon','主武器'],['alt','开火模式'],['optic','主武器瞄具'],['backup','副武器'],['backupAlt','副武器模式'],['backupOptic','副武器瞄具'],['magLevel','扩容弹匣 / 散热'],['barrel','枪管稳定器'],['kick','后坐力'],['spread','散布'],['smoothing','移动追枪时缓和后坐'],['scatter','射击随机性'],['calibrated','使用个人描点'],['@trace','从靶场截图校准'],['drawTrace','弹着图显示参考走势'],['autoReload','空仓自动换弹']
  ]],
- ['靶场','选择身材、动作和距离。头、胸、四肢分别判定。单发抢点保留圆盘靶，圆盘不参与目标补偿。',[
+ ['靶场','调整靶型、动作和起始距离。人形靶按部位判定，圆靶不启用目标补偿。',[
   ['drill','训练项目'],['level','难度'],['duration','训练时间'],['body','移动靶体型'],['outfit','训练服'], ['distance','靶距'],['speed','移动速度'],['botStyle','移动方式'],['stance','姿态'],['life','生命值'],['hpLabel','目标血条'],['shotDisplay','伤害数字'],['autoNext','结束后自动再练'],['record','本机保存成绩'],['@history','查看训练记录']
  ]],
- ['视频','画面设置只在训练场内生效。保持比例会填黑边，拉伸铺满会改变外观宽度。桌面分辨率不变。',[
+ ['视频','调整训练画面的比例和渲染质量。桌面分辨率保持不变。',[
   ['@full','切换全屏'],['aspect','纵横比'],['res','分辨率'],['@resolution','输入自定义分辨率'],['fit','显示缩放'],['fov','视野（FOV）'],['fovType','视野数值来源'],['fps','帧率上限'],['quality','画面质量'],['dynamic','动态分辨率'],['reticle','准星形状'],['accent','准星颜色'],['mouse','鼠标速度'],['wideSettings','设置页布局'],['@tab:9','调整音频…']
  ]],
- ['音频','在脉场内独立混音。音量为零时不播放对应的声音。',[
+ ['音频','仅控制训练器音频。分项音量设为 0 时静音。',[
   ['volume','主音量'],['mix','混音模式'],['mono','单声道音频'],
   ['sfxGun','武器音量'],['sfxGear','换弹与开镜'],['@listen:gun','试听当前武器'],
   ['sfxHit','命中与破盾'],['@listen:hit','试听命中反馈'],
   ['sfxFoot','目标脚步声'],['sfxSelf','自身移动声'],['@listen:foot','试听左右脚步'],
   ['sfxMenu','菜单与倒计时']
  ]],
- ['鼠标/键盘','键鼠可用来试枪。专项控杆成绩只统计手柄操作。',[
+ ['鼠标/键盘','键鼠可用于常规训练。猎杀专项仅统计手柄输入。',[
   ['mouse','鼠标灵敏度'],['mouseAds','鼠标灵敏度 (ADS)'],['mouseInvert','反转鼠标'],['toggle','瞄准按钮'],['crouch','蹲下按钮'],['autoSprint','自动冲刺'],['modeTap','互动 / 装填按钮'],['reticle','准星形状'],['accent','准星颜色'],['@help','按键说明']
  ]]
 ];
@@ -96,74 +96,185 @@ const advanced=['dead','outer','expo','yaw','pitch','extra','extraY','delay','ra
 export function blocked(k,c){
  if(k==='near'&&c.zoneModel)return '仅在 2.2 跟随对照中使用';
  if((k==='cutoffScale'||k==='zoneNear')&&!c.zoneModel)return '请选择三区模型';
- if(k==='cutoffScale'&&c.alc)return 'ALC 保留完整减速区，不切半边';
- if(advanced.includes(k)&&!c.alc)return '先开启本页顶部的自定义视角控制';
- if((['look','zoom','baseCurve','baseDead','standardOptic'].includes(k)||/^s\d$/.test(k))&&c.alc)return '先关闭高级视角控制，恢复普通档位';
- if(k==='moveDead'&&c.moveZone!==3)return '先把移动死角切到自定义';
- if(k==='trigger'&&c.triggerMode!==5)return '先把扳机键盲区切到自定义';
- if(/^s\d$/.test(k)&&!c.standardOptic)return '开启普通档位后可调';
- if(/^o\d$/.test(k)&&!c.useOptic)return '开启高级倍率后可调';
- if(k==='zoom'&&c.standardOptic)return '普通分镜档位正在生效';
- if(/^cal\d/.test(k)&&!c.responseCal)return '先开启分段手感校正';
- if(k==='alt'&&!weapons[c.weapon].alt||k==='backupAlt'&&!weapons[c.backup].alt)return '这件武器只有一种模式';
- if(k==='res'&&(c.aspect===0||c.aspect===8))return c.aspect===0?'先选择纵横比':'请使用下方的自定义分辨率';
+ if(k==='cutoffScale'&&c.alc)return 'ALC 使用完整减速区，此项仅适用于标准档。';
+ if(advanced.includes(k)&&!c.alc)return '需开启「自定义视角控制」。';
+ if((['look','zoom','baseCurve','baseDead','standardOptic'].includes(k)||/^s\d$/.test(k))&&c.alc)return '关闭「自定义视角控制」后可调整普通档位。';
+ if(k==='moveDead'&&c.moveZone!==3)return '将「移动死角」设为「自定义」后可调整。';
+ if(k==='trigger'&&c.triggerMode!==5)return '将「扳机键盲区」设为「自定义」后可调整。';
+ if(/^s\d$/.test(k)&&!c.standardOptic)return '需开启普通分镜。';
+ if(/^o\d$/.test(k)&&!c.useOptic)return '需开启高级分镜。';
+ if(k==='zoom'&&c.standardOptic)return '普通分镜已启用，全局 ADS 档位暂不生效。';
+ if(/^cal\d/.test(k)&&!c.responseCal)return '需开启「分段手感校正」。';
+ if(k==='alt'&&!weapons[c.weapon].alt||k==='backupAlt'&&!weapons[c.backup].alt)return '当前武器仅支持一种射击模式。';
+ if(k==='res'&&(c.aspect===0||c.aspect===8))return c.aspect===0?'选择固定纵横比后可调整分辨率。':'可通过「输入自定义分辨率」设置画面尺寸。';
  if(k==='outfit'&&c.body===4)return '旧版机甲使用固定外观';
- if(k==='barrel'&&!weaponFor({...c,barrel:1}).barrel)return '主武器不支持稳定器，可在武器库为适用枪械设置';
+ if(k==='barrel'&&!weaponFor({...c,barrel:1}).barrel)return '当前主武器不支持枪管稳定器。';
  return '';
 }
+// Contextual help is generated from the effective configuration, including disabled states.
+const fieldHelp={
+ '@branch:2':'选择按键预设或为单个动作改键。分配已占用的按键会交换两个动作。',
+ '@branch:3':'分别设置腰射与开镜的基础转速、额外转向和加速时间。',
+ '@branch:1':'校准摇杆中心、腰射转速和单镜转速，或管理个人方案。',
+ '@branch:5':'配置目标补偿的生效范围、相对速度和角速度门槛。',
+ '@profile':'读取本机 Apex 手柄参数。确认后仅更新脉场设置，保留现有校准值。',
+ '@center':'平放手柄并松开双杆。中心偏移按手柄槽位独立保存。',
+ '@zero':'清除当前槽位的中心偏移。其他手柄的校准值保持不变。',
+ '@spin':'空场测试腰射、开镜和变倍转速。水平满杆自动计圈，不记录成绩。',
+ '@turn':'按完整圈数和总用时校准。腰射与开镜可分别测量。',
+ '@audit':'对比各瞄具在 25%、50% 和满杆输入下的水平转速。',
+ '@ads':'仅校准当前瞄具和倍率。变倍镜的不同倍率分别保存。',
+ '@save':'保存按键、视角、分镜、准星和补偿参数。摇杆中心按设备另存。',
+ '@load':'载入个人方案。当前项目、武器、音频和分辨率保持不变。',
+ '@reset':'恢复默认配置并清除配枪记忆。保留训练记录、个人方案、摇杆中心和弹孔描点。',
+ '@bindwizard':'逐项录入控制器按键。完成后可核对全部映射再应用。',
+ '@help':'查看当前按键映射和菜单快捷键。',
+ '@pace':'15 米横移靶每 4 秒切换速度。用于对照相对速度变化，不计分。',
+ '@orbit':'对比标准档与 ALC 的减速区域。测试配置仅在本次绕靶时生效。',
+ '@armory':'查看武器参数、瞄具兼容性、后坐轨迹和弹道参考。',
+ '@recommend':'主武器随训练项目切换。手动选择主武器后停止自动切换。',
+ '@trace':'按射击顺序标记弹孔，校正当前武器和模式的后坐轨迹。仅保存角度。',
+ '@history':'查看最近 120 次常规训练记录。专项成绩在「猎杀专项」中查看。',
+ '@full':'切换窗口与全屏显示。快捷键 F11。',
+ '@resolution':'自定义内部渲染尺寸。系统桌面分辨率保持不变。',
+ '@tab:9':'设置混音和分项音量，试听当前武器、命中反馈及目标脚步。',
+ stick:'调整移动和视角在左右摇杆上的分配。按键布局独立设置。',
+ modeTap:'控制轻按或按住换弹。按住模式需持续按键约 260 ms。',
+ crouch:'按住时松键起身。切换模式下再次按键起身。',
+ toggle:'按住时松键退出瞄准。切换模式下再次按键退出瞄准。',
+ vibrate:'调整开火振动强度。需要设备和驱动支持，不控制自适应扳机阻力。',
+ pointerSpeed:'右杆移动设置指针。按 A 选择，按住 A 拖动滑块。十字键逐项调整。',
+ baseCurve:'控制摇杆推量与视角转速的关系。线性模式下基础输出随推量等比例变化。',
+ invert:'反转手柄视角的垂直方向。鼠标反转单独设置。',
+ preset:'应用一组灵敏度、曲线和分镜参数。切换前可在「校准与方案」保存当前设置。',
+ autoSprint:'前推移动杆超过 80% 时自动冲刺。瞄准与蹲伏会影响移动速度。',
+ sprintHold:'设置冲刺键为按住或轻按。使用变倍镜瞄准时，该键切换倍率。',
+ device:'按输入接口或设备槽位选择手柄。切换后载入对应的摇杆中心校准。',
+ scale:'按比例校正腰射水平和垂直转速。100% 保持原转速。',
+ ascale:'按比例校正所有开镜转速。单个瞄具的误差可用「单镜整圈计时」校正。',
+ vertical:'仅校正腰射垂直转速，水平转速保持不变。',
+ verticalAds:'仅校正开镜垂直转速，水平转速保持不变。',
+ responseCal:'在 25%、50%、75% 三处分别校正摇杆响应，满杆端点保持不变。',
+ layout:'切换控制器按键布局。手动调整单个按键时自动切换为自定义布局。',
+ expo:'数值越高，小幅推杆时的基础转速越低。0 对应线性响应。',
+ yaw:'腰射时的水平基础转速，单位为度每秒。额外转向单独计算。',
+ pitch:'腰射时的垂直基础转速，单位为度每秒。额外转向单独计算。',
+ ayaw:'开镜时的水平基础转速，实际转速还受瞄具和校准值影响。',
+ apitch:'开镜时的垂直基础转速，实际转速还受瞄具和校准值影响。',
+ extra:'腰射满杆时附加的水平转速。进入蓝色区域后，三区模型停用额外转向。',
+ extraY:'腰射满杆时附加的垂直转速。设为 0 可取消此项加速。',
+ aextra:'开镜满杆时附加的水平转速。录像标定模式下独立换算。',
+ aextraY:'开镜满杆时附加的垂直转速。设为 0 可取消此项加速。',
+ meleeComp:'仅在近战动作期间对有效目标启用近战补偿，与枪械补偿独立设置。',
+ targetComp:'仅对手柄输入和有效人形靶生效。圆靶及纯键鼠输入不参与补偿。',
+ zoneModel:'三区模型分别计算额外转向抑制、向内加速和减速。2.2 模式用于跟随对照。',
+ assistGuide:'显示补偿范围和实时读数。蓝色抑制额外转向，黄色向内加速，绿色或红色减速。',
+ stickGuide:'训练画面显示双杆输入，便于对照推量和移动方向。',
+ cutoffScale:'以对应灵敏度档位的角速度为基准。调低百分比可提前切换至半区减速。',
+ bubble:'按比例调整目标周围的补偿区域。命中判定范围保持不变。',
+ hipReach:'腰射补偿的最远距离，接近上限时强度逐渐衰减。',
+ assistHip:'控制低倍镜和机瞄在腰射状态下的目标补偿。',
+ assistAds:'控制低倍镜和机瞄在开镜状态下的目标补偿。',
+ assistHighHip:'控制装备狙击镜时的腰射补偿。',
+ assistHighAds:'保留本机高倍镜补偿设置。狙击镜完全开镜后，训练模型停用补偿。',
+ alt:'切换主武器的射击模式或练习变体。可用模式取决于武器。',
+ backup:'选择训练中的副武器。主副武器分别保存瞄具设置。',
+ backupAlt:'切换副武器的射击模式或练习变体。',
+ backupOptic:'仅显示副武器支持的瞄具及倍率。',
+ magLevel:'为适用武器设置弹匣或散热等级。固定容量武器不受影响。',
+ barrel:'调整适用武器的枪管稳定器等级，影响后坐幅度。',
+ kick:'调整后坐幅度。100% 使用当前训练模型或个人描点的原始幅度。',
+ spread:'调整弹着散布。与后坐幅度分开计算。',
+ smoothing:'跟踪移动目标时，按视角转速调整后坐缓和程度。',
+ scatter:'正常随机包含散布和后坐波动。仅中心走势适合对照连续射击轨迹。',
+ calibrated:'优先使用当前武器和射击模式的个人描点。缺失部分沿用内置轨迹。',
+ drawTrace:'在弹着图中叠加参考轨迹，便于比较实际弹着与后坐方向。',
+ autoReload:'弹匣耗尽后自动换弹。关闭后需手动装填。',
+ drill:'切换常规训练项目。猎杀专项单独计分。',
+ level:'调整常规训练难度。猎杀专项使用独立的五档难度。',
+ duration:'设置单轮时长。自由练习可在暂停菜单手动结算。',
+ body:'更换移动靶体型，命中区域随体型调整。圆靶不受影响。',
+ outfit:'仅改变人形靶外观。命中区域、移动方式和得分规则保持不变。',
+ distance:'设置训练起始距离。移动过程中，实际距离随双方位置变化。',
+ speed:'以项目默认移动速度为基准。100% 使用原速。',
+ botStyle:'设置目标的变向、横移或静止方式。',
+ stance:'设置人形靶的站立和蹲伏动作。圆靶不受影响。',
+ life:'设置目标耐久。有限生命值的人形靶超过 100 点的部分计为护盾。',
+ hpLabel:'在训练画面显示目标剩余生命值。',
+ shotDisplay:'命中时显示伤害数值。关闭显示仍会统计伤害。',
+ autoNext:'常规训练结算后约 7.5 秒自动开始下一轮。',
+ record:'将训练成绩保存到本机。关闭后不再写入新成绩，已有记录保留。',
+ aspect:'设置训练画面的纵横比。显示缩放决定是否拉伸或保留黑边。',
+ res:'选择当前纵横比下的训练分辨率。不会更改系统桌面分辨率。',
+ fit:'拉伸铺满会改变画面比例。保持比例会在多余区域显示黑边。',
+ fps:'设置训练画面的帧率上限。实际帧率取决于设备性能和刷新率。',
+ quality:'调整内部渲染精度。降低画质可减少显卡负载。',
+ dynamic:'帧率持续下降时降低内部渲染分辨率，保持转速和准星位置不变。',
+ reticle:'设置训练准星的形状。瞄具分划由所选瞄具决定。',
+ accent:'设置准星颜色。读取本机设置后可使用导入的准星颜色。',
+ mouse:'设置鼠标转向灵敏度。开镜倍率可在「鼠标/键盘」单独调整。',
+ wideSettings:'按 Y 切换说明栏。窄窗口自动隐藏右侧说明。',
+ mouseAds:'按比例调整鼠标开镜灵敏度，手柄 ADS 档位保持不变。',
+ mouseInvert:'反转鼠标视角的垂直方向。手柄反转单独设置。',
+ volume:'控制训练器总音量。0 为静音，系统音量保持不变。',
+ mix:'专注模式优先保留近处目标脚步。均衡模式突出枪声，轻声模式降低整体响度。',
+ mono:'开启后左右声道输出相同。训练听声定位时请关闭。',
+ sfxGun:'控制开火声和低弹量提示音。试听使用当前武器和射击模式。',
+ sfxGear:'控制换弹、上膛、开镜、切换倍率和收枪的音量。',
+ sfxFoot:'目标脚步音量随距离和方位变化。试听按从左到右的顺序播放。',
+ sfxSelf:'控制自身脚步、起跳、落地和滑铲的音量。',
+ sfxHit:'控制护盾命中、破盾、躯干命中、爆头和击倒提示音。',
+ sfxMenu:'控制菜单操作、倒计时和训练结算提示音。',
+ '@listen:foot':'模拟目标从左向右移动的五次落脚。单声道开启时左右声道相同。',
+ '@listen:hit':'按护盾命中、破盾、躯干命中、爆头和击倒的顺序播放。'
+};
 export function describe(c,k){
- if(k==='wideSettings')return '按 Y 在整页列表与说明栏之间切换。窄窗口会自动隐藏右侧说明。';
- if(k==='pointerSpeed')return '在设置中轻推右摇杆移动指针，按 A 点选，按住 A 可拖动滑块。十字键随时切回逐项调整。';
- if(k==='mouseAds')return '调整开镜时鼠标的相对灵敏度。只影响鼠标输入。';
- if(k==='mouseInvert')return '反转鼠标的垂直移动。手柄方向请在控制器中单独设置。';
- if(k==='@scopes:0'||k==='standardOptic')return '普通分镜按 1 到 8 档设置。关闭时，所有倍率先使用全局 ADS 档位。';
- if(k==='@scopes:1'||k==='useOptic')return '高级分镜使用小数倍率。关闭高级视角后，开启的高级倍率仍会参与换算。';
- if(k==='alc'&&!c.alc)return '开启后显示死角、响应曲线及各方向速度。关闭时沿用普通档位。'+(c.useOptic?'当前仍在使用高级分镜倍率。':'');
- if(k==='vibrate')return '控制脉场开火时的手柄振动。关闭时不调用马达。自适应扳机取决于设备和输入接口，脉场不驱动扳机阻力。';
- if(k==='volume')return '立即调整脉场的整体音量。设为 0 时静音，不更改系统音量。';
- if(k==='mix')return '专注会在近处靶子落脚时短暂压低枪声和自己的脚步。均衡保留更多枪声，轻声适合夜间。';
- if(k==='mono')return '开启后，左右耳收到相同的信号。关闭后按相对视角区分左右脚步。';
- if(k==='sfxGun'||k==='@listen:gun')return '按当前枪械与射击模式试听。连续开火的最后几发有额外的低弹量提示。';
- if(k==='sfxGear')return '包括机件、取出弹匣、插入、上膛、举镜、变倍和收枪。';
- if(k==='sfxFoot'||k==='@listen:foot')return '训练靶移动时按距离和左右位置播放。试听时脚步从左到右移动。';
- if(k==='sfxSelf')return '包括自己的脚步、起跳、落地和滑铲。';
- if(k==='sfxHit'||k==='@listen:hit')return '试听顺序为护盾、破盾、身体、头部和击倒。有限血量人形靶超过 100 点的部分算作护盾。';
- if(k==='sfxMenu')return '移动选项、点击、预备、开始与结算提示音。';
- const n=blocked(k,c);
- if(n)return n;
- if(k.startsWith('@film'))return '从本机选择录像。用稳定的水平转动估算，确认后才应用到训练器。';
- if(k==='@spin')return '接上手柄，在空场用当前武器测试腰射、开镜和变倍。水平满杆自动计圈，不保存成绩。';
- if(k==='@pace')return '15 米白模每 4 秒换速。对着白模做同向与反向横移，菜单键或 Esc 返回。';
- if(k==='@orbit')return '选择 2.8 米近身对照或视频中的两组参数。临时套用，不改原有键位和方案。';
- if(k==='zoneModel')return '三区模型按相对角速度改变减速范围。选 2.2 可对照之前的手感。';
- if(k==='cutoffScale')return '按腰射与开镜档位计算。100% 沿用参考表，调小会更早切为半区。';
- if(k==='zoneNear')return '三区模型独立调节。默认 1.0 米，允许近身绕靶练习。';
- if(k==='compStyle')return 'PC 系数上限 0.30。切换预设时保留两项速度设置。';
- if(k==='fullSpeed')return '默认 2.7 m/s，调低会更快进入动态响应。减速区切半用另一项角速度门槛。';
- if(k==='assistGuide')return '选择「范围和读数」查看相对角速度和减速区。绿为标准，红为 ALC。';
- if(k==='adhere')return 'PC 预设系数为 0.30。三区模型只放大朝向中心的手动输入，松开视角杆不会追靶。';
- if(k==='@audit')return '查看 25%、50% 和满杆时每种瞄具的水平转速。';
- if(k==='@trimzero')return optics[c.optic]+' 当前校正 '+(c['trim'+c.optic]/10).toFixed(1)+'%。只影响这支瞄具。';
- if(k==='alc'&&c.alc&&!c.yaw&&!c.extra&&!c.ayaw&&!c.aextra)return '高级速度全为零。关闭自定义视角控制即可回到普通档位。';
- if(k==='o7'||k==='s7')return '只保存希尔被动的设置，不参与枪械和双持的换算。';
- if(k==='scopeMode'&&c.scopeMode===0)return '按录像换算，分镜倍率只缩放基础开镜速度，额外转向单独计算。';
- if(k==='@recommend')return '立即装备本项目的推荐武器。以后切换项目会跟着换枪，手动选择主武器后停止跟随。';
- if(k==='look'||k==='zoom'||/^s\d$/.test(k))return '普通 8 档与 7 档最高转速相同，选 8 档时对应的腰射或开镜关闭目标补偿（训练估算）。';
- if(['ascale','useOptic','optic','scopeMode'].includes(k)||/^[os]\d$/.test(k))return '当前变焦比 '+zoomRatio(c).toFixed(2)+'×　·　瞄准倍率组 '+groups[scopeIndex[c.optic]];
- if(k==='outer')return '在 '+(100-c.outer)+'% 推杆时达到最高输出。继续推到边缘会触发额外转向。';
- if(k==='baseDead'||k==='dead')return '中间 '+c.dead+'% 的微小偏移会被忽略。死区越小，越早开始转动。';
- if(k==='triggerMode'||k==='trigger')return '超过 '+c.trigger+'% 行程时识别为按下。';
- if(/ramp|delay/.test(k))return c[k]+' 毫秒。延迟决定何时开始加速，渐进时间决定多久达到最大值。';
- if(k==='bubble'||k==='assist')return '减速在内圈生效。标准档达到角速度门槛时会移除迎靶侧，ALC 始终保留两侧。';
- if(k==='targetComp')return '使用手柄时生效。按下开火键不会自动把准星拉向目标。';
- if(k==='assistHighAds')return '保留本机的高倍补偿许可。狙击类瞄具在完全开镜时仍按无补偿练习。';
- if(k==='sprintHold')return '开启自动冲刺后，向前推杆即会冲刺。按一下模式松杆后停止冲刺。';
- if(k==='layout'&&c.layout===10)return '本训练场没有投掷物，掷弹兵仅使用对应的射击与移动键。';
- if(k==='dynamic')return '仅在帧率持续降低时减少 3D 像素，角速度与准星位置保持不变。';
- if(k==='fovType'||k==='fov')return '4∶3 腰射视角 '+fov43(c)+'°，开镜按 '+(+rawFov(c).toFixed(3))+'° 换算。';
- if(k==='weapon'||k==='kick')return weapons[c.weapon].code+'　·　'+basis(weaponFor(c),c);
- return '';
+ const lock=blocked(k,c);
+ if(lock)return lock;
+ if(k.startsWith('@film:'))return '选取水平满杆匀速转动的录像片段。仅在本机测量，确认后应用校正值。';
+ if(k.startsWith('bind_'))return '当前按键为 '+labelKey(layoutFor(c)[k.slice(5)])+'。选择已分配的按键会交换两个动作。';
+ if(k==='@scopes:0'||k==='standardOptic')return '普通分镜按 1 至 8 档设置。关闭后使用全局 ADS 档位。';
+ if(k==='@scopes:1'||k==='useOptic')return '高级分镜按倍率调整 ADS 转速。关闭自定义视角控制后，已启用的倍率仍生效。';
+ if(k==='alc')return c.alc?
+  (!c.yaw&&!c.extra&&!c.ayaw&&!c.aextra?'水平转速均为 0。请设置基础转速，或关闭自定义视角控制。':'使用高级转速和响应曲线。关闭后恢复普通档位，保留高级参数。'):
+  '当前使用普通灵敏度。'+(c.useOptic?'高级分镜倍率仍生效。':'开启后可分别调整各方向的转速和加速。');
+ if(k==='layout'&&c.layout===10)return '掷弹兵布局仅映射射击和移动操作。训练场未提供投掷物。';
+ if(k==='look'||k==='zoom'||/^s\d$/.test(k)){
+  if(k==='s7')return '仅保存希尔被动档位，不参与枪械转速换算。';
+  const name=k==='look'?'腰射':k==='zoom'?'开镜':groups[+k[1]];
+  return name+'使用 '+c[k]+' 档。'+(c[k]===8?'训练模型中，8 档转速与 7 档相同，目标补偿关闭。':k==='look'?'调整水平和垂直基础转速。':'实际开镜转速还受瞄具和校正值影响。');
+ }
+ if(/^o\d$/.test(k)){
+  if(k==='o7')return '仅保存希尔被动倍率，不参与枪械转速换算。';
+  const i=+k[1],matching=scopeIndex[c.optic]===i;
+  return groups[i]+' 的 ADS 系数为 '+(c[k]/100).toFixed(2)+'。'+(matching?'当前瞄具使用该系数。':'仅对该倍率组生效。');
+ }
+ if(k==='scopeMode')return [
+  '按录像标定换算，分镜倍率仅作用于基础开镜转速。额外转向单独计算。',
+  '按画面实际放大比例反向缩放转速，使视野中心的相对移动速度接近一致。',
+  '各镜使用相同的角速度基准，仍应用分镜倍率和单镜校正。',
+  '按标称倍率的倒数缩放开镜转速。',
+  '以 1× 的实际变焦比为参照，保留旧版镜间换算方式。'
+ ][c.scopeMode];
+ if(k==='optic')return '所属倍率组 '+groups[scopeIndex[c.optic]]+'。当前画面放大 '+zoomRatio(c).toFixed(2)+' 倍。';
+ if(k==='@trimzero')return optics[c.optic]+' 的转速校正为 '+(c['trim'+c.optic]/10).toFixed(1)+'%。重置仅影响当前倍率。';
+ if(k==='triggerMode'||k==='trigger')return '扳机行程超过 '+c.trigger+'% 时触发。数值越低，触发所需行程越短。';
+ if(k==='moveZone'||k==='moveDead')return '移动杆中心 '+c.moveDead+'% 为死区。调高可减少静止时的漂移。';
+ if(k==='baseDead'||k==='dead')return '视角杆中心 '+c.dead+'% 为死区。调低可识别更小的推杆动作。';
+ if(k==='outer')return '摇杆推量达到 '+(100-c.outer)+'% 时输出最大基础转速，额外转向另计。';
+ if(/^(a?delay|a?ramp)$/.test(k))return c[k]+' ms。'+(k.endsWith('delay')?'达到外部阈值后，等待该时长再开始额外加速。':'额外转速从 0 增至最大值所需的时间。');
+ if(/^cal\d+$/.test(k))return '将 '+k.slice(3)+'% 响应点的输出按 '+c[k]+'% 缩放。相邻区间平滑过渡。';
+ if(k==='compStyle')return '减速强度 '+c.assist+'%，系数上限 '+(c.adhere*.01).toFixed(2)+'。切换训练预设会保留两项速度门槛。';
+ if(k==='fullSpeed')return '相对速度达到 '+(c.fullSpeed/10).toFixed(1)+' m/s 时，速度权重达到上限。减速区切换另按角速度计算。';
+ if(k==='near'||k==='zoneNear')return '距离不超过 '+(c[k]/10).toFixed(1)+' 米时停用补偿。仅作用于当前模型。';
+ if(k==='adhere')return c.zoneModel?'向目标中心推杆时的加速系数上限。松开视角杆不会自动跟踪。':'跟随系数上限。实际值随相对速度和距离变化。';
+ if(k==='assist')return !c.zoneModel?'控制跟随对照模式下的减速幅度。':c.alc?'ALC 在整个内圈减速，强度由此项设置。':'标准档达到角速度门槛后，仅保留目标一侧的减速区域。';
+ if(k==='fov'||k==='fovType')return '4∶3 水平视野 '+fov43(c)+'°。开镜换算采用 '+Number(rawFov(c).toFixed(3))+'°。';
+ if(k==='weapon')return weapons[c.weapon].code+'　·　'+basis(weaponFor(c),c);
+ if(k==='@listen:gun')return '试听 '+weaponFor(c).label+' 的当前射击模式。音量由主音量与武器音量共同控制。';
+ return fieldHelp[k]||'';
 }
+
 
 export const key=(s,round=false)=>`<span class="key${round?' round':''}">${s}</span>`;
 export function button(cmd,text,icon='',main=false){
@@ -280,7 +391,7 @@ function monitorPage(c,sound,ctx){
  const method=c.volume===0?'静音':speaker+'　'+(rate?(rate/1000)+' kHz':'等待试听');
  if(reading.textContent!==method){
   reading.textContent=method;
-  keys.textContent='这里显示脉场自身的输出。试听脚步时，先听左边，再听右边。';
+  keys.textContent='仅显示训练器输出电平。脚步试听方向为从左到右。';
  }
  const stripe=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
  const label=(s,x,y,color='#a6b7bf',align='left')=>{
@@ -350,7 +461,7 @@ export function meter(c,p,step,sound){
   };
   ellipse(48,44,'#6dcaff');ellipse(29.3,29,'#ffd36d');ellipse(13.52,23.53,c.alc?'#ff6864':'#83e8ae',half);
   label('蓝   停用额外转向',119,167,'#79cbff');label('黄   向内加速',119,197,'#ffda80');
-  label(c.alc?'红   整区减速':half?'绿   右移过门槛':'绿   整区减速',119,226,c.alc?'#ff8682':'#96edba');
+  label(c.alc?'红   整区减速':half?'绿   右移超阈值':'绿   整区减速',119,226,c.alc?'#ff8682':'#96edba');
  }else if(follow){
   label('跟随曲线',9,163);
   label('上限 '+(cap/100).toFixed(2),187,163,teal);
@@ -377,7 +488,7 @@ export function meter(c,p,step,sound){
  ads=turnRate(c,{edge:true,x:1,y:0},1,9999).x;
  document.getElementById('reading').innerHTML=`${p.source?(p.source==='XInput'&&step?'采样间隔 '+step.toFixed(1)+' ms':'手柄已连接'):'等待连接手柄'}<br>满杆腰射 ${+rate.toFixed(1)}°/s · 开镜 ${+ads.toFixed(1)}°/s<br>${optics[c.optic]} · ${curves[c.curve]} · 腰射 ${fov43(c)}°`;
  const d=describeScreen(c,innerWidth,innerHeight,devicePixelRatio);
- const keyInfo=follow&&c.zoneModel?(c.targetComp?'切半门槛　腰射 '+limit(cutoff(c))+' · 开镜 '+limit(cutoff(c,1))+'　/　系数上限 '+(cap/100).toFixed(2):'目标补偿已关闭，试跟时仍可看相对速度。'):follow?(c.targetComp?'相对速度（m/s）→ 跟随系数　'+paces.map(v=>v+' → '+gainText(speedGain(v,c.fullSpeed)*(cap/100),cap)).join('　'):'目标补偿已关闭，试跟时仍可看相对速度。'):category==='tab:8'
+ const keyInfo=follow&&c.zoneModel?(c.targetComp?'半区门槛　腰射 '+limit(cutoff(c))+' · 开镜 '+limit(cutoff(c,1))+'　/　系数上限 '+(cap/100).toFixed(2):'目标补偿已关闭。横移试跟仍显示相对速度。'):follow?(c.targetComp?'相对速度（m/s）→ 跟随系数　'+paces.map(v=>v+' → '+gainText(speedGain(v,c.fullSpeed)*(cap/100),cap)).join('　'):'目标补偿已关闭。横移试跟仍显示相对速度。'):category==='tab:8'
   ?'水平视角 '+d.horizontal.toFixed(1)+'° · 垂直 '+d.vertical.toFixed(1)+'° · 拉伸 '+d.stretch.toFixed(3)+'×'+(d.capped?' · 已限制像素数':'')
   :mapping(c).slice(0,6).map(([l,k])=>k+' '+l).join('　');
  const el=document.getElementById('keys');if(el.textContent!==keyInfo)el.textContent=keyInfo;

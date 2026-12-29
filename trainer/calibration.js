@@ -154,7 +154,7 @@ export class Sweep {
  result(){
   const reject=reason=>({ok:false,reason});
   const a=this.frames;
-  if(a.length<24||a.at(-1).time<1.05)return reject('可用片段太短，选取至少 2 秒的画面。');
+  if(a.length<24||a.at(-1).time<1.05)return reject('有效片段不足 2 秒。请前移取样起点。');
   const windows=[];
   for(let i=0;i<a.length;){
    const begin=a[i].time-a[i].dt,group=[];let end=begin;
@@ -165,13 +165,13 @@ export class Sweep {
    if(span<.135||span<(end-begin)*.7||valid.length<4)continue;
    windows.push({rate:turn/span,span,turn,begin,end,count:valid.length});
   }
-  if(windows.length<5)return reject('地标不足。避开沙地、天空、切镜和枪口火光。');
+  if(windows.length<5)return reject('画面特征不足。请选取包含建筑轮廓、无切镜或枪口火光的片段。');
   const med=median(windows.map(v=>v.rate));
   const steady=windows.filter(v=>Math.abs(v.rate-med)<Math.abs(med)*.075);
   const seconds=steady.reduce((s,v)=>s+v.span,0);
-  if(steady.length<windows.length*.68||seconds<.93||seconds<a.at(-1).time*.50)return reject('转速不稳。等推杆到头并完成加速，再从平稳段取样。');
+  if(steady.length<windows.length*.68||seconds<.93||seconds<a.at(-1).time*.50)return reject('转速波动较大。请选取满杆加速结束后的匀速片段。');
   const rate=Math.abs(steady.reduce((s,v)=>s+v.turn,0)/seconds);
-  if(!Number.isFinite(rate)||rate<3||rate>820)return reject('无法确认转动。请水平向同一方向推满右杆。');
+  if(!Number.isFinite(rate)||rate<3||rate>820)return reject('未检测到稳定转向。取样期间请保持水平、单向满杆。');
   return {ok:true,rate,seconds,frames:steady.reduce((s,v)=>s+v.count,0),direction:med>0?'右':'左'};
  }
 }
@@ -218,7 +218,7 @@ export class ClipReview {
   const [w,h]=resolution(this.c);
   this.root.querySelector('#filmMode').textContent=(this.ads?optics[this.c.optic]:'腰射')+'  ⇄';
   this.root.querySelector('#filmSetup').textContent=(w?w+' × '+h:'跟随录像')+'　·　预计 '+steady(this.c,this.ads).toFixed(1)+'°/s';
-  this.write('选与训练器相同的画幅和瞄具。站定、远离目标，水平推满右杆，等加速结束再取样。');
+  this.write('画幅和瞄具需与录像一致。选择远离目标、原地水平满杆且转速稳定的片段。');
  }
  flip(){
   this.stop();this.ads=!this.ads;this.mode();
@@ -255,7 +255,7 @@ export class ClipReview {
   this.write('读取录像…');
   const bad=()=>{
    if(this.closed||url!==this.url)return;
-   this.release();this.write('这段录像无法解码。可换用 H.264 MP4，或返回使用整圈计时。');
+   this.release();this.write('录像解码失败。请改用 H.264 编码的 MP4，或使用整圈计时。');
   };
   const loaded=()=>{
    if(this.closed||url!==this.url)return;
@@ -278,12 +278,12 @@ export class ClipReview {
   const t=bounded(seconds,0,+this.slider.max);
   this.output.textContent=clock(t)+' / '+clock(this.length);
   this.slider.value=t;this.video.currentTime=t;
-  this.write('拖到稳定转动处，保证后面至少有 2 秒。空场、同一方向、全程保持当前倍率。');
+  this.write('选取至少 2 秒的单向匀速转动。取样期间保持倍率不变，避开人形靶。');
  }
  step(dir){this.seek(+this.slider.value+dir)}
  interrupt(){
   if(!this.busy)return;
-  this.stop();this.write('测量已暂停。回到窗口后可从原位置重测。');
+  this.stop();this.write('窗口失焦，测量暂停。返回后可从原位置重测。');
  }
  async measure(){
   if(this.closed)return;
@@ -320,11 +320,11 @@ export class ClipReview {
    const drift=(rate/original-1)*100;
    const info=direction+'转 '+rate.toFixed(1)+'°/s，稳定 '+seconds.toFixed(2)+' 秒，'+frames+' 帧。';
    if(target.capped||Math.abs(drift)>42){
-    this.write(info+'差距较大，请核对倍率、画幅和满杆状态。需要时可改用整圈计时。');return;
+    this.write(info+'读数与当前转速偏差较大。请核对倍率、画幅和推杆行程，或改用整圈计时。');return;
    }
    this.proposal={...target,rate,original};
    this.accept.disabled=false;
-   this.write(info+'当前 '+original.toFixed(1)+'°/s，'+(Math.abs(drift)<1?'已很接近，可保留原值。':'建议校正到 '+target.percent+'%。')+' 确认后只改'+(this.ads?optics[this.c.optic]:'腰射')+'。');
+   this.write(info+'当前 '+original.toFixed(1)+'°/s，'+(Math.abs(drift)<1?'偏差小于 1%，可保留原值。':'建议校正到 '+target.percent+'%。')+' 校正范围为'+(this.ads?optics[this.c.optic]:'腰射')+'。');
   };
   const read=(_,meta)=>{
    if(this.closed||token!==this.token)return;
@@ -334,13 +334,13 @@ export class ClipReview {
      if(pre)pre.drawImage(v,0,0,smaller.width,smaller.height);
      ctx.drawImage(pre?smaller:v,0,0,el.width,el.height);
      sweep.feed(ctx.getImageData(0,0,el.width,el.height).data,t);
-    }catch{return finish('这段录像无法测量，已保留原设置。')}
+    }catch{return finish('未获得有效读数，已保留原设置。')}
     if(sweep.frames.length%8===0)this.output.textContent=clock(t)+' / '+clock(this.length);
     if(t-start>=2.39||t>=this.length-.03||sweep.frames.length>=360)return finish();
    }
    this.callback=v.requestVideoFrameCallback(read);
   };
-  this.timer=setTimeout(()=>finish('读取超时。换一段录像或使用整圈计时。'),12000);
+  this.timer=setTimeout(()=>finish('读取超时。请更换录像或使用整圈计时。'),12000);
   v.onended=()=>finish();
   v.currentTime=start;v.playbackRate=.58;
   try{this.callback=v.requestVideoFrameCallback(read);await v.play()}

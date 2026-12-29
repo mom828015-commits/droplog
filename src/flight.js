@@ -17,7 +17,7 @@ function flightReadings(info,wantsVideo,opt={}){
   if(library>=5120)line('library','档案录像',-1,'已满','本档案录像达到 5 GiB，请先在精彩时刻转存或整理片段。');
   else if(library===-1)line('library','档案录像',0,'目录待检查','检查录像文件夹是否可用。');
   else if(library>=4608)line('library','档案录像',0,'接近 5 GiB','建议先转存较早的片段，腾出回存空间。');
-  if(opt.good===false&&opt.bad===false)line('events','自动回存',0,'仅手动','精彩操作和下饭操作均已关闭。要自动回存，请到精彩时刻打开至少一种。');
+  if(opt.good===false&&opt.bad===false)line('events','自动回存',0,'仅手动','自动保存已关闭。请在「精彩时刻」启用高光片段或失误片段。');
  }
  return results;
 }

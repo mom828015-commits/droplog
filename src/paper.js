@@ -104,7 +104,7 @@ function paperUpdate(d){
 function paperAdd(p){
  const d=paperDraft;if(!d?.ready||!ringInside(p))return;
  if(d.points.length>=5)return toast('最多五处，点右侧列表可移除。');
- if(d.points.some(a=>ringDist(a,p)<230))return toast('和已有点位太近，换个位置试试。');
+ if(d.points.some(a=>ringDist(a,p)<230))return toast('与已有点位距离过近，请重新选点。');
  d.history.push(d.points.slice());if(d.history.length>72)d.history.shift();d.points.push(p);paperUpdate(d);
 }
 function paperRelease(){

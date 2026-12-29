@@ -28,13 +28,13 @@ function navMistakes(log=db.cfg.ringLog||[]){
  return list;
 }
 function navIdea(info){
- if(info.checkList.length)return ['这 '+info.checkList.length+' 局，咱们对一下分？','未确认的净分不计入这份战报。先从 '+fmt(info.checkList[0].at)+' 这一局开始。','去核对','edit',info.checkList[0].id];
+ if(info.checkList.length)return [info.checkList.length+' 局排位待核对','未确认的净分不计入战报。可先核对 '+fmt(info.checkList[0].at)+' 的对局。','核对记录','edit',info.checkList[0].id];
  const lost=navMistakes().length;
- if(lost)return ['有 '+lost+' 道题值得重练','不看提示，再选一次落脚点。独立入圈后，这道题就移出错题本。','重练错题','nav-again',''];
+ if(lost)return [lost+' 道错题待复练','不使用提示，选择下一圈内的落点。答对后从错题本移除。','重练错题','nav-again',''];
  const g=info.weak;
- if(g&&g.avg<0)return ['从'+g.label+'练起','近 '+info.days+' 天已确认 '+g.n+' 局，场均 '+signed(+g.avg.toFixed(1))+' RP。先看落点附近的转移路线。','看落点','nav-drop',maps.indexOf(g.label)];
- if(info.best?.rp>0)return ['把这局的好判断留下来',info.best.map+' · '+info.best.legend+'，净增 '+info.best.rp+' RP。记下做对的一件事，下次再用。','写笔记','edit',info.best.id];
- return ['一起猜五个圈吧','你挑个落脚点，我来揭晓下一圈。','开始热身','nav-warm',''];
+ if(g&&g.avg<0)return ['地图复盘 · '+g.label,'近 '+info.days+' 天已确认 '+g.n+' 局，场均 '+signed(+g.avg.toFixed(1))+' RP。建议复盘落点周边的转移路线。','查看落点','nav-drop',maps.indexOf(g.label)];
+ if(info.best?.rp>0)return ['单局净分最高',info.best.map+' · '+info.best.legend+'，净增 '+info.best.rp+' RP。可在笔记中记录选点、转移或交战时机。','写笔记','edit',info.best.id];
+ return ['猜圈热身 · 5 题','白圈内选点，核对下一圈。','开始热身','nav-warm',''];
 }
 function navHome(){
  const h=navIdea(navStats(db.rows,7));
@@ -45,16 +45,16 @@ function navHome(){
 }
 function navBanner(x){
  const idea=navIdea(x);
- return `<section class="dawnStrip navigatorHero"><div class="dawnWords"><div class="navOver">${craneMark(32)} 约点娘　/　我的排位手记</div>
+ return `<section class="dawnStrip navigatorHero"><div class="dawnWords"><div class="navOver">${craneMark(32)} 排位复盘　/　训练建议</div>
  <h2>${esc(idea[0])}</h2><p>${esc(idea[1])}</p><div class="row">${btn(idea[3],idea[2],'arrow','primary',idea[4])}${btn('nav-method','建议依据','note','soft')}</div></div></section>`;
 }
 function navSpark(x){
- const rows=x.period.slice(0,24).reverse();if(!rows.length)return '<div class="navMissing">记录第一局排位后，这里会显示累计净分曲线。</div>';
+ const rows=x.period.slice(0,24).reverse();if(!rows.length)return '<div class="navMissing">确认排位净分后显示累计走势。</div>';
  let net=0;const pts=[0,...rows.map(r=>net+=r.rp)],min=Math.min(0,...pts),max=Math.max(0,...pts),yd=v=>max===min?46:8+74*(max-v)/(max-min),path=pts.map((v,i)=>(i?'L':'M')+(5+490*i/rows.length).toFixed(2)+' '+yd(v).toFixed(1)).join(' ');
  return `<svg viewBox="0 0 500 90" class="navPlot" preserveAspectRatio="none" role="img" aria-label="最近 ${rows.length} 局累计净分 ${signed(net)} RP"><defs><linearGradient id="navMist" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ca4722" stop-opacity=".38"/><stop offset="1" stop-color="#e3a338" stop-opacity="0"/></linearGradient></defs><path d="${path}L495 90H5Z" fill="url(#navMist)"/><path stroke="#784c3b66" stroke-dasharray="5 4" d="M0 ${yd(0)}h500"/><path stroke="#b0341a" stroke-linejoin="round" vector-effect="non-scaling-stroke" stroke-width="2.2" fill="none" d="${path}"/><circle cx="495" cy="${yd(net)}" r="4" fill="#87280e"/></svg>`
 }
 function navMapRows(info){
- if(!info.samples.length)return '<p class="hint top">至少有一局已确认的排位后显示分图表现。记录时记得选择地图。</p>';
+ if(!info.samples.length)return '<p class="hint top">确认首局排位战绩并填写地图后，可查看分地图统计。</p>';
  return info.samples.map(g=>`<button type="button" data-act="nav-drop" data-v="${maps.indexOf(g.label)}" class="navMap"><span style="background-image:url('${sceneMap(g.label)}')"></span><b>${g.label}</b><small>${g.n} 局</small><strong>${amount(g.avg)} <small>RP / 局</small></strong>${icon('next',14)}</button>`).join('');
 }
 function navigatorPage(){
@@ -64,16 +64,16 @@ function navigatorPage(){
  <div class="between wrap"><h2>排位战报</h2>${segment('nav-range',['近 7 天','近 30 天'],navRange===7?0:1)}</div>
  <div class="navKpis">${sample('确认局数',r.n)+sample('净 RP',amount(r.rp))+sample('场均 RP',amount(r.avg))+sample('前五率',pct(r.rate))}</div>
  ${navSpark(info)}
- <div class="between wrap"><small class="muted">${r.n?'最近 '+Math.min(24,r.n)+' 局累计净分 · 从 0 起算':'待积累记录'}　/　前五率样本 ${r.placed} 局</small>${btn('nav-share','预览战报','arrowUp','text sm')}</div>
- <div class="navNote">${info.trend===null?'本期与上期各满 3 局后比较场均 RP。':'比前 '+navRange+' 天场均 '+signed(info.trend)+' RP，前期 '+prev.n+' 局。'} ${info.errors?'负分局常见笔记标签「'+esc(info.errors.label)+'」共 '+info.errors.n+' 局。':''}</div></section>
+ <div class="between wrap"><small class="muted">${r.n?'最近 '+Math.min(24,r.n)+' 局累计净分 · 从 0 起算':'暂无已确认净分'}　/　前五率样本 ${r.placed} 局</small>${btn('nav-share','预览战报','arrowUp','text sm')}</div>
+ <div class="navNote">${info.trend===null?'本期和上期各有至少 3 局净分记录后，可对比场均净 RP。':'比前 '+navRange+' 天场均 '+signed(info.trend)+' RP，前期 '+prev.n+' 局。'} ${info.errors?'负分局常见笔记标签「'+esc(info.errors.label)+'」共 '+info.errors.n+' 局。':''}</div></section>
  <section class="panel"><div class="between"><h2>分图表现</h2>${btn('go','完整分析','bars','text',3)}</div>${navMapRows(info)}</section></div>
  <div class="stack"><section class="panel navTraining"><div class="between"><h2>猜圈热身</h2>${btn('nav-log','练习记录','list','text')}</div>
  <div class="navDial"><div style="--s:${log.length?Math.round(100*hit/log.length):0}%"><b>${log.length?Math.round(100*hit/log.length)+'%':'—'}</b></div><span>独立入圈率<small>${hit} / ${log.length} 题 · 另有 ${miss.length} 道错题</small></span></div>
  <div class="navPair">${btn('nav-warm','五题热身','compass','primary sm')}${btn('nav-again','重练错题','refresh','soft sm')}</div>
  <button type="button" data-act="nav-duet" class="duetLink">${craneMark(25)}<b>同题约战</b><small>和队友猜同一组圈</small>${icon('next',16)}</button>
  <p class="hint top">热身优先练习近期场均为负的地图。入圈率取最近 120 次作答中的无提示题。</p></section>
- <section class="panel"><div class="between"><h2>待你核对 <small>${info.checkList.length}</small></h2>${btn('go','自动记录','photo','text',7)}</div>
- ${info.checkList.slice(0,3).map(a=>`<button class="navTask" data-act="edit" data-v="${esc(a.id)}"><span>${fmt(a.at)}　${esc(a.map)}</span><b>${a.review?'待复核':'缺少 RP'} ›</b></button>`).join('')||'<p class="hint top">这段时间的记录都核对好啦。</p>'}</section>
+ <section class="panel"><div class="between"><h2>待核对 <small>${info.checkList.length}</small></h2>${btn('go','自动记录','photo','text',7)}</div>
+ ${info.checkList.slice(0,3).map(a=>`<button class="navTask" data-act="edit" data-v="${esc(a.id)}"><span>${fmt(a.at)}　${esc(a.map)}</span><b>${a.review?'待复核':'缺少 RP'} ›</b></button>`).join('')||'<p class="hint top">所选时段内无待核对记录。</p>'}</section>
  <section class="panel"><div class="between"><h2>数据来源</h2>${btn('nav-sources','逐项核对','shield','text')}</div><div id="navHealth">${navHealth()}</div></section>
  </div></div>`;
 }
@@ -116,13 +116,13 @@ function navSourceBody(){
  ${key==='SWITCH'?'':source(rows?.manual?'本地导入':'ApexRanked',rows,ladders[key])}
  ${source('Apex Legends Status',summary,ladders.all,true)}${diff}${real?'':rosterAudit(key)}
  <p class="hint top">${real?'演示模式不显示真实榜单。':key==='SWITCH'?'Switch 仅有平台汇总，支持手动导入。':'本机收录 '+count+' / 750 个名次，'+pages.length+' 页中有 '+old+' 页已过期或跨赛段。'} 大师人数为估算，未收录的玩家可能造成低估。</p>
- <div class="between navSources"><b>本地训练资料</b>${btn('go','查看落点','map','text',13)}</div>
+ <div class="between navSources"><b>本地训练资料</b>${btn('go','查查看落点','map','text',13)}</div>
  ${row('maybe','六张地图 · 历史样本','本地资料','五图共 '+ringData.length+' 组历史圈型，诸王峡谷仅有底图和手动标圈。进化收割器为候选点。')}
  <div class="between wrap top">${btn('calendar-link','EA 公告','link','text sm',6)}${btn('calendar-link','地图来源','link','text sm',8)}${btn('calendar-link','人数口径','link','text sm',4)}${btn('performance','检测网络','trend','soft sm')}</div>`;
 }
 function navSources(){dialog('数据核对',`<div id="navReportBody">${navSourceBody()}</div>`,true)}
 function navMethod(){
- dialog('建议依据',`<p class="hint">约点娘使用本机规则，按当前档案分析。自然日以电脑时区为准，近 ${navRange} 天包含今天。缺少净分、待复核、未来时间的排位不参与表现计算。未填名次的记录不计入前五率。</p>
+ dialog('建议依据',`<p class="hint">建议根据当前档案的本地记录生成。自然日以电脑时区为准，近 ${navRange} 天包含今天。缺少净分、待复核、未来时间的排位不参与表现计算。未填名次的记录不计入前五率。</p>
  <p class="hint top">优先处理未核对的记录，其次练习错题。单张图至少有 3 局确认样本才参与薄弱地图比较。没有足够样本时，只提供热身或笔记建议。</p><p class="hint top">错题本仅看最近 120 题，按同一局和同一轮次去重。使用提示答对不消除旧错题。历史样本不预告当前游戏的安全圈。</p>
  <div class="row end top">${btn('nav-art',db.cfg.hideGuide?'恢复角色插画':'切换简洁模式','photo','soft sm')}${btn('close','知道了','','primary sm')}</div>`);
 }
@@ -143,7 +143,7 @@ function navStart(repeat){
  const g=navStats(db.rows).weak,m=g?.avg<0?maps.indexOf(g.label):-1;
  const q=navQueue(repeat,ringMaps.includes(m)?m:-1);
  if(!q.length){
-  dialog('错题本',`<h3>暂时没有错题</h3><p class="hint top">最近 120 次练习中，选在圈外的题会自动收进来。独立答对就会移出。</p><div class="row end top">${btn('nav-warm','先热身五题','compass','primary')}</div>`);return;
+  dialog('错题本',`<h3>暂无错题</h3><p class="hint top">收录最近 120 次练习中落点在圈外的题目。无提示答对后自动移除。</p><div class="row end top">${btn('nav-warm','开始 5 题热身','compass','primary')}</div>`);return;
  }
  shut();ringCleanup();navSequence={repeat,q,index:0,answers:[]};navLoad();
 }
@@ -174,7 +174,7 @@ function navAdvance(){
  dialog(seq.repeat?'重练小结':seq.code?'约战小结':'热身小结',`<div class="navFinish">${craneMark(60)}<b>${hits} / ${ind.length} 独立入圈</b><small>提示作答 ${results.length-ind.length} 题 · 错题本剩 ${lost} 题</small></div>
  ${results.map(r=>`<div class="navRows"><span>${maps[ringData[r.game][0]]} · 第 ${r.step+1} → ${r.step+2} 圈</span><small>偏差 ${r.offset}%</small><b class="${r.hit?'positive':'negative'}">${r.hint?'提示 · ':''}${r.hit?'入圈':'圈外'}</b></div>`).join('')}
  <p class="hint top">偏差表示所选站点离新圆心有多远，100% 刚好是新圈边缘。</p>
- <div class="row end top wrap">${code?btn('nav-duet','分享本组题码','copy','text sm',code):''}${btn('go','回领航室','back','soft',14)}${btn(lost?'nav-again':'nav-warm',lost?'重练错题':'再来五题','refresh','primary')}</div>`);
+ <div class="row end top wrap">${code?btn('nav-duet','分享本组题码','copy','text sm',code):''}${btn('go','回领航室','back','soft',14)}${btn(lost?'nav-again':'nav-warm',lost?'重练错题':'再练 5 题','refresh','primary')}</div>`);
 }
 // The canvas uses only aggregates. The bitmap contains no profile, UID, note, or hidden export metadata.
 function navCard(data){
@@ -198,7 +198,7 @@ function navCard(data){
 }
 function navShare(){
  const info=navStats(db.rows);
- if(!info.period.length){dialog('战报分享卡',`<h3>还没有可分享的排位记录</h3><p class="hint top">先在近 ${navRange} 天内记录一局排位并核对净 RP。</p><div class="row end top">${btn('go','去核对','list','soft',2)}${btn('new','记录对局','plus','primary')}</div>`);return}
+ if(!info.period.length){dialog('战报分享卡',`<h3>暂无可分享的排位记录</h3><p class="hint top">先在近 ${navRange} 天内记录一局排位并核对净 RP。</p><div class="row end top">${btn('go','核对记录','list','soft',2)}${btn('new','记录对局','plus','primary')}</div>`);return}
  dialog('战报分享卡',`<div id="navCard"></div><p class="hint top">只显示本机汇总，不含账号、昵称、UID 和笔记。复制后可粘贴到聊天窗口，不会自动发布。</p><div class="row end top">${btn('close','关闭','','text')}${btn('nav-copy','复制图片','photo','primary')}</div>`,true);
  $('#navCard').append(navCard(info));
 }

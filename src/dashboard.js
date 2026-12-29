@@ -123,7 +123,7 @@ async function windowsList(){
  const target=$('#windows');if(!target||watch.live)return;
  const list=await api('gamesList');if(!target.isConnected)return;
  const previous=target.value;
- target.innerHTML=list.length?(list.length>1?'<option value="">有多个窗口，请选择一个</option>':'')+list.map((w,i)=>`<option value="${esc(w.key)}">${esc(w.name)}${list.length>1?' · '+(i+1):''}${w.paused?'（已最小化）':''}</option>`).join(''):'<option value="">未检测到 Apex，可以先开启等待</option>';
+ target.innerHTML=list.length?(list.length>1?'<option value="">有多个窗口，请选择一个</option>':'')+list.map((w,i)=>`<option value="${esc(w.key)}">${esc(w.name)}${list.length>1?' · '+(i+1):''}${w.paused?'（已最小化）':''}</option>`).join(''):'<option value="">未检测到 Apex，可预先开启自动记录</option>';
  if(previous&&list.some(w=>w.key===previous))target.value=previous;
 }
 function autoPage(){
@@ -135,14 +135,14 @@ function autoPage(){
  `${btn('auto-test','识别自检','shield','text sm')}${btn('auto-start','开启自动记录','circlePlay','primary')}`}</div></div>
  <div class="recordChoices">${live?
  `<p class="running"><i class="dot"></i> ${opt.economy?'省资源':'快速识别'}　·　${esc(opt.nickname)||'未设昵称'}　·　<span id="thisRoundLabel">${esc(readingBanner(watch))}</span></p>`:
- `<label class="row" title="关闭后使用省资源模式"><input id="fastScan" type="checkbox" class="replayToggle" role="switch" ${opt.economy?'':'checked'}><span>快速识别<small>自动认模式和本人传奇，结算时复核净分</small></span></label>
- <label class="row"><input type="checkbox" class="replayToggle" role="switch" id="autoClip"><span>同时录像<small>${soundLabel(clipOptions(db.cfg.clipPrefs))} · 麦克风默认关</small></span></label>
+ `<label class="row" title="关闭后使用省资源模式"><input id="fastScan" type="checkbox" class="replayToggle" role="switch" ${opt.economy?'':'checked'}><span>快速识别<small>自动识别模式和所用传奇，结算时复核净分</small></span></label>
+ <label class="row"><input type="checkbox" class="replayToggle" role="switch" id="autoClip"><span>同时录像<small>${soundLabel(clipOptions(db.cfg.clipPrefs))} · 麦克风默认关闭</small></span></label>
  ${btn('go','录像设置','film','text sm',11)}`}</div>
- ${live?'':`<details id="autoAdvanced"><summary><b>识别设置</b><span>自动识别模式和传奇　·　无结果用${esc(opt.mode)}　·　${esc(opt.nickname)||'自动找个人栏'}</span></summary>
+ ${live?'':`<details id="autoAdvanced"><summary><b>识别设置</b><span>自动识别模式和传奇　·　未识别时使用${esc(opt.mode)}　·　${esc(opt.nickname)||'自动定位本人战绩栏'}</span></summary>
  <label class="top">游戏窗口<div class="row"><select id="windows"><option value="">查找 Apex 窗口…</option></select>${btn('auto-refresh','刷新','','soft')}</div></label>
  <div class="twocol top"><label>游戏内显示名<input id="alias" value="${esc(opt.nickname)}" placeholder="识别多人结算时使用" maxlength="48"></label>
  <label>个人数据栏<select id="column">${['自动匹配昵称','左栏','中栏','右栏'].map((n,i)=>{const k=['auto','left','middle','right'][i];return `<option value="${k}" ${k===opt.position?'selected':''}>${n}</option>`}).join('')}</select></label>
- <label>没读到模式时${select('autoMode',modes,opt.mode)}</label><label>未识别传奇时${select('fallbackLegend',names,opt.legend,'留待复核')}</label></div>
+ <label>未识别模式时${select('autoMode',modes,opt.mode)}</label><label>未识别传奇时${select('fallbackLegend',names,opt.legend,'留待复核')}</label></div>
    <label class="row top"><input id="autoVerify" class="replayToggle" type="checkbox" role="switch" ${opt.verify?'checked':''}>本人结算自动计入统计 <small>需自动匹配昵称，且战绩连续两次一致。</small></label></details>`}
  <div class="between wrap top"><div class="row wrap"><span class="hint">${esc(profileLabel())}</span>${btn('go','切换档案','profile','text sm',6)}</div>
  <div class="row"><span class="hint">${live&&watch.packOnly?'仅追踪礼包':tracked()?'正在同步追踪礼包':trackLog().follow?'启动后同时追踪礼包':'礼包追踪未联动'}</span>${btn('go','礼包估算','pack','text sm',12)}</div></div></section>
@@ -150,7 +150,7 @@ function autoPage(){
  <div class="panel" id="fusionPane">${fusionPane()}</div>
  <div class="split"><div id="rankSync" class="panel">${syncCard()}</div>
  <div class="panel"><h2>${icon('lock')}隐私与范围</h2><p class="hint top">只捕获所选游戏窗口，不读游戏内存或网络流量。录像保存在本机。可在「设置与更新」随时停止联动。</p>
- <details class="howItWorks"><summary>哪些对局会自动入库？</summary><p class="hint">净分或战绩连续两次一致即入库。开启本人结算自动计入时，还要认出昵称、真实地图、传奇和成绩，排位还需明确净 RP。负号读成点或「一」时，须在两张结算画面上看清负号笔画和数字，且与本局右上角连续两次的扣分一致。其他读数可到「待核对」确认。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div></div>`;
+ <details class="howItWorks"><summary>对局保存与统计规则</summary><p class="hint">净分或战绩连续两次识别一致时保存记录。启用「本人结算自动计入统计」后，还需匹配昵称，并确认地图、传奇和战绩。排位对局还需识别净 RP。负号读成点或「一」时，须在两张结算画面上看清负号笔画和数字，且与本局右上角连续两次的扣分一致。其他读数可到「待核对」确认。多人结算无法确认个人栏时跳过。切换档案或关闭游戏会停止捕获。</p></details></div></div>`;
  if(!live)windowsList();paintSession();syncUiPulse();
 }
 async function autoAction(a,v,el){

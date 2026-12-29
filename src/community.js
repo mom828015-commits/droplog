@@ -204,10 +204,10 @@
         <input type="file" id="communityFile" accept=".json" aria-label="选择内容包" hidden>
         <p>只展示文字和清单，不执行插件代码，不连接游戏。可用 AI 按示例制作攻略、复盘清单和训练题。</p>
         <div class="communityBar"><strong>我的内容　${library.length} / ${maxPacks}</strong>${control('Sample', '预览示例', 'soft', 'note')}</div>
-        ${cards || '<div class="communityEmpty">还没导入内容。试试示例里的三分钟复盘清单。</div>'}
+        ${cards || '<div class="communityEmpty">暂无已导入内容。可查看示例「三分钟复盘清单」。</div>'}
         <p class="communityHint">每个 JSON 文件最多 32 KiB · 最多 32 条 · 本机总限额 256 KiB</p>
-        <details class="communityCreate"><summary>用 AI 制作自己的内容包</summary>
-          <p>点选下方文字，按 Ctrl + C 复制给 AI。改好主题，将结果保存成 .json 文件后导入。</p>
+        <details class="communityCreate"><summary>使用 AI 创建内容包</summary>
+          <p>选择下方模板，按 Ctrl + C 复制到 AI 对话中。修改主题后，将生成的内容保存为 .json 文件并导入。</p>
           <textarea id="communityPrompt" readonly aria-label="给 AI 的制作要求和示例"></textarea>
         </details>`);
       const template = find('Prompt');

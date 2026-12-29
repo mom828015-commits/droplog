@@ -54,7 +54,7 @@
   const first=rankDrafts()[0]?.key;
   await test(!!first&&rankDrafts()[0].rp===-48&&db.rows.length===0,'entry fee retained outside match statistics');
   await test((await saved()).cfg.rankDrafts[0].rp===-48,'latest signed number persists before end');
-  sessionReport();await test(!!$('#visitDiary .rankStrip')&&!$('#visitDiary').textContent.includes('打完第一局'),'draft-only visit reports stored readings');shut();
+  sessionReport();await test(!!$('#visitDiary .rankStrip')&&!$('#visitDiary').textContent.includes('暂无已确认对局')&&$('#visitDiary').textContent.includes('核对结算净分后计入战绩'),'draft-only visit reports stored readings');shut();
   const rev=db.rev;
   await send(badge(-48,20),badge(-48,19),blank,blank,badge(-48,19),badge(-48,18),badge(48,18),badge(-48,18));
   await test(db.rev===rev&&rankDrafts()[0].key===first&&draftStatus(w).includes('-48'),'no redundant saves or sign flip');
@@ -109,10 +109,15 @@
   await test(await rejects(()=>validCfg({...db.cfg,rankDrafts:[rankDrafts()[0],rankDrafts()[0]]})),'reject repeated keys');
   const backup=unpack(JSON.stringify({type:'droplog-apex-v1',rows:db.rows,cfg:db.cfg}),[]);
   await test(backup.cfg.rankDrafts.length===6,'draft backup round trip');
+  go(5);
+  await test(/^\d+\.\d+\.\d+$/.test(uiVersion)&&document.title.includes(uiVersion)&&view.textContent.includes('跃点 '+uiVersion+' 内测版'),'profile and title show the same product version');
+  await feedbackDialog();
+  await test($('.btDiagnostic')?.textContent.startsWith('跃点 '+uiVersion+' · Windows x64'),'feedback identifies this build');shut();
   go(0);await test(!!$('.rankStrip')&&$('.rankStrip').innerText.includes('RP'),'home surfaces staged score');await shot('draftHome');
   go(2);await test(!!$('.rankStrip'),'history has draft status');await shot('draftHistory');
   go(7);await test(!!$('.rankStrip'),'auto capture review has drafts');await shot('draftAuto');
-  rankDraftList();await test(fits(),'readings dialog fits');await shot('draftList');
+  rankDraftList();await test(fits(),'readings dialog fits');
+  await test(modal.textContent.includes('核对结算净分后计入战绩'),'draft list describes unconfirmed RP');await shot('draftList');
   rankEdit(first);await shot('draftDetail');
   $('#rankFinal').value='-1.8';await test(await rejects(()=>applyRankDraft($('#rankEdit'))),'manual value must be a signed integer');
   $('#rankFinal').value='+57';await applyRankDraft($('#rankEdit'));

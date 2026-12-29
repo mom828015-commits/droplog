@@ -283,7 +283,7 @@
      await shot('backtest');shut();
     }
    }
-   await test(!ring.forecast&&!ring.guide&&view.innerText.includes('没有历史样本'),'no prediction for unsupported map');
+   await test(!ring.forecast&&!ring.guide&&view.innerText.includes('暂无历史样本'),'no prediction for unsupported map');
    const clip=new DataTransfer();clip.items.add(new File([screenshot],'ring.jpg',{type:'image/jpeg'}));
    document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clip,cancelable:true,bubbles:true}));
    for(let k=0;k<100&&ring.map!==2;k++)await pause(35);
@@ -294,7 +294,7 @@
    await ringAction('ring-mode','0');await test(!ring.photo&&!ring.readout,'no screenshot left behind on practice map');
    mapChange(4);await ringAction('ring-mode','1');
    mapChange(5);ringChoose([7900,8100]);
-   await test(!ring.guide&&!ring.similar.length&&view.innerText.includes('没有历史样本'),'no invented data on unsupported map');
+   await test(!ring.guide&&!ring.similar.length&&view.innerText.includes('暂无历史样本'),'no invented data on unsupported map');
    const fg=document.createElement('canvas');fg.width=600;fg.height=400;
    const ctx=fg.getContext('2d');ctx.fillStyle='#16af72';ctx.fillRect(100,0,400,400);
    const blob=await new Promise(resolve=>fg.toBlob(resolve));await loadRingImage(blob,true);await test(modal.open&&ring.crop?.auto&&!ring.forecast,'unknown image offers manual calibration');
@@ -961,9 +961,3 @@
  }catch(err){await print('ERROR '+err.stack);await shot('failure')}
  await api('finish');
 })();
-
-
-
-
-
-

@@ -26,7 +26,7 @@ function deskHeader(){
  if(tab===0){
   $('#title').textContent='首页';
   $('#sub').textContent=dayLabel();
-  $('#actions').innerHTML=`${real?'':accSwitchButton(true)}${btn('beta-trainer','手柄练枪','target','soft sm openPractice','','打开脉场 2.5 · 控制器设置、武器试听、猎杀专项与控杆复盘')}${btn('desk-tray','','tray','icon','','缩到系统托盘')}${btn('desk-prefs','','tune','icon','','设置与更新')}`;
+  $('#actions').innerHTML=`${real?'':accSwitchButton(true)}${btn('beta-trainer','手柄练枪','target','soft sm openPractice','','打开脉场 2.5.1 · 手柄设置与专项训练')}${btn('desk-tray','','tray','icon','','缩到系统托盘')}${btn('desk-prefs','','tune','icon','','设置与更新')}`;
  }
  const hero=$('#deskLive');if(hero)paintSession();
  if(tab===7||tab===11){
@@ -42,7 +42,7 @@ function deskHeader(){
 }
 function prefsPanel(){
  const entries=[
-  ['memo-panel','clock','使用记忆',memo.enabled?'记住上次页面、筛选和草稿':'已关闭 · 在这里重新开启'],
+  ['memo-panel','clock','使用记忆',memo.enabled?'记住上次页面、筛选和草稿':'已关闭 · 点击启用'],
   ['go','focus','识别设置','调整速度、昵称与自动选栏',7],
   ['center','shield','安全与更新','本次授权、版本检查、联系作者'],
   ['performance','trend','性能与网络','查看占用、低负载保护、网络自检'],
@@ -53,14 +53,14 @@ function prefsPanel(){
   ['go','profile','玩家查询','公开 ID、数字 UID 和段位',6],
   ['go','data','数据管理','备份、恢复、导出对局',5],
   ['desk-intake','tray','截图收件箱','批量识别、自动接收新截图'],
-  ['community','tools','社区插件','导入清单或用 AI 做训练题']
+  ['community','tools','社区插件','导入插件清单、创建训练题']
  ];
  dialog('设置',`<div class="deskPrefs">${entries.map(v=>deskCard(...v)).join('')}</div>
- <div class="between wrap top"><div class="row">${btn('fx-panel','界面动效','motion','soft sm')}${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}</div><div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v5.4.10</small></div></div>`,true);
+ <div class="between wrap top"><div class="row">${btn('fx-panel','界面动效','motion','soft sm')}${btn('nav-art',db.cfg.hideGuide?'恢复插画':'隐藏插画','photo','soft sm')}${btn('beta-pins','自定义常用工具','edit','text sm')}</div><div class="row">${btn('beta-feedback','意见反馈','chat','text sm')}<small class="muted">v${uiVersion}</small></div></div>`,true);
 }
 function deskMap(){
  const now=Date.now(),s=slot(db.cfg,mode,now),next=slot(db.cfg,mode,now,1),a=mapArt(s.map);
- const name=s.stale?'排期待更新':a.name,from=s.stale?'更新后再看当前地图':s.custom?'自定义轮换':s.online?'公开排期':'本地推算';
+ const name=s.stale?'排期待更新':a.name,from=s.stale?'更新排期以查看当前地图':s.custom?'自定义轮换':s.online?'公开排期':'本地推算';
  return `<section class="deskMap" style="--map-scene:${a.art&&!s.stale?`url('${a.art}')`:'none'}">
  <div class="between"><button type="button" class="plain deskMapLabel" data-act="go" data-v="1">${icon('map',17)} 当前地图 ${icon('next',13)}</button>
  <div class="row">${btn('beta-alarms','','bell',db.cfg.reminder?'icon btEnabled':'icon','','换图提醒')}<select id="deskPlaylist" aria-label="选择地图模式">${modes.map((n,i)=>`<option value="${i}" ${i===mode?'selected':''}>${n}</option>`).join('')}</select></div></div>
@@ -76,26 +76,26 @@ function deskStart(rows,latest,match){
  const rankLine=rankStrip(true),shown=!!rankLine&&visibleRankValues().length>0;
  const alert=needsAttention&&!shown?`<button type="button" class="deskNotice" data-act="desk-pending">${icon('note')}<b>${count} 条待核对</b><span>确认后计入统计</span>${icon('next',16)}</button>`:'';
  const t=summary(today),streak=rankedRun(db.rows);
- const sub='试试现有记录，不会影响你的档案';
- const title=real?'看看你的排位表现':'识别截图';
+ const sub='演示对局不计入个人统计';
+ const title=real?'排位数据概览':'识别截图';
  const entry=real?deskCard('go','trend',title,sub,3):deskCard('desk-open','photo',title,'拖入图片或按 Ctrl + V','','deskPhoto');
  const warm=deskAssetFree?deskCard('go','map','查看轮换','当前地图和后续排期',1):
-  deskCard('desk-practice','target','猜圈练习',gamePresent?'游戏结束后再练':(db.cfg.ringLog?.length?'根据错题自动选 5 题':'自动选 5 道入门题'));
- const clips=deskCard('go','film','精彩时刻',watch.live&&watch.clips?'正在录制 · 点此查看':'录制、收藏和回看片段',11);
- const note=real?'演示数据':t.n?'已确认 '+t.n+' 局':needsAttention?'等你确认':'尚未记录';
+  deskCard('desk-practice','target','猜圈练习',gamePresent?'退出游戏后可用':(db.cfg.ringLog?.length?'根据错题自动选 5 题':'自动选 5 道入门题'));
+ const clips=deskCard('go','film','精彩时刻',watch.live&&watch.clips?'录制中 · 查看录像':'录制、收藏和回看片段',11);
+ const note=real?'演示数据':t.n?'已确认 '+t.n+' 局':needsAttention?'待核对':'尚未记录';
  const insight=reviewTrend(today);
- const prompt=streak.streak>=(db.cfg.lossLimit??3)&&!streak.ended&&(db.cfg.lossLimit??3)>0?`<span>排位连续 ${streak.streak} 局掉分，休息一下？</span>`:'';
+ const prompt=streak.streak>=(db.cfg.lossLimit??3)&&!streak.ended&&(db.cfg.lossLimit??3)>0?`<span>排位连续 ${streak.streak} 局掉分，已触发掉分提醒</span>`:'';
  view.innerHTML=`<div class="deskRoot">
  <div class="deskTop"><section class="dawnStrip deskHero">${fxRouteOrnament()}<div id="deskLive"></div>
  <button type="button" class="navFold" data-act="nav-art" title="${db.cfg.hideGuide?'显示角色插画':'隐藏角色插画'}" aria-label="切换角色插画" aria-pressed="${!!db.cfg.hideGuide}">${icon('photo',15)}</button></section>${deskMap()}</div>
  <div class="deskLaunch">${entry}${warm}${clips}</div><div class="memoStrip" id="memoStrip" hidden></div>
  ${rankLine}${alert}<section class="today panel deskToday"><div class="between wrap">${segment('beta-period',['今日战绩','本次排位'],+runView)}
  <div class="row"><small class="muted">${note}</small>${btn('desk-session','本次小结','arrow','text sm')}</div></div>
- ${runView?runSection(rows,true):t.n?stats(today)+rpChips(today):rankLine?'<p class="hint top">点击上方分数即可核对。标有“局中”的数值可能还会变化。</p>':rpNewDay(count)}
+ ${runView?runSection(rows,true):t.n?stats(today)+rpChips(today):rankLine?'<p class="hint top">点击 RP 核对结算净分。“局中”为暂存读数。</p>':rpNewDay(count)}
  ${runView||!t.n?'':`<div class="deskTip">${icon('trend',16)}${prompt||insight}${btn(t.n?'go':'new',t.n?'详细分析':'手动记录',t.n?'next':'plus','text sm',t.n?3:'')}</div>`}</section>
  <div class="homeDeck deskBottom"><div class="stack">
  <section class="panel recent"><div class="between"><h2>最近对局</h2>${btn('go','查看全部','arrow','text sm',2)}</div>
- ${latest.length?latest.map(match).join(''):`<div class="deskEmpty"><span>${icon('list',22)}<span>${rankDrafts().length?'暂存读数已保留在上方':'第一局记录会出现在这里'}</span></span>${btn('demo','看看示例','play','soft sm')}</div>`}</section>
+ ${latest.length?latest.map(match).join(''):`<div class="deskEmpty"><span>${icon('list',22)}<span>${rankDrafts().length?'局中 RP 待核对':'暂无对局记录'}</span></span>${btn('demo','查看示例','play','soft sm')}</div>`}</section>
  ${pinPanel()}${db.cfg.plan?planCard():''}
  </div><div class="rankSide">${real?practiceTile():ladderStrip()}${seasonStrip()}</div></div></div>`;
  memoPaint();
@@ -107,7 +107,7 @@ function simplifyDetails(){
  if(head&&head.nextElementSibling)head.nextElementSibling.classList.add('deskModule');
 }
 function compactDrop(){
- const help=$('#sub');if(help)help.textContent='选一个地点，查看附近路线和收割器候选点';
+ const help=$('#sub');if(help)help.textContent='选择落点，查看周边路线和收割器候选点';
 }
 async function deskAction(a,v,el){
  switch(a){

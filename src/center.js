@@ -35,12 +35,12 @@ async function centerDialog(){
  <p>${allowed?'可手动开始识别和录制，悬浮窗按已保存的设置显示。切回仅限复盘会立即停止这些功能。':'已关闭悬浮窗、游戏快捷键、画面采集和录制。仍可查战绩、导入旧截图和回看片段。'}</p>
  <p>检测到 Apex 窗口时，战术训练和社区插件会暂停。游戏联动未经 EA 认证，可能带来账号风险。</p>
  <div class="row wrap">${btn('hud','悬浮窗设置','tv','text sm')}<span class="grow"></span><button class="soft sm" id="changeAccess">${allowed?'停止联动，切回仅限复盘':'了解并开启联动'}</button></div>
- <div id="liveConfirm" hidden><p>允许本次运行使用悬浮窗及游戏快捷键。识别、录制和麦克风仍需单独开启。遵守 EA 和赛事规则，担心账号风险时请保持关闭。</p><div class="row end"><button class="text sm" id="keepReview">保持关闭</button><button id="enableLive" class="primary sm">仅本次允许</button></div></div>
+ <div id="liveConfirm" hidden><p>允许本次运行使用悬浮窗及游戏快捷键。识别、录制和麦克风仍需单独开启。请遵守 EA 和赛事规则。如有账号安全顾虑，请保持关闭。</p><div class="row end"><button class="text sm" id="keepReview">保持关闭</button><button id="enableLive" class="primary sm">仅本次允许</button></div></div>
  </section>
  <section><div class="between"><div class="row">${icon('refresh',18)}<b>版本更新</b></div><small>当前 v${esc(s.version)}</small></div>
  <label for="releaseRepo">GitHub 发布仓库</label>
  <input id="releaseRepo" type="text" autocomplete="off" spellcheck="false" placeholder="用户名/仓库名" maxlength="140" value="${esc(s.repo)}" ${s.pinned?'readonly':''}>
- <p>${s.pinned?'本版本只接收以上仓库的更新。':'仅填写作者确认过的仓库，留空可取消订阅。'}只查询公开版本信息，下载和安装由你确认。</p>
+ <p>${s.pinned?'本版本只接收以上仓库的更新。':'仅填写作者确认过的仓库，留空可取消订阅。'}仅查询公开版本信息。下载和安装前需手动确认。</p>
  <label class="row"><input class="replayToggle" type="checkbox" role="switch" id="releaseAuto" ${s.automatic?'checked':''}>每天在游戏外检查一次</label>
  <div class="row wrap top"><button id="saveRepo" class="soft sm">保存订阅</button><button id="releaseCheck" class="primary sm">检查更新</button><button id="openRelease" class="text sm">查看发布页</button><button id="openProject" class="text sm">源码</button></div>
  <div id="releaseResult" role="status"></div></section>

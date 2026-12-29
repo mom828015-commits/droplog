@@ -4,12 +4,12 @@ import {clamp,deg,sanitize} from './controls.js';
 import {beginTrace,cutPlan,noteFrame,noteShot,noteHit} from './debrief.js';
 
 export const courses=[
- {name:'右杆急停',tag:'PRECISION',distance:18,goal:76,tip:'站定，瞄住胸口。每次换点只推一次右杆，提前收杆，停稳再等下一点。',short:'只用视角杆，停在胸口',metric:'停点'},
- {name:'变向跟踪',tag:'REVERSAL',distance:12,goal:72,tip:'站定跟住横移。看到白模收脚先回杆，再往反方向推。手松一点，别追着上一段速度跑。',short:'白模掉头时先收杆，再跟上',metric:'回正'},
- {name:'双杆横移',tag:'STRAFE',distance:7,goal:68,tip:'用移动杆跟白模同向、反向交替走，用视角杆补差。自己横移时压住胸线才得分。',short:'左右横移，视角杆只补差',metric:'回正'},
- {name:'横移压枪',tag:'BURST',distance:21,goal:64,tip:'用当前武器和倍镜，白模变向时稳住第一发，再打短连射。留意后半梭的横向过冲。',short:'瞄准胸口，短连射压住后坐',metric:'回正'},
- {name:'首发转火',tag:'SWITCH',distance:15,goal:67,tip:'看亮标转火。腰射先把目标送到屏幕中央，再开镜点射。每轮只认指定靶，打错靶、提前扫射都会扣分。',short:'只打亮标靶，命中后松开扳机',metric:'首中'},
- {name:'探身回掩',tag:'PEEK',distance:14,goal:65,tip:'先藏在挡板中央。按提示从左或右横移出掩体，短点射命中，再退回中间。每次探身都要收回来。',short:'按方向探身，命中就撤回中间',metric:'露头'}
+ {name:'右杆急停',tag:'PRECISION',distance:18,goal:76,tip:'保持站姿。每次换靶用一次水平推杆完成转向，准星接近胸部时提前收杆，稳定 90 ms。',short:'仅用视角杆，瞄准胸部',metric:'停点'},
+ {name:'变向跟踪',tag:'REVERSAL',distance:12,goal:72,tip:'原地跟踪横移目标。目标减速时收杆，变向后反向推杆，缩短准星回到胸部的时间。',short:'目标减速时收杆，变向后反推',metric:'回正'},
+ {name:'双杆横移',tag:'STRAFE',distance:7,goal:68,tip:'交替进行同向和反向横移。移动杆控制走位，视角杆修正偏差。主要指标为移动中的胸部在靶时间。',short:'持续横移，用视角杆修正偏差',metric:'回正'},
+ {name:'横移压枪',tag:'BURST',distance:21,goal:64,tip:'使用当前武器和瞄具跟踪横移目标。每组连射 4 至 6 发，对比前 3 发和后续弹药的命中率。',short:'瞄准胸部，短连射控制后坐',metric:'回正'},
+ {name:'首发转火',tag:'SWITCH',distance:15,goal:67,tip:'黄标出现后转向指定靶，瞄准胸部点射。命中后停止射击。首发命中率按全部亮标轮次计算。',short:'仅射击黄标靶，命中后松开扳机',metric:'首中'},
+ {name:'探身回掩',tag:'PEEK',distance:14,goal:65,tip:'从挡板中央按箭头指示探身。命中后立即返回中央绿区，缩短掩体外的暴露时间。',short:'按箭头探身，命中后回掩',metric:'露头'}
 ];
 export const labStart=courses.length;
 export const barrier=Object.freeze({half:.76,z:-1.86,depth:.16,height:2.32});
@@ -241,8 +241,8 @@ function peek(g,l,dt){
  }
  if(!l.hidden){cue.exposed+=dt;l.visTime+=dt}
  const side=cue.sign<0?'左':'右';
- return cue.back?'已回掩，等下一次提示':!l.ready?'先回到挡板中央':cue.hit?'已命中，松扳机回到中间':
-  l.hidden?'从'+side+'边探身':g.mx*cue.sign<0?'换到'+side+'侧再开火':'短点射，命中就收回';
+ return cue.back?'已回掩，等待提示':!l.ready?'返回挡板中央':cue.hit?'已命中，松开扳机并回掩':
+  l.hidden?'从'+side+'边探身':g.mx*cue.sign<0?'换到'+side+'侧再开火':'短点射，命中后回掩';
 }
 function cueSummary(l,shots){
  const count=l.plan.length;
@@ -280,8 +280,8 @@ export function observe(g,u,dt){
    l.paired+=dt;l.totalErr+=Math.abs(l.error)*dt;
    if(Math.abs(dx)<.12)l.mid+=dt;
   }
-  l.tip=!hand?'接入手柄，左右杆分别向内推':l.id<labStart+2&&Math.abs(l.vel)>3.64?'近身对照，移动杆收至约六成，视角杆推满':Math.abs(l.vel)<1?(l.id<labStart+2?'移动杆约六成，视角杆反向推满':'水平推移动杆，再往反方向推视角杆'):
-   l.vel*eye.x>=0?'两根摇杆需要反向推':Math.abs(l.error)>25?'目标离开了，按查看键重来':g.zones?.direction?'观察过中线后的减速':'观察完整减速区的外沿';
+  l.tip=!hand?'连接手柄，双杆水平向内推':l.id<labStart+2&&Math.abs(l.vel)>3.64?'近身对照　移动杆 60%，视角杆满杆':Math.abs(l.vel)<1?(l.id<labStart+2?'移动杆 60%，视角杆反向满杆':'双杆水平反向输入'):
+   l.vel*eye.x>=0?'双杆方向应相反':Math.abs(l.error)>25?'目标超出范围，按查看键重置':g.zones?.direction?'观察过中线后的减速':'观察完整减速区的外沿';
   return;
  }
  // Error is in body-relative world coordinates, not a count of frames.
@@ -314,14 +314,14 @@ export function observe(g,u,dt){
  if(g.time+1e-6>=l.nextSample){
   l.samples.push(Math.round(clamp(l.error,-12,12)*10));l.nextSample+=.25;
  }
- l.tip=!hand?'请用手柄完成训练':l.id===2&&!shift?'推移动杆左右走，碰到边界就换向':
-  l.id===3&&!g.stats.shots?'扣动扳机，跟住胸口打短连射':courses[l.id].short;
+ l.tip=!hand?'请用手柄完成训练':l.id===2&&!shift?'持续横移，到达边界后换向':
+  l.id===3&&!g.stats.shots?'跟踪目标胸部，短连射':courses[l.id].short;
  if(l.cover){
   const hint=peek(g,l,dt);
   if(hand)l.tip=hint;
  }else if(l.switching&&hand){
   const cue=l.plan[l.leg];
-  l.tip=cue.hit?'已命中，松扳机等下一次亮标':cue.wrong?'打错靶了，看亮标再出枪':courses[l.id].short;
+  l.tip=cue.hit?'已命中，松开扳机等待黄标':cue.wrong?'目标错误，按黄标转火':courses[l.id].short;
  }
 }
 export function sessionResult(g){
@@ -336,10 +336,10 @@ export function sessionResult(g){
  const cue=l.switching||l.cover?cueSummary(l,s.shots):null;
  const score=Math.min(100,Math.round(cue?cue.grade:l.id===3?.38*track+.42*acc+.2*acquire:
   l.id===2?.78*control+.22*acquire:.53*track+.32*acquire+.15*acquire*(1-over/100)));
- const reason=total<unitSeconds-.02?'完成 45 秒才记录成绩':l.valid<total*.95?'请全程使用手柄，键鼠输入不计入专项成绩':
-  l.stick<.35?'主动推视角杆跟靶才能计分':l.id===2&&l.slide+1e-6<total*.12?'需要至少 12% 的时间在横移':
-  l.cover&&l.slide+1e-6<total*.06?'需要从挡板左右探身再退回':l.id===3&&(s.shots<8||l.strings.filter(n=>n>0).length<3)?'至少打 8 发，分散到三个不同的 9 秒时段':
-  cue&&l.plan.filter(a=>a.shots>0).length<Math.ceil(cue.cues*.4)?'请在至少四成提示中开火，练习每次换靶的第一发':'';
+ const reason=total<unitSeconds-.02?'训练未满 45 秒，本轮未计分':l.valid<total*.95?'手柄输入不足，专项训练需全程使用手柄':
+  l.stick<.35?'视角杆有效输入不足，请手动跟踪目标':l.id===2&&l.slide+1e-6<total*.12?'横移时间占比需达到 12%':
+  l.cover&&l.slide+1e-6<total*.06?'横移时间不足，按提示探身并回掩':l.id===3&&(s.shots<8||l.strings.filter(n=>n>0).length<3)?'至少射击 8 发，覆盖 3 个不同的 9 秒时段':
+  cue&&l.plan.filter(a=>a.shots>0).length<Math.ceil(cue.cues*.4)?'开火轮次需达到提示总数的 40%':'';
  const enough=!reason&&l.events>0;
  l.report={revision:4,id:l.id,level:l.level,seed:l.seed,raw:l.raw,ts:Date.now(),score:enough?score:0,valid:enough,reason,acc,move,track,control,acquire,
   cue,split:l.id===2?[l.same>=.5?pct(l.along,l.same):null,l.counter>=.5?pct(l.opposite,l.counter):null]:
@@ -373,4 +373,43 @@ export function nextCourse(rows){
  const due=todo.findIndex(r=>rows.indexOf(r)>=8);if(due>=0)return due;
  const grade=todo.map((r,i)=>r.score-courses[i].goal+12*r.level);
  return grade.indexOf(Math.min(...grade));
+}
+
+// Report recorded values and a single adjustment. Missing directional samples are not failures.
+export function courseFeedback(r){
+ if(!r.valid)return r.reason||'有效片段不足，本轮未计分。';
+ const goal=courses[r.id].goal,c=r.cue;
+ if(c){
+  if(!c.good)return r.id===5?'本轮未命中。按箭头从指定侧探身，瞄准胸部后点射。':'本轮未命中。黄标出现后，将准星移至指定靶胸部再开火。';
+  if(c.wrong>2)return r.id===5?
+   '有 '+c.wrong+' 轮在遮挡中或非指定侧开火。回到中央绿区后按箭头探身。':
+   '有 '+c.wrong+' 轮误击其他目标。转火时松开扳机，确认黄标后再开火。';
+  if(c.trigger<70)return '本轮共 '+r.shots+' 发。每次提示控制在 1 至 5 发，命中后松开扳机。';
+  if(r.id===5&&c.back<60)return '命中并回掩率 '+c.back+'%。命中后反向横移，待白线进入中央绿区。';
+  if(r.id===4&&c.first<65)return '首发命中率 '+c.first+'%。转火接近胸部时减小视角杆推量，准星稳定后点射。';
+  if(r.id===5&&c.median!=null&&c.median>1250)return '暴露时间中位数 '+c.median+' ms。探身前预瞄，命中后立即回掩。';
+  if(r.score>=goal)return '本轮达到 '+goal+' 分目标。保持当前配置，换路线复测。';
+  return r.id===5?'命中 '+c.good+'/'+c.cues+' 轮。每轮从中央绿区出发，命中后原路返回。':
+   '首发命中率 '+c.first+'%。优先保持首发精度，再缩短从亮标到开火的时间。';
+ }
+ if(r.id===2){
+  const [along,against]=r.split;
+  if(along==null||against==null){
+   const missing=along==null?(against==null?'同向、反向':'同向'):'反向';
+   return missing+'横移样本不足 0.5 秒。目标移动时，交替练习同向和反向横移。';
+  }
+  if(r.move<60)return '横移时间占比 '+r.move+'%。持续横移至边界后换向，视角杆修正水平偏差。';
+  if(against+12<along)return '反向横移的在靶率低 '+(along-against)+' 个百分点。反向时加大跟枪幅度，目标减速时收杆。';
+  if(along+12<against)return '同向横移的在靶率低 '+(against-along)+' 个百分点。用移动杆匹配靶速，视角杆仅作微调。';
+ }
+ if(r.id===3){
+  const [early,late]=r.split;
+  if(late==null)return '第 4 发起无连续射击样本。每组连射 4 至 6 发，对比前后段命中率。';
+  if(early!=null&&late+15<early)return '第 4 发起命中率下降 '+(early-late)+' 个百分点。先练 4 至 6 发短连射，保持下压均匀。';
+  if(r.acc<55)return '本轮命中率 '+r.acc+'%。先稳定首发，再延长连射。换弹期间保持跟枪。';
+ }
+ if(r.over>=24)return '过冲占比 '+r.over+'%。准星接近胸部边缘时提前收杆，减少反向修正。';
+ if(r.acquire<60)return '稳定瞄准 '+(r.events-r.failed)+'/'+r.events+' 段。'+(r.id===0?'接近靶心时减小推量，保持准星稳定 90 ms。':'目标减速时收杆，确认变向后再跟枪。');
+ if(r.score>=goal)return '本轮达到 '+goal+' 分目标。保持当前配置，换路线复测。';
+ return '胸部在靶率 '+r.track+'%。复盘偏差较大的片段，检查收杆时机和修正幅度。';
 }

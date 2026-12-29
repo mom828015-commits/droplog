@@ -1,8 +1,8 @@
 // The replay only uses personal banners in the middle of the captured window.
 // Targets stay in transient memory for deduplication and never enter filenames,
 // sidecars or the database. Ignore the feed, spectator view and score screens.
-const clipReasons=['手动保留','夺冠','单局 4 击杀以上','伤害达到 1,500','击倒','早早出局','自己倒地','连续击倒','淘汰','团灭对手'];
-const clipTypes=['全部','精彩操作','下饭操作','手动保留','收藏'];
+const clipReasons=['手动保留','夺冠','单局 4 击杀以上','伤害达到 1,500','击倒','前期出局','本人倒地','连续击倒','淘汰','团灭对手'];
+const clipTypes=['全部','高光片段','失误片段','手动保留','收藏'];
 const clipDefaults={quality:1,engine:0,seconds:15,game:true,good:true,bad:true,results:false};
 let clipPageNo=0,clipFilter=0,clipRequest=0,clipRows=[],clipOwner=-1,clipChecking=false;
 function clipOptions(value){
@@ -94,11 +94,11 @@ async function requestClip(w,reason,age=0){
  const ok=await api('clipMark',{slot:users.active,run:w.run,reason,age:Math.min(1800,Math.max(0,Math.round(age)))});
  if(w!==watch)return;
  if(ok&&reason>0)w.triggers=(w.triggers||0)+1;
- if(ok)w.clipText=reason?'正在保存 · '+clipReasons[reason]:'正在保留刚才的画面';
+ if(ok)w.clipText=reason?'正在保存 · '+clipReasons[reason]:'正在保存回放';
  else if(reason===0)toast('缓存中的有效画面不足，请保持游戏窗口可见。');
  else if(w.lastCue===reason){
   // Do not let a cold encoder consume the whole cooldown.
-  w.recentCues=[];w.clipText='画面缓存未就绪 · 正在等待下一次操作';
+  w.recentCues=[];w.clipText='回放缓存未就绪 · 等待下一次触发';
  }
  if(tab===11)clipMeter();
 }
@@ -152,10 +152,10 @@ function clipControls(){
  if(watch.live&&watch.clips)return `<div class="between"><h2>正在录制</h2><b class="clipRec">REC</b></div>
  <div id="clipMeter" class="clipMeter">正在获取画面…</div><div class="replaySound" id="clipSignal" aria-label="录音状态"></div><p class="hint top" id="clipStatus">${esc(watch.clipText||'等待击倒、淘汰或夺冠提示')}</p>
  <div class="row wrap top">${btn('clip-now','保留刚才','download','primary')}${btn('clip-stop','停止录制与识别','','soft')}</div>
- <p class="hint top">已选 ${watch.clips.seconds} 秒回看 · 1080p60 · ${soundLabel(watch.clips)}<br>Ctrl + Shift + F9 保留刚才的画面</p><div class="row end">${btn('hud','游戏悬浮窗','tv','text')}</div><p class="clipSpec">关闭游戏窗口后自动停止。</p>`;
+ <p class="hint top">已选 ${watch.clips.seconds} 秒回看 · 1080p60 · ${soundLabel(watch.clips)}<br>Ctrl + Shift + F9 手动保存回放</p><div class="row end">${btn('hud','游戏悬浮窗','tv','text')}</div><p class="clipSpec">关闭游戏窗口后自动停止。</p>`;
  return `<div class="between"><h2>自动剪辑</h2><span class="pill">1080p · 60 FPS</span></div>
  ${watch.live?'<div class="hint top">已在识别 Apex 窗口，开启录像将重新连接该窗口。</div>':'<label class="clipField">游戏窗口<div class="row"><select id="windows"><option value="">正在查找 Apex…</option></select>'+btn('auto-refresh','','refresh','icon','','刷新游戏窗口')+'</div></label>'}
- <div class="replaySwitches">${replaySwitch("clipGame","游戏声",o.game!==false)}${replaySwitch("clipMic","麦克风",false)}${replaySwitch("clipGood","精彩操作",o.good)}${replaySwitch("clipBad","下饭操作",o.bad)}</div>
+ <div class="replaySwitches">${replaySwitch("clipGame","游戏声",o.game!==false)}${replaySwitch("clipMic","麦克风",false)}${replaySwitch("clipGood","高光片段",o.good)}${replaySwitch("clipBad","失误片段",o.bad)}</div>
  <div class="replaySummary" aria-live="polite"><b id="clipSummary"></b><span id="clipNote"></span></div>
  <details class="replayAdvanced"><summary>高级设置<small id="clipSpec"></small></summary>
  <div class="replaySwitches">${replaySwitch("clipResults","也保存结算画面",o.results)}</div>
@@ -169,9 +169,9 @@ function clipControls(){
 function clipCover(){
  const last=clipRows[0];
  if(!last&&flightAvailable)return `<button type="button" data-act="studio-sample" class="clipCover flightCover" style="--cover:url('${flightDemo.thumb}')">
- <span class="clipKicker">回放练习　/　18 秒</span><i class="clipPlay">${icon('play',26,'currentColor')}</i><span class="coverLabel"><strong>纸鹤回航</strong>试试跳转标记和截取片段</span></button>`;
+ <span class="clipKicker">回放练习　/　18 秒</span><i class="clipPlay">${icon('play',26,'currentColor')}</i><span class="coverLabel"><strong>纸鹤回航</strong>标记跳转与片段截取</span></button>`;
  if(!last)return `<div class="clipCover blank" style="--cover:url('${sceneMap(maps[1])}')"><div class="clipKicker"><i></i> REPLAY　/　LOCAL</div>
- <h2>精彩操作<span>下饭时刻</span></h2><p>自动保留关键画面，也可手动保存刚才的操作。</p></div>`;
+ <h2>高光回放<span>失误回放</span></h2><p>检测到所选事件时自动保存，也可手动截取回放。</p></div>`;
  return `<button type="button" data-act="clip-play" data-v="${last.name}" class="clipCover" style="--cover:url('${last.thumb}')">
  <span class="clipKicker">最近保存　/　${clipTypes[last.kind]}</span>
  <i class="clipPlay">${icon('play',26,'currentColor')}</i><span class="coverLabel"><strong>${clipReasons[last.why]}</strong>${fmt(last.at)}　·　${last.duration}　·　${last.resolution}</span></button>`;
@@ -184,7 +184,7 @@ function clipListMarkup(loading=false){
  <span class="clipPhoto" style="background-image:url('${x.thumb}')"><span class="clipChip kind${x.kind}">${clipTypes[x.kind]}</span><i>${icon('play',16,'currentColor')}</i><small>${x.duration}</small></span>
  <span class="between"><b>${clipReasons[x.why]}</b><small>${fmt(x.at)}</small></span></button>${bookmarkButton(x)}<button type="button" class="replayTrash" data-act="clip-trash" data-v="${x.name}" title="删除片段" aria-label="删除 ${clipReasons[x.why]} ${fmt(x.at)}">${icon("replayTrash",16)}</button></div>`).join('')}</div>
  ${pages>1?`<div class="row end top">${btn('clip-page','上页','','text',-1)} ${clipPageNo+1} / ${pages} ${btn('clip-page','下页','','text',1)}</div>`:''}`:
- '<div class="clipEmpty">'+icon('film',24)+'<b>还没有'+(clipFilter?clipTypes[clipFilter]:'录像')+'片段</b><span>保存完成后会显示在这里。</span></div>'}`;
+ '<div class="clipEmpty">'+icon('film',24)+'<b>暂无'+(clipFilter?clipTypes[clipFilter]:'录像片段')+'</b><span>列表仅显示当前档案的本地录像。</span></div>'}`;
 }
 async function loadClips(){
  const slot=users.active,req=++clipRequest;
@@ -197,10 +197,15 @@ function clipsPage(){
  if(real){view.innerHTML='<div class="panel">'+empty('当前为演示模式','退出演示后才能录制或查看本机片段。',(flightAvailable?btn('studio-sample','试飞回放','play','primary'):'')+btn('demo','退出演示','close'))+'</div>';return}
  if(clipOwner!==users.active){clipRows=[];clipPageNo=clipFilter=0}
  view.innerHTML=`<div id="deskRecorder"></div><div class="clipDeck"><section id="clipLead">${clipCover()}</section><section class="panel clipSettings" id="clipSetup">${clipControls()}${watch.live&&watch.replayError?`<p class="clipProblem">${esc(watch.replayError)}</p>`:''}</section></div>
- <details class="panel clipRules"><summary>如何判定精彩与下饭操作？</summary>
- <p>精彩操作会回存画面中央出现的个人击倒、淘汰和夺冠。8 秒内击倒不同对手会标为连续击倒。下饭操作记录自己倒地。模糊提示需再次确认，可能漏记或误判。<br>默认跳过结算画面。打开高级设置里的「也保存结算画面」后，精彩操作额外保留夺冠、4 杀以上或伤害达到 1,500 的结算。下饭操作额外保留第 12 名及以后、零击杀且伤害低于 150 的结算。</p>
- <p>输出 1920 × 1080、60 帧/秒。推荐在游戏中使用 1080p 或更高分辨率，画面按比例缩放。低帧率或静止画面会重复帧。采样是去掉编码器补帧后的近似值，并非游戏帧率。自动模式优先尝试检测到的硬件。AMD 优先使用 BGRA 输入，启动失败时会用 NV12 兼容路径重试。CPU 模式需手动选择，对处理器压力较高。低配电脑可选 8 秒回看和 18 Mbps，或仅开启结算识别。</p>
- <p>交火后多留约 4 秒，连续动作会延长结尾。较长的交火会分段保存。开启游戏悬浮窗后，游戏内按 Ctrl + Shift + F9 可手动保存。只录所选窗口的画面。游戏声仅捕获游戏进程及其子进程，可能包含游戏内语音。麦克风使用系统默认输入，仅本次开启。调整声音请先停止再开始。两项都关时不写音轨。录音失败时会暂停录像，设备静音或游戏没有声音时请留意信号提示。内存缓存有上限，实际时长和帧率会受场景、负载和启动时间影响。录像只保存在当前档案的本机文件夹，达到 5 GB 后暂停保存，旧片段不会自动删除。列表显示最近 500 条。</p></details>
+ <details class="panel clipRules"><summary>片段识别与录制规则</summary>
+ <p><b>高光片段</b>　识别个人击倒、淘汰和夺冠提示。8 秒内击倒不同对手记为连续击倒。</p>
+ <p><b>失误片段</b>　识别本人倒地提示。画面模糊或提示出现时间过短时，可能漏记或误判。</p>
+ <p><b>结算画面</b>　默认跳过。启用「也保存结算画面」后，夺冠、击杀 ≥ 4 或伤害 ≥ 1,500 时保存为高光片段。排名第 12 名及以后、零击杀且伤害低于 150 时保存为失误片段。各类片段仍受对应开关控制。</p>
+ <p><b>录像时段</b>　交火结束后继续录制约 4 秒。连续交火会延长录像，时长超限时分段保存。启用游戏悬浮窗后，按 Ctrl + Shift + F9 手动保存最近的画面。</p>
+ <p><b>画质与性能</b>　输出 1920 × 1080、60 帧/秒，画面按比例缩放。仅录制所选窗口，建议游戏分辨率不低于 1080p。低帧率或静止时会重复帧。采样帧率为排除编码器补帧后的估算值，与游戏帧率有区别。实际时长与帧率受缓存、场景、系统负载和启动时间影响。</p>
+ <p><b>编码器</b>　自动模式优先使用硬件编码。AMD 显卡优先使用 BGRA 输入，初始化失败后改用 NV12 重试。CPU 编码需手动选择，处理器占用较高。负载过高时可选 8 秒回看和 18 Mbps，或仅启用结算识别。</p>
+ <p><b>音频</b>　游戏声仅来自游戏进程及其子进程，可能包含游戏内语音。麦克风使用系统默认输入，仅本次有效。两项均关闭时不写入音轨。修改声音设置前请停止录制。录音失败时录像暂停，设备静音或游戏无声时请检查信号提示。</p>
+ <p><b>存储</b>　录像仅保存在当前档案的本机文件夹。容量达到 5 GB 后暂停保存，已有片段不会自动删除。列表显示最近 500 条。</p></details>
  <section id="clipList" class="panel">${clipListMarkup(true)}</section>`;
  paintSession();if(!watch.live)windowsList();else clipMeter();
  const setup=$('#clipSetup');
@@ -249,7 +254,7 @@ async function clipsAction(a,v,el){
  if(!x||clipOwner!==users.active)return;
  if(a==='clip-star')return toggleBookmark(x);
  if(a==='clip-trash'){
-  if(clipFavorites.has(x.name))return toast('这条已收藏，取消收藏后才能删除。');
+  if(clipFavorites.has(x.name))return toast('此片段已收藏，请先取消收藏再删除。');
   const player=$('.replayVideo');
   if(player){player.pause();player.removeAttribute('src');player.load()}
   dialog('移到回收站？',`<div class="replayRemove"><b>${clipReasons[x.why]} · ${x.duration}</b><small>${fmt(x.at)}　·　${x.size}</small><p>视频、时间标记和封面将一起移到 Windows 回收站。对局记录会保留。</p></div>
@@ -313,7 +318,7 @@ async function toggleBookmark(x){
    const star=$$('[data-act="clip-star"][aria-pressed="true"]').find(b=>b.dataset.v===x.name&&(modal.open?modal.contains(b):view.contains(b)));
    fxFlag(star?.querySelector('svg'));
   }
-  toast(starred?'已收藏，整理时会跳过这段':'已取消收藏');
+  toast(starred?'已收藏，整理录像时将保留此片段':'已取消收藏');
  }finally{clipStarring=false}
 }
 function cleanVideos(selected=[]){

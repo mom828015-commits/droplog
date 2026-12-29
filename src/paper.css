@@ -24,16 +24,16 @@ button.navFold{background:#15221fe3;border-color:#d3ad7266}
 button.navFold:hover{background:#344038}
 #view .navGrid h2,.paperModal .dialoghead h2{display:flex;gap:10px;align-items:center;color:inherit}
 #view .navGrid h2:before,.paperModal .dialoghead h2:before{content:"";display:inline-block;flex:none;width:8px;height:8px;transform:rotate(45deg);margin:1px 2px 0;background:#d67842;outline:1px solid #d677428c;outline-offset:2px}
-#view .parchment{
- --mint:#087961;--red:#ba371c;--mut:#6b5745;--ink:var(--paperInk);
+#view .panel.parchment{
+ --mint:#086250;--red:#962e14;--mut:#6b5745;--ink:var(--paperInk);
  background:linear-gradient(106deg,#f9efdaee,#ecd9b9b8),repeating-linear-gradient(90deg,#92704912 0 1px,transparent 1px 8px),var(--paper);
  color:var(--ink);border:1px solid #c49e67;box-shadow:inset 0 0 0 4px #f2e6d2,inset 0 0 0 5px #af815848
 }
 #view .parchment .navPlot{background:repeating-linear-gradient(#95724321 0 1px,transparent 1px 25%),repeating-linear-gradient(90deg,#95724321 0 1px,transparent 1px 4.167%)}
 #view .parchment .navKpis span{font-weight:inherit}
 #view .parchment :is(.navKpis small,.muted){color:var(--mut)}
-#view .parchment .positive{color:#08715e}
-#view .parchment .negative{color:#b53c1c}
+#view .parchment .positive{color:#086250}
+#view .parchment .negative{color:#962e14}
 #view .parchment .navNote{color:#6a432c;background:#c98b501c;border-color:#af4526}
 #view .parchment button.text{color:#a43517}
 #view .parchment button.text:hover{color:#721700;background:#ac562e23}

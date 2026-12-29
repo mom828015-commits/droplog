@@ -62,13 +62,13 @@ function drawIntake(){
  <div class="row">${(found.length>1||found[0]?.scan?.multiple)?btn('desk-past','连圈回看','route','soft sm'):''}${b.items.length?btn('desk-clear','清空临时结果','','text sm'):''}</div></div>
  <div class="inboxResults">${b.items.slice().reverse().map(it=>`<button class="inboxRow" data-act="desk-smart" data-v="${it.id}" ${['waiting','reading','error'].includes(it.type)?'disabled':''}>
  ${icon(({waiting:'clock',reading:'refresh',map:'map',packs:'pack',record:'list',unknown:'find',error:'close'})[it.type],19)}
- <span><b>${esc(it.type==='waiting'?'等待识别':it.type==='reading'?'正在识别…':it.savedId&&db.rows.some(r=>r.id===it.savedId)?'已保存 · 查看对局':it.title)}</b><small>${esc(it.file.name||'粘贴的截图')}${it.note?'　·　'+esc(it.note):''}</small></span>${icon('next',16)}</button>`).join('')||'<p class="hint">识别结果会留在这里，关闭软件或切换档案后清空。</p>'}</div>
- <div class="between wrap"><small class="muted">只在本机分析。战绩和礼包需你确认才写入。</small>${btn('close','完成','','soft sm')}</div>`;
+ <span><b>${esc(it.type==='waiting'?'等待识别':it.type==='reading'?'正在识别…':it.savedId&&db.rows.some(r=>r.id===it.savedId)?'已保存 · 查看对局':it.title)}</b><small>${esc(it.file.name||'粘贴的截图')}${it.note?'　·　'+esc(it.note):''}</small></span>${icon('next',16)}</button>`).join('')||'<p class="hint">识别结果暂存于收件箱，退出软件或切换档案后清空。</p>'}</div>
+ <div class="between wrap"><small class="muted">仅在本机识别。战绩和礼包记录经确认后保存。</small>${btn('close','完成','','soft sm')}</div>`;
  modal.scrollTop=top;
 }
 function chooseInbox(){
  if(real||!allowReview())return;
- dialog('自动接收截图',`<div id="consentInbox" class="stack"><p>请选择一个只存放 Apex 截图的本地文件夹。此后新增的图片会自动进入收件箱，旧图片和子文件夹不会读取。</p><p class="hint">只在本次运行中接收。游戏期间仅暂存文件名，退出后在本机逐张识别。最多等待 20 张，单张不超过 14 MB，不上传、不删除原图。</p><div class="row end">${btn('desk-intake','取消','','text')}<button id="allowInbox" class="primary">选择文件夹并开启</button></div></div>`);
+ dialog('自动接收截图',`<div id="consentInbox" class="stack"><p>请选择 Apex 截图专用文件夹。仅接收新增图片，跳过已有文件和子文件夹。</p><p class="hint">只在本次运行中接收。游戏期间仅暂存文件名，退出后在本机逐张识别。最多等待 20 张，单张不超过 14 MB，不上传、不删除原图。</p><div class="row end">${btn('desk-intake','取消','','text')}<button id="allowInbox" class="primary">选择文件夹并开启</button></div></div>`);
  $('#allowInbox').onclick=async e=>{
   const account=users.active,button=e.currentTarget;button.disabled=true;
   try{
@@ -153,12 +153,12 @@ function classifyText(frame){
  if(!['lobby','other','match','store'].includes(guess.scene)&&!guess.ambiguous&&(guess.stock!=null||['result','shard'].includes(guess.scene))){
   return {type:'packs',title:'礼包截图',note:guess.stock!=null?'当前库存 '+guess.stock+' 包':'点击核对开包结果',pack:guess};
  }
- return {type:'unknown',title:'未能判断图片类型',note:'点此手动选择用途'};
+ return {type:'unknown',title:'未识别截图类型',note:'选择截图用途'};
 }
 async function identifyImage(file,active){
  const img=await createImageBitmap(file);
  try{
-  check(Math.min(img.width,img.height)>=140&&img.width*img.height<=40000000,'尺寸不合适，请截取清晰画面。');
+  check(Math.min(img.width,img.height)>=140&&img.width*img.height<=40000000,'图片尺寸不符合要求，请导入清晰的原图。');
   if(!active())return null;
   const mapCard=({scan,loc})=>{
    const last=scan.choices.at(-1);
@@ -209,7 +209,7 @@ async function processIntake(){
     const duplicate=b.items.find(x=>x.hash===hash&&x!==item&&x.type!=='error');
     if(duplicate){
      b.items.splice(b.items.indexOf(item),1);b.bytes-=item.file.size;
-     if(item.auto){toast('已识别过这张图，打开上次结果');await intakeResult(duplicate.id)}
+     if(item.auto){toast('截图已识别，正在打开上次结果');await intakeResult(duplicate.id)}
      continue;
     }
     item.hash=hash;
@@ -252,7 +252,7 @@ async function intakeResult(id,forceNew=false){
    if(it.savedId&&db.rows.some(r=>r.id===it.savedId))return detailReview(it.savedId);
    const near=likelyMatch(it.reading.data,it.file.lastModified,db.rows);
    if(near){
-    dialog('可能已经记录过这局',`<div id="deskPick"><p class="hint">截图时间和多项数据与下面这局接近。点开可以核对已有记录，也可以把这张截图另存一局。</p>
+    dialog('疑似重复对局',`<div id="deskPick"><p class="hint">截图时间和多项数据与下方记录接近。请核对已有记录，确认是不同对局后再另存。</p>
     ${reviewRow(near)}
     <div class="between wrap">${btn('desk-separate','另存一局','plus','text sm',it.id)}${btn('desk-digest','核对已有记录','check','primary',near.id)}</div></div>`,true);
     return;
@@ -262,7 +262,7 @@ async function intakeResult(id,forceNew=false){
   return;
  }
  if(it.type==='packs'){go(12);return previewPackReading(it.pack)}
- dialog('这是什么截图？',`<div id="deskPick"><p class="hint">没有把握时不写入记录。选一种用途继续，或换一张更完整的截图。</p>
+ dialog('选择截图类型',`<div id="deskPick"><p class="hint">未能确定截图类型，尚未保存记录。请选择用途或导入完整截图。</p>
  ${deskCard('desk-manual','map','地图和白圈','手动框选完整地图','map')}
  ${deskCard('desk-manual','list','对局结算','框选自己的数据栏','record')}
  ${deskCard('desk-manual','pack','开包和库存','核对礼包数量','packs')}</div>`);

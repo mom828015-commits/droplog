@@ -124,7 +124,7 @@ function dzReview(data,m){
  <canvas id="dzCrop" width="${n}" height="${n}" aria-label="点一个收割器图标，再核对并增删候选"></canvas>
  <div class="dzCheck"><h3 id="dzCount"></h3><p class="hint" id="dzInstruction"></p><div><p class="hint">图标大小</p>${segment('dz-template',['小','中','大'],size)}</div>
  ${btn('dz-retry','重新取样','rotate','soft sm')}
- <p class="hint">核对地图和落点。只保留本局可见的收割器，误识别的图标点一下就能删除。</p>
+ <p class="hint">请核对地图和落点，仅保留本局可见的收割器。点击误识别的图标即可移除。</p>
  <label>保存至${maps[m]}<select id="dzStrategy"><option value="add">合并已有 ${prior} 个点</option><option value="replace">替换已有 ${prior} 个点</option></select></label>
  ${btn('dz-accept','确认标记','','primary')+btn('close','取消','','text sm')}</div></div>`,true);
  const canvas=$('#dzCrop'),c=canvas.getContext('2d'),base=new ImageData(data,n,n),ok=$('[data-act="dz-accept"]');
@@ -161,4 +161,3 @@ function dzReview(data,m){
  modal.addEventListener('close',()=>{canvas.width=canvas.height=1;if(!modal.open&&modal.contains(canvas))modal.replaceChildren()},{once:true});
  paint();
 }
-

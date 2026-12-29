@@ -1,3 +1,4 @@
+const uiVersion=(document.getElementById('dlVersion')?.textContent||'').match(/^\d+\.\d+\.\d+/)?.[0]||'';
 // Local beta features. Never send the feedback text or record any input in the background.
 Object.assign(icons,{
  bell:'M18 9a6 6 0 0 0-12 0c0 7-3 7-3 8h18c0-1-3-1-3-8M10 20a2.5 2.5 0 0 0 4 0M12 3V1',
@@ -62,7 +63,7 @@ function runSection(today,short=false){
  const detail=n?(ended?'上次 · ':'')+fmt(block.at(-1).at)+' – '+(day(block[0].at)===day(block.at(-1).at)?hour(block[0].at):fmt(block[0].at))+'　'+s.n+' / '+n+' 局已确认':'记录排位后自动汇总，跨天也可连续统计。';
  return label+`<div class="stats">${stat('净 RP',amount(s.rp),'已确认 '+s.n+' 局','trend')+stat('场均 RP',amount(s.avg),'排位共 '+n+' 局','bars')+stat('上分局',confirmed.filter(r=>r.rp>0).length,streak?'连续掉分 '+streak+' 局':'最近连续排位','game')+stat('前五率',pct(s.rate),'已填名次 '+s.placed+' 局','trophy')}</div>
  <div class="btReport between wrap"><span>${detail}${gap?' · '+gap+' 局待核对':''}</span><div class="row">${btn('beta-run','排位小结','trend','text sm')}</div></div>
- ${!ended&&limit&&streak>=limit?`<button class="btWarn" data-act="beta-run">连续 ${streak} 局掉分，休息一下再排？</button>`:''}`;
+ ${!ended&&limit&&streak>=limit?`<button class="btWarn" data-act="beta-run">连续 ${streak} 局掉分，已触发掉分提醒</button>`:''}`;
 }
 function runReport(){
  const {block,confirmed,s,streak}=rankedRun(db.rows),points=block.slice(0,12).reverse(),limit=db.cfg.lossLimit??3;
@@ -72,7 +73,7 @@ function runReport(){
   return `<button data-act="edit" data-v="${esc(r.id)}" title="${fmt(r.at)} · ${esc(r.map)}"><span>${amount(v)}</span><div><i class="${v<0?'down':''}" style="height:${v==null?0:Math.max(1,Math.abs(v)/scale*47)}%"></i></div><small>${v==null?'待核对':hour(r.at)}</small></button>`;
  }).join('');
  dialog('排位小结',form('runForm','保存设置',`<div class="between wrap"><h2>${amount(s.rp)} RP</h2><span>${confirmed.length} / ${block.length} 局已确认　·　连续掉分 ${streak} 局</span></div>
- ${points.length?`<div class="btChart">${graph}</div><p class="hint">最近 ${points.length} 局，从左至右。点击一局可核对记录。</p>`:'<p class="hint top">还没有排位记录。可以先手动记录，或开启自动记录。</p>'}
+ ${points.length?`<div class="btChart">${graph}</div><p class="hint">最近 ${points.length} 局，从左至右。点击一局可核对记录。</p>`:'<p class="hint top">暂无排位记录。请手动录入或开启自动记录。</p>'}
  <p class="hint top">相邻排位间隔达到 60 分钟即分开统计。待复核或净 RP 缺失的对局不计入成绩，并中断连续掉分。</p>
  <label class="top">首页休息提示<select id="btLoss">${[0,2,3,4,5].map(n=>`<option value="${n}" ${n===limit?'selected':''}>${n?'连续掉分 '+n+' 局':'关闭'}</option>`).join('')}</select></label>`));
 }
@@ -154,7 +155,7 @@ async function feedbackDialog(){
  const load=$('#btLoad');
  const [names,b]=await Promise.all([api('gpuNames').catch(()=>[]),api('budget').catch(()=>null)]);
  if(!load.isConnected||!modal.open)return;
- const report=['跃点 5.4.10 · Windows x64','页面 '+tabs[tab],'显卡厂商 '+(names.join(' / ')||'未识别'),'窗口 '+innerWidth+'×'+innerHeight+' · 缩放 '+Math.round(devicePixelRatio*100)+'%'];
+ const report=['跃点 '+uiVersion+' · Windows x64','页面 '+tabs[tab],'显卡厂商 '+(names.join(' / ')||'未识别'),'窗口 '+innerWidth+'×'+innerHeight+' · 缩放 '+Math.round(devicePixelRatio*100)+'%'];
  if(b)report.push('性能保护 '+(b.enabled?'开':'关')+' · 减载 '+(b.reduced?'是':'否')+' · 录像组件 '+(b.ff?'有':'无')+' · 引擎 '+b.engine);
  if(watch.started&&!watch.packOnly){
   report.push('本次联动 · 读取 '+watch.frames+' 帧 · 有文字 '+(watch.withText||0)+' 帧 · 有局中 RP '+(watch.badgeReads||0)+' 帧 · 有净分 '+(watch.scored||0)+' 帧 · 个人栏不明 '+(watch.unmatched||0)+' 帧');
@@ -162,7 +163,7 @@ async function feedbackDialog(){
   report.push('已记 '+watch.saved+' 局 · 局中暂存 '+rankDrafts().length+' 条 · 等待写入 '+(watch.readings?.length||0)+' 条 · 自动触发 '+(watch.triggers||0)+' 次 · 保存视频 '+(watch.exported||0)+' 段'+(watch.replayError?' · 录像暂停':''));
  }
  if(amdLast)report.push('AMF 标准 '+amdLast.fast+' · 兼容 '+amdLast.compat+' · '+amdLast.mbps+' Mbps');
- dialog('内测反馈',`<p class="hint">可以先试试换图提醒、排位小结或 AMD 自检。请勿填写账号、密钥和个人信息。</p>
+ dialog('内测反馈',`<p class="hint">请描述操作步骤、实际结果和预期结果。请勿填写账号、密钥或个人信息。</p>
  <div class="row wrap top">${btn('beta-alarms','换图提醒','bell','soft sm')+btn('beta-run','排位小结','trend','soft sm')+btn('beta-amd','AMD 自检','chip','soft sm')}</div>
  <label class="top">问题或建议<textarea id="btNote" rows="4" maxlength="1200" placeholder="做了什么？预期和实际表现如何？能否重复出现？"></textarea></label>
  <label class="row top"><input type="checkbox" id="btInclude" checked> 附带以下运行信息</label>
@@ -189,7 +190,7 @@ async function betaAction(a,v){
   case 'beta-feedback':return feedbackDialog();
   case 'beta-copy':{
    const note=get('btNote').trim();if(!note)return toast('请填写遇到的问题或建议。');
-   const text=($('#btInclude').checked?$('.btDiagnostic').textContent:'跃点 5.4.10')+'\n\n'+note;
+   const text=($('#btInclude').checked?$('.btDiagnostic').textContent:'跃点 '+uiVersion)+'\n\n'+note;
    await api('betaCopy',{text});toast('已复制，请核对后自行发送。');return;
   }
   case 'beta-amd':return amdTest();

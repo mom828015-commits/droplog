@@ -62,7 +62,7 @@ function studioBody(x){
  <small class="muted">点击从标记前 3 秒回看</small>
  <button type="button" data-act="studio-pin" class="soft sm" disabled title="在当前画面添加${x.sample?'临时':''}标记 · M">${icon('flagMark',15)}<span>标记此刻</span><kbd>M</kbd></button>
  <div id="clipMoments"></div>
- <div id="noCue" hidden>这段没有标记。拖动下方进度条，选中想重看的位置。</div>
+ <div id="noCue" hidden>当前片段暂无标记。拖动进度条可定位回放时间。</div>
  ${x.sample?'':`<div id="clipRank">${btn('studio-rp','查看回放 RP','bars','soft sm','','只读本机录像中的局中分数，不写入战绩')}</div>`}
  <div class="studioEyes">${btn('studio-quick',x.sample?'只看穿环':'只看交火','bolt','soft sm','','跳过标记以外的空档')}${btn('studio-loop','循环这波','loop','soft sm','','循环当前标记前 3 秒至后 4.25 秒')}</div></div>
  <div id="cutPanel" hidden>
@@ -84,7 +84,7 @@ function studioBody(x){
  <div class="studioTools"><div class="row">${step(-1,'上一帧', 'frameL',',')}${step(1,'下一帧','frameR','.')}
  <select id="studioSpeed" title="回放速度" aria-label="回放速度">${rates}</select>
  ${btn('studio-edit','截取片段','scissors','soft sm','','另存选段，保留原片')}</div>
- ${x.sample?'<small class="sampleNote">试飞样片　·　不计入你的战绩和录像</small>':`<div class="row"><span id="playerStar">${bookmarkButton(x,true)}</span>${btn('clip-trash','删除','replayTrash','warn sm',x.name)}${btn('clip-external','系统播放器','link','soft sm',x.name)}</div>`}</div>
+ ${x.sample?'<small class="sampleNote">演示片段　·　不计入战绩和录像</small>':`<div class="row"><span id="playerStar">${bookmarkButton(x,true)}</span>${btn('clip-trash','删除','replayTrash','warn sm',x.name)}${btn('clip-external','系统播放器','link','soft sm',x.name)}</div>`}</div>
  </section>`;
 }
 function studioModes(s){
@@ -369,7 +369,7 @@ function studioRenderMarkers(s){
   const label=c.manual?(s.x.sample?'临时标记':'手动标记'):s.x.sample?['第一道环','连续穿环','终点'][s.recorded.indexOf(c)]:clipReasons[c.reason];
   const jump=`<button type="button" data-index="${i}" data-act="clip-seek" data-v="${c.ms}" title="从 ${studioTime(Math.max(0,c.t-3))} 开始回放">
    <i></i><span>${label}</span><time>${studioTime(c.t)}</time></button>`;
-  return c.manual?`<div class="handCue">${jump}${btn('studio-unpin','','close','icon sm',c.ms,'移除这个标记 · '+studioTime(c.t))}</div>`:jump;
+  return c.manual?`<div class="handCue">${jump}${btn('studio-unpin','','close','icon sm',c.ms,'移除标记 · '+studioTime(c.t))}</div>`:jump;
  }).join('');
  $('#noCue').hidden=!!s.cues.length;
  $('#clipMoments').hidden=!s.cues.length;

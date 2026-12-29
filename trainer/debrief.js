@@ -163,12 +163,12 @@ export function segmentStats(l,range){
   if(a.over)over++;if(a.settled!=null)stable++;
  }
  const id=l.id;
- const label=['胸线内','胸线内','移动压准','命中率','首发命中','命中回掩'][id];
+ const label=['胸线内','胸线内','移动在靶','命中率','首发命中','命中回掩'][id];
  const primary=[pct(on,span),pct(on,span),pct(lock,span),pct(hits,fire),pct(first,n),pct(back,n)][id];
  const secondary=['过冲 '+over+' 次','稳住 '+stable+' / '+n+' 段','横移 '+(pct(travel,span)??0)+'%',hits+' / '+fire+' 发',
   '命中 '+good+' / '+n+' 轮','回掩 '+back+' / '+n+' 轮'][id];
  const reason=!n?'片段太短':hand<span*.95?'需全程使用手柄':l.slice&&l.stick<.08?'需主动推视角杆':
-  (l.cover||id===2)&&travel<span*.06?'需要横移':id===3&&!fire?'还没开火':
+  (l.cover||id===2)&&travel<span*.06?'需要横移':id===3&&!fire?'未开火':
   (l.cover||l.switching)&&!shotsIn?'未尝试出枪':'';
  return {label,value:reason?'—':primary==null?'—':primary+'%',primary:reason?null:primary,secondary:reason||secondary,reason,span,n};
 }
@@ -181,34 +181,34 @@ export function describeLeg(l,s){
  const amt=x=>Math.round(x*1000)+' ms';
  const dir=cue.sign<0?'左':'右';
  const info=(title,fact,action)=>({title,fact,action});
- if(a.hand<a.span*.8)return info('手柄输入不足','这一段混用了其他输入。','接好手柄再试，先确认右上角的连接状态。');
+ if(a.hand<a.span*.8)return info('手柄输入不足','手柄输入时间占比不足 80%。','检查手柄连接状态，使用手柄完成整个片段。');
  if(l.cover||l.switching){
-  if(cue.wrong)return l.cover?info('出枪位置不对','有一发在遮挡中、错误一侧或准备前打出。','先回到绿区，按提示从'+dir+'侧探出，看到胸口再打。'):
-   info('打到了非指定靶','这一轮要打'+['左','中','右'][cue.index]+'靶。','换标时先松扳机，准星移到黄色标记下方再开火。');
-  if(!cue.shots)return info('错过一次提示',a.reload>a.span*.35?'这一轮有 '+amt(a.reload)+' 在换弹。':'提示期间没有打出子弹。',l.cover?'先回挡板中心，按提示从'+dir+'侧探身打一次。':'上一轮命中就收枪，留出换弹时间。');
-  if(!hit)return info('这一轮没有命中','共打出 '+cue.shots+' 发。',l.cover?'从'+dir+'侧只露出够射击的身位，准星稳住再点射。':'别追着黄标扫。把准星放到胸口，再打第一发。');
-  if(l.cover&&!cue.back)return info('命中后没能回掩','露头共 '+amt(cue.exposed)+'。','命中就松扳机，反推移动杆，回到中央绿区停一下。');
-  if(!l.cover&&!cue.first)return info('第一发没打中','首次命中的出枪时间是 '+amt(cue.hitAt)+'。','先求首发命中，再缩短转火时间。');
-  if(cue.shots>5)return info('连射太长','这一轮打了 '+cue.shots+' 发。','命中先松扳机，把后续子弹留给下一个提示。');
-  return l.cover?info('缩短暴露','已回掩，露头共 '+amt(cue.exposed)+'。','出掩体前先摆好准星。命中后立刻收回。'):
-   info('保持第一发','首发命中，用时 '+amt(cue.hitAt)+'。','先保持命中，再试着更早停稳。');
+  if(cue.wrong)return l.cover?info('开火位置或时机错误','检测到遮挡中开火、探身方向错误或提前开火。','返回中央绿区，按提示从'+dir+'侧探身，确认目标可见后开火。'):
+   info('误击非指定目标','本轮目标为'+['左','中','右'][cue.index]+'靶。','转火时松开扳机，准星移至黄标靶胸部后再开火。');
+  if(!cue.shots)return info('提示期间未开火',a.reload>a.span*.35?'本轮有 '+amt(a.reload)+' 用于换弹。':'本轮射击 0 发。',l.cover?'回到中央绿区，按提示从'+dir+'侧探身射击。':'命中后停止射击，预留换弹时间。');
+  if(!hit)return info('本轮未命中','共射击 '+cue.shots+' 发。',l.cover?'从'+dir+'侧探身，准星稳定后点射。':'转火期间停止射击，瞄准指定靶胸部后再开火。');
+  if(l.cover&&!cue.back)return info('命中后未回掩','累计暴露 '+amt(cue.exposed)+'。','命中后松开扳机，反向横移至中央绿区。');
+  if(!l.cover&&!cue.first)return info('首发未命中','首中用时 '+amt(cue.hitAt)+'。','缩小首次瞄准偏差，再缩短转火间隔。');
+  if(cue.shots>5)return info('单轮射击超过 5 发','本轮射击 '+cue.shots+' 发。','命中后松开扳机，等待下一次提示。');
+  return l.cover?info('缩短暴露','已回掩，累计暴露 '+amt(cue.exposed)+'。','出掩体前完成预瞄，命中后立即回掩。'):
+   info('首发命中','首发用时 '+amt(cue.hitAt)+'。','保持首发命中率，缩短准星稳定时间。');
  }
  if(l.id===3){
-  if(!a.fire)return info(a.reload?'换弹间隙':'没有开火',a.reload?'换弹占了 '+amt(a.reload)+'。':'这一段只进行了跟枪。','先跟到胸线，等这次变向结束再打一个短点射。');
-  if(a.hits<a.fire)return info('连射中有漏弹',a.hits+' / '+a.fire+' 发命中。',a.late?'试一组更短的连射，松扳机后保持跟枪。':'用少量子弹检查提前量，稳定跟住后再延长连射。');
-  return info('保持连射稳定',a.hits+' / '+a.fire+' 发命中。','下一次保持同样长度，观察能否连续命中。');
+  if(!a.fire)return info(a.reload?'换弹间隙':'未开火',a.reload?'换弹耗时 '+amt(a.reload)+'。':'片段内射击 0 发。','目标完成变向后，瞄准胸部短点射。');
+  if(a.hits<a.fire)return info('部分射击未命中',a.hits+' / '+a.fire+' 发命中。',a.late?'缩短单次连射，停火后继续跟枪。':'用短连射校正提前量，稳定后延长连射。');
+  return info('全部命中',a.hits+' / '+a.fire+' 发命中。','保持连射长度，在下一次变向后复测。');
  }
  if(l.id===2){
-  if(a.travel<a.span*.38)return info('横移时间短','移动占本段 '+pct(a.travel,a.span)+'%。','先持续推移动杆，碰到边界就反向。视角杆只补差。');
-  if(a.counter>.12&&(a.same<.12||rate(a.againstLock,a.counter)<rate(a.withLock,a.same)))return info('反向横移','反向时压准 '+pct(a.againstLock,a.counter)+'%。','两边分开时加大视角杆，白模减速就收杆。');
-  if(a.same>.12)return info('同向横移','同向时压准 '+pct(a.withLock,a.same)+'%。','移动杆先跟白模走，视角杆保持小幅修正。');
+  if(a.travel<a.span*.38)return info('横移时间不足','横移时间占比 '+pct(a.travel,a.span)+'%。','持续横移至边界后反向，视角杆修正偏差。');
+  if(a.counter>.12&&(a.same<.12||rate(a.againstLock,a.counter)<rate(a.withLock,a.same)))return info('反向横移','反向在靶率 '+pct(a.againstLock,a.counter)+'%。','反向移动时适当增加视角杆推量，目标减速时收杆。');
+  if(a.same>.12)return info('同向横移','同向在靶率 '+pct(a.withLock,a.same)+'%。','移动杆匹配目标速度，视角杆保持小幅修正。');
  }
- if(a.over)return info('越过了胸线','停稳前越过中线，离开了另一侧。','准星到胸口边缘就开始收视角杆，别等穿过去再反拉。');
+ if(a.over)return info('准星过冲','准星稳定前越过胸部中线并偏出对侧。','准星接近胸部边缘时收杆，减小反向修正幅度。');
  if(a.lost>.12&&a.offY>a.lost*.57&&Math.max(a.above,a.below)>a.lost*.5)
-  return info(a.above>a.below?'准星偏高':'准星偏低','垂直方向偏离了 '+amt(a.offY)+'。',a.above>a.below?'把准星往下放一点，横移时跟着白模的下蹲幅度走。':'把准星往上提一点，先守住胸口的高度。');
- if(a.flips>=3&&a.lost>.12)return info('多次反拉','视角杆水平换向 '+a.flips+' 次。','先减小修正幅度，回到胸口后尽量少反拉。');
- if(slower||lostMs>=250)return info(l.id===0?'还没停稳':'变向后偏离',lostMs?'连续偏离最长 '+lostMs+' ms。':'还没连续稳住 90 ms。',l.id===0?'试着一次把准星送到胸口，收杆后再做一次小修正。':'先看收脚，把旧方向的杆量卸掉，再往新方向推。');
- return info('检查微调',wait==null?'偏离占 '+(lostPct||0)+'%。':'稳住前用了 '+wait+' ms。','看看视角杆轨迹。试着用更小的幅度守住胸线。');
+  return info(a.above>a.below?'准星偏高':'准星偏低','垂直偏离时间 '+amt(a.offY)+'。',a.above>a.below?'下调预瞄高度，跟随目标蹲伏调整垂直位置。':'上调预瞄高度，保持准星与目标胸部齐平。');
+ if(a.flips>=3&&a.lost>.12)return info('频繁反向修正','视角杆水平换向 '+a.flips+' 次。','减小单次修正幅度，准星进入胸部区域后收杆。');
+ if(slower||lostMs>=250)return info(l.id===0?'准星未稳定':'变向后偏离',lostMs?'连续偏离最长 '+lostMs+' ms。':'未达到连续稳定 90 ms 的要求。',l.id===0?'一次转向接近胸部，收杆后小幅修正。':'目标减速时收杆，变向后再反推。');
+ return info('微调幅度',wait==null?'偏离占 '+(lostPct||0)+'%。':'稳定用时 '+wait+' ms。','对照视角杆轨迹，减小准星接近胸部后的修正幅度。');
 }
 
 
@@ -309,7 +309,7 @@ export class Playback{
    </div>
    ${parts.length?`<div class="cupData metrics runStats">${cards}</div>`:`<div class="legendStrip"><span>${initial.label} ${initial.value}　·　${initial.secondary}</span><span>青色在胸线内　橙色偏离　灰色遮挡或换弹</span></div>`}
    <div class="cupActions">${marked('polish',(parts.length?'再':'')+'连练 3 次','A',true)}${parts.length?marked('testElse','换路线测','RS'):''}${marked('movie','<b id="playName">播放</b>','X')}${marked('movieSpeed','<b id="speedName">'+this.rate+'× 慢放</b>','Y')}${marked('back','回结算','B')}</div>
-   <div class="cupFoot">${parts.length?'短练不计分。按 RS 或 T 换一条新路线，原档练满 45 秒，看能否保持。':'← → 逐帧　·　每次 '+duration+'，原速重练，重置站位和弹匣　·　只回看本轮，短练不计分'}</div>
+   <div class="cupFoot">${parts.length?'短练不计分。按 RS 或 T 切换路线，保持原难度复测 45 秒。':'← → 逐帧　·　每次 '+duration+'，原速重练，重置站位和弹匣　·　只回看本轮，短练不计分'}</div>
   </section>`;
  }
  attach(el){
@@ -343,7 +343,7 @@ export class Playback{
  }
  update(){
   if(!this.nodes)return;
-  const play=this.playing?'暂停':this.position>=this.hi?'从头看':'播放';
+  const play=this.playing?'暂停':this.position>=this.hi?'重新播放':'播放';
   if(this.toggle.textContent!==play)this.toggle.textContent=play;
   const speed=this.rate+(this.rate===1?'× 原速':'× 慢放');
   if(this.rateText.textContent!==speed)this.rateText.textContent=speed;
@@ -372,7 +372,7 @@ export class Playback{
   }
   for(const [i,el] of this.zoneNodes.entries())el.classList.toggle('lit',!l.raw&&f.hand&&!![f.blue,f.gain,f.brake][i]);
   brake.classList.toggle('alc',!!l.c.alc);
-  this.zoneNodes[0].parentElement.title=f.other?'该次补偿按邻近靶计算，准星偏差仍相对亮标靶。':'本次输入的实际训练模型权重，向内系数不等于转速增幅。';
+  this.zoneNodes[0].parentElement.title=f.other?'补偿作用于邻近目标，准星偏差以黄标靶为基准。':'显示当前输入对应的补偿权重。向内系数表示加速权重，不能直接换算为转速增幅。';
   if(f.other&&!l.raw&&(f.brake||f.gain||f.blue))blue.textContent='邻靶 · '+blue.textContent;
   const tails=['','',''];
   for(let j=Math.max(f.i-16,this.lo);j<=f.i;j++){

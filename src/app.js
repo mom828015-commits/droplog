@@ -133,7 +133,7 @@ function render(){
  if(tab===13)$('#actions').insertAdjacentHTML('afterbegin',btn('paper-open','纸鹤路书','route','soft',dz.m));
  if(tab===14)$('#actions').innerHTML=btn('paper-open','纸鹤路书','route','soft')+btn("nav-sources","数据核对","shield","soft")+btn("nav-share","战报分享卡","arrowUp","primary");
  if(![0,1,2,7,9,10,11,12,13,14].includes(tab))$('#actions').innerHTML=btn('beta-tools','全部工具','tools','soft');
- $('#title').textContent=tabs[tab];$('#sub').textContent=tab===14?'约点娘的手记 · 本地分析与练习':tab===13?'落点制路线练习  /  进化收割器  /  本地地图':tab===12?'传家宝碎片 · 根据当前档案的开包记录估算':tab===11?'硬件录像 · 自动保留精彩与下饭操作':tab===10?'ALGS · Apex 英雄全球系列赛':tab===9?'995 组历史圈型  /  3,529 道练习':tab===8?'大逃杀排位 · 各平台独立排名，时间按本机时区显示。':tab===7?'本机识别结算画面，按当前档案自动保存。':tab===6?'按平台和玩家 ID 查看公开资料。':tab?descriptions[tab]:dayLabel();
+ $('#title').textContent=tabs[tab];$('#sub').textContent=tab===14?'排位复盘与训练建议':tab===13?'落点制路线练习  /  进化收割器  /  本地地图':tab===12?'传家宝碎片 · 根据当前档案的开包记录估算':tab===11?'高光与失误片段 · 本地录制':tab===10?'ALGS · Apex 英雄全球系列赛':tab===9?'995 组历史圈型  /  3,529 道练习':tab===8?'大逃杀排位 · 各平台独立排名，时间按本机时区显示。':tab===7?'本机识别结算画面，按当前档案自动保存。':tab===6?'按平台和玩家 ID 查看公开资料。':tab?descriptions[tab]:dayLabel();
  if(!real&&tab!==0)$('#title').insertAdjacentHTML('beforeend',accSwitchButton(false));
  rotKey='';
  [home,rotation,historyView,insights,handbook,settings,playerPage,autoPage,ladderPage,ringPage,esportsPage,clipsPage,packsPage,dropPage,navigatorPage][tab]();

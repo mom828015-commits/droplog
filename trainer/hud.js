@@ -329,13 +329,13 @@ export class Hud {
     [['胸线内',(100*lock/span).toFixed(0)+'%'],['剩余',clock(Math.ceil(g.left))],[lab.id===2?'横移':lab.id===3?'命中':'过冲',lab.id===2?Math.round(100*lab.slide/span)+'%':lab.id===3?(s.shots?Math.round(100*s.hits/s.shots)+'%':'—'):String(lab.overshot+Number(lab.passed||0))+' 次']];
    if(lab.switching||lab.cover){
     const cue=lab.plan[lab.leg],back=lab.cover;
-    stats[0]=[back?'探身方向':'目标',back?(cue.back?'收好':cue.sign<0?'← 左':'右 →'):['左 ①','中 ②','右 ③'][lab.focus]];
+    stats[0]=[back?'探身方向':'目标',back?(cue.back?'回掩':cue.sign<0?'← 左':'右 →'):['左 ①','中 ②','右 ③'][lab.focus]];
     stats[2]=[back?'本次露头':'第一发',back?cue.exposed.toFixed(2)+' s':cue.first?'命中':cue.shots?'—':'待发'];
     const done=back?cue.back:cue.hit;
     const left=clamp(1-lab.elapsed/cue.hold,0,1);
     rect(x-107*u,pad+71*u,214*u,22*u,coal,4);
     rect(x-105*u,pad+90*u,210*u*left,3*u,done?teal:'#ffe270',1);
-    text((lab.leg+1)+' / '+lab.plan.length+'  ·  '+(done?back?'已回掩':'已命中':back?lab.hidden?'掩体内':'暴露中':'只打黄标'),x,pad+81*u,12,done?teal:'#ffe270','center');
+    text((lab.leg+1)+' / '+lab.plan.length+'  ·  '+(done?back?'已回掩':'已命中':back?lab.hidden?'掩体内':'暴露中':'仅射击黄标靶'),x,pad+81*u,12,done?teal:'#ffe270','center');
     if(back){
      const py=h-pad-65*u;
      rect(x-93*u,py-7*u,186*u,14*u,coal,6);
@@ -350,7 +350,7 @@ export class Hud {
    }
    if(!lab.trial)rect(x-169*u,pad+60*u,338*u*g.left/g.duration,3*u,hot,2);
    if(!count){
-    const tip=lab.tip||'观察胸线，慢慢推杆';
+    const tip=lab.tip||'对准胸部，逐渐增加推量';
     const ty=h-pad-25*u,half=Math.min((w-20)/2,Math.max(148*u,(tip.length*7.1+15)*u));
     rect(x-half,ty-18*u,half*2,36*u);
     text(tip,x,ty,14,white,'center');
@@ -361,7 +361,7 @@ export class Hud {
    text(['慢移','横移','快速变向'][p.stage]+'　'+p.speed.toFixed(2)+' m/s',x,pad+20*u,17,white,'center');
    text('每 4 秒换速　·　试跟不计成绩',x,pad+43*u,13,'#bdd3d5','center');
    rect(x-154*u,h-pad-44*u,308*u,44*u);
-   text('试试与白模同向走，再反向走',x,h-pad-22*u,15,white,'center');
+   text('交替练习同向和反向横移',x,h-pad-22*u,15,white,'center');
   }else{
   rect(x-173*u,pad,346*u,60*u);
   text('命中率',x-116*u,pad+16*u,12,'#b9cece','center');
@@ -387,7 +387,7 @@ export class Hud {
   if(lab&&!lab.liveFire){
    rect(w-pad-189*u,t-62*u,189*u,62*u);
    text(lab.trial?'腰射 · 不开火':(g.zoom>.5?optics[g.optic]:'腰射')+' · 不开火',w-pad-175*u,t-42*u,14);
-   text(lab.trial?'查看 / V  重新起步':'只练跟靶和控杆',w-pad-175*u,t-19*u,13,teal);
+   text(lab.trial?'查看 / V  重新起步':'仅跟踪，不计分',w-pad-175*u,t-19*u,13,teal);
   }else{
   rect(w-pad-277*u,t-94*u,277*u,94*u);
   text(wep.name,w-pad-262*u,t-73*u,15);
@@ -490,7 +490,7 @@ export class Hud {
    c.beginPath();c.arc(x,y,59*u,-Math.PI*.5,2*Math.PI*(1+count-n)-Math.PI*.5);c.lineWidth=4*u;c.strokeStyle=hot;c.stroke();
    text(n,x,y+3*u,55,white,'center');
    rect(x-304*u,y+97*u,608*u,43*u);
-   text(lab?.slice?lab.progress:lab?(lab.name+'　/　'+['小幅推杆，落在胸口','变向先回杆，再反推','用双杆配合横移','跟靶开火，压住后半梭','转向黄标，第一发求准','按提示探身，命中后回掩'][lab.id]):[['aim','开镜'],['fire','开火'],['hop','跳跃'],['slide','滑铲'],['swap','换枪']].map(([k,s])=>labelKey(layout[k])+'  '+s).join('        '),x,y+119*u,15,white,'center');
+   text(lab?.slice?lab.progress:lab?(lab.name+'　/　'+['瞄准胸部，提前收杆','变向时收杆，再反推','横移时修正准星','跟枪并控制后坐','瞄准黄标靶后点射','按提示探身，命中后回掩'][lab.id]):[['aim','开镜'],['fire','开火'],['hop','跳跃'],['slide','滑铲'],['swap','换枪']].map(([k,s])=>labelKey(layout[k])+'  '+s).join('        '),x,y+119*u,15,white,'center');
   }
  }
 }
