@@ -12,55 +12,7 @@ function markerAt(ctx,x,y,r,color,width){
 }
 const white='#fff7e7',teal='#8bf5db',hot='#ff7845',coal='rgba(8,20,28,.83)';
 
-export class Sound {
- constructor(){this.volume=0;this.ac=null}
- open(){
-  if(!this.volume)return;
-  try{
-   if(!this.ac){
-    const a=this.ac=new AudioContext({latencyHint:'interactive'});
-    this.noise=a.createBuffer(1,Math.floor(a.sampleRate*.27),a.sampleRate);
-    const samples=this.noise.getChannelData(0);
-    for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1);
-    this.gain=a.createGain();this.gain.gain.value=.235;this.gain.connect(a.destination);
-   }
-   if(this.ac.state==='suspended')this.ac.resume().catch(()=>{});
-  }catch{}
- }
- pop(f,d,vol,filter=0,lag=0){
-  const a=this.ac;if(!a||!this.volume||a.state!=='running')return;
-  const s=filter?a.createBufferSource():a.createOscillator(),g=a.createGain(),t=a.currentTime+lag;
-  if(filter){
-   s.buffer=this.noise;
-   const eq=a.createBiquadFilter();eq.frequency.value=filter;eq.type='lowpass';eq.Q.value=.3;
-   s.connect(eq);eq.connect(g);
-  }else{
-   s.type='sine';s.frequency.setValueAtTime(f,t);s.frequency.exponentialRampToValueAtTime(Math.max(46,f*.52),t+d);
-   s.connect(g);
-  }
-  g.connect(this.gain);g.gain.setValueAtTime(.0001,t);
-  g.gain.exponentialRampToValueAtTime(Math.max(.001,vol*this.volume/100),t+.002);
-  g.gain.exponentialRampToValueAtTime(.0001,t+d);
-  s.start(t);s.stop(t+d+.002);
- }
- play(e){
-  if(!this.volume)return;
-  if(!this.ac)this.open();
-  switch(e.kind){
-   case 'fire':
-    this.pop(80+e.gain*83,.19,1.4);this.pop(0,.22,1.75,1700+3600*e.gain);this.pop(0,.074,.8,8100);break;
-   case 'hit':this.pop(e.head?2450:1460,.065,.53);this.pop(0,.042,.45,4490);break;
-   case 'down':this.pop(590,.17,.78);this.pop(175,.26,1.2,0,.035);break;
-   case 'jump':case 'land':this.pop(0,.16,.75,615);break;
-   case 'swap':case 'ready':case 'load':
-    this.pop(0,.058,.73,5500);this.pop(0,.12,.81,1790,.061);break;
-   case 'tick':this.pop(720,.095,.6);break;
-   case 'go':this.pop(1420,.18,.8);break;
-   case 'end':this.pop(240,.32,.95);this.pop(920,.1,.55,0,.064);break;
-   default:this.pop(0,.073,.32,4360);
-  }
- }
-}
+export {Sound} from './sound.js';
 export class Hud {
  constructor(el){
   this.el=el;this.ctx=el.getContext('2d');

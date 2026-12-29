@@ -1,3 +1,4 @@
+import * as surfaces from './surface.js';
 import * as T from './three.module.min.js';
 const dark=0x1a2632,metal=0x364958,coal=0x0d1620,cream=0xe4e3d7,hot=0xf45731,mint=0x73ffdc;
 const v=new T.Vector3(),dir=new T.Vector3();
@@ -29,7 +30,7 @@ function rod(p,c,a,b,w,d=w,glow=false){
 }
 // Bake each static building or robot segment into at most two draws.
 // Mesh transforms and light normals are retained, including tilted chamfers.
-function bake(parent){
+function bake(parent,finish=null){
  parent.updateMatrixWorld(true);
  const inv=parent.matrixWorld.clone().invert();
  const sets=[[],[]],keep=[];
@@ -56,13 +57,15 @@ function bake(parent){
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.BufferAttribute(positions,3));geo.setAttribute('normal',new T.BufferAttribute(normals,3));geo.setAttribute('color',new T.BufferAttribute(colors,3));
-  const obj=new T.Mesh(geo,k?new T.MeshBasicMaterial({vertexColors:true}):new T.MeshLambertMaterial({vertexColors:true}));
+  if(finish&&!k)geo.setAttribute('uv',tileUV(positions,finish==='field'?.135:finish==='stone'?.065:finish==='suit'?2.25:3.4));
+  const obj=new T.Mesh(geo,k?new T.MeshBasicMaterial({vertexColors:true}):finish?finishMaterial(finish):new T.MeshLambertMaterial({vertexColors:true}));
   obj.userData.baked=true;parent.add(obj);
  }
  return parent;
 }
 function shadow(root,alpha=.6){
  const map=geo('shade',()=>{
+  if(typeof document==='undefined')return new T.Texture();
   const c=document.createElement('canvas');c.width=c.height=128;
   const g=c.getContext('2d'),gr=g.createRadialGradient(64,64,0,64,64,62);
   gr.addColorStop(0,'#04090de8');gr.addColorStop(.43,'#070b10ba');gr.addColorStop(1,'#07101a00');
@@ -92,4 +95,102 @@ function panel(p,c,x,y,z,w,h,d,edge=.008,rx=0,ry=0,rz=0,glow=false){
  });
  return add(p,g,mat(c,glow),x,y,z,1,1,1,rx,ry,rz);
 }
-export {dark,metal,coal,cream,hot,mint,boxGeo,sphereGeo,geo,mat,add,group,block,ball,cylinder,hoop,rod,bake,shadow,sign,panel};
+// One set of mipmaps is shared by all parts, including the inspection bench.
+export function details(id){
+ return geo('tile-'+id,()=>{
+  const tile=typeof document==='undefined'?new T.Texture():new T.TextureLoader().load(surfaces[id]);
+  tile.wrapS=T.RepeatWrapping;tile.wrapT=id==='day'?T.ClampToEdgeWrapping:T.RepeatWrapping;
+  tile.anisotropy=id==='day'?1:4;
+  return tile;
+ });
+}
+function finishMaterial(kind){
+ const field=kind==='field',stone=kind==='stone',suit=kind==='suit',gear=kind==='alloy';
+ const m=new T.MeshPhongMaterial({vertexColors:true,specular:gear?0x8f8778:suit?0x474446:stone?0x292529:0x353435,
+  shininess:gear?46:suit?24:11,map:details(stone?'basalt':field?'paving':'alloy')});
+ m.customProgramCacheKey=()=>kind;
+ m.onBeforeCompile=shader=>{
+  if(gear)shader.uniforms.panorama={value:details('day')};
+  const src=field?`
+   float grit=texture2D(map,vMapUv).g;
+   diffuseColor.rgb*=clamp(.33+grit*1.42,.56,1.39);
+  `:stone?`
+   vec3 face=texture2D(map,vMapUv).rgb-.5;
+   diffuseColor.rgb*=clamp(1.+dot(face.xy,vec2(.95,1.3)),.53,1.52);
+  `:`
+   float patina=texture2D(map,vMapUv).g;
+   float fleck=texture2D(map,vMapUv*4.2).g;
+   float wear=clamp((patina-.72)*.67+(fleck-.72)*.39,-.36,.28);
+   diffuseColor.rgb*=1.+wear;
+   diffuseColor.rgb+=vec3(.022)*smoothstep(.851,.985,fleck);
+  `;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',src);
+  if(gear||suit){
+   if(gear)shader.fragmentShader='uniform sampler2D panorama;\n'+shader.fragmentShader;
+   // Lighting from narrow strips overhead. No extra passes or scene copies.
+   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 eyeDir=normalize(vViewPosition);
+    vec3 reflectDir=reflect(-eyeDir,normal);
+    float incidence=1.-clamp(dot(normal,eyeDir),0.,1.);
+    float band=abs(dot(reflectDir,vec3(.12,.96,-.2)));
+    float glint=smoothstep(.68,.84,band)*(1.-smoothstep(.84,.925,band));
+    float roughness=clamp(.98-patina,.04,.68);
+    float edge=incidence*incidence;
+    vec3 finish=mix(vec3(.085,.105,.14),sqrt(diffuseColor.rgb)*vec3(.87,.85,.78),.48);
+    vec3 stripe=mix(vec3(.76,.88,1.),vec3(1.,.85,.55),.5+.5*reflectDir.x);
+    outgoingLight+=finish*stripe*(.08+edge*.82+glint*.95)*(.53+roughness)*${gear?'1.0':'.54'};
+    ${gear?`
+    vec3 worldRay=inverseTransformDirection(reflectDir,viewMatrix);
+    vec2 skyUV=vec2(.501+atan(worldRay.x,-worldRay.z)*.15915494,.5+asin(clamp(worldRay.y,-1.,1.))*.31830989);
+    vec3 reflected=texture2D(panorama,skyUV,3.7).rgb;
+    vec3 bounce=mix(vec3(.184,.142,.123),reflected,smoothstep(-.25,.06,worldRay.y));
+    float hard=clamp(length(diffuseColor.rgb)*1.55,.18,.90);
+    outgoingLight=outgoingLight*(.60+.36*roughness)+(.042+finish*.68+diffuseColor.rgb*.74)*bounce*(.39+edge+glint*.7)*hard;
+    `:''}
+    #include <opaque_fragment>
+   `);
+  }
+ };
+ return m;
+}
+// Planar coordinates per triangle. Position and orientation stay in model
+// space, even when a whole arm rotates. No per-frame UV or tangent work.
+function tileUV(pos,scale){
+ const uv=new Float32Array(pos.length*2/3);
+ for(let m=0,q=0;m<pos.length;m+=9){
+  const x=pos[m+3]-pos[m],y=pos[m+4]-pos[m+1],z=pos[m+5]-pos[m+2],
+   u=pos[m+6]-pos[m],v=pos[m+7]-pos[m+1],w=pos[m+8]-pos[m+2];
+  const a=Math.abs(y*w-z*v),b=Math.abs(z*u-x*w),c=Math.abs(x*v-y*u);
+  const h=a>b&&a>c?2:0,k=b>=a&&b>=c?2:1;
+  for(let i=m;i<m+9;i+=3){uv[q++]=pos[i+h]*scale;uv[q++]=pos[i+k]*scale}
+ }
+ return new T.BufferAttribute(uv,2);
+}
+// Join chamfered cross-sections along the barrel. The cross-sections use
+// [depth, centre height, half-width, half-height, optional centre X].
+function sweep(parent,color,rows,corner=.31,lit=false){
+ const points=[];
+ let last;
+ for(const [z,y,w,h,x=0] of rows){
+  const cut=Math.min(w,h)*corner;
+  const face=[[-w,h-cut],[-w+cut,h],[w-cut,h],[w,h-cut],[w,-h+cut],[w-cut,-h],[-w+cut,-h],[-w,-h+cut]].map(([a,b])=>[x+a,y+b,z]);
+  if(!last){
+   for(let j=1;j<7;j++)points.push(...face[0],...face[j],...face[j+1]);
+  }else for(let j=0;j<8;j++){
+   const k=(j+1)%8;
+   points.push(...last[j],...face[k],...last[k],...last[j],...face[j],...face[k]);
+  }
+  last=face;
+ }
+ for(let j=1;j<7;j++)points.push(...last[0],...last[j+1],...last[j]);
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();
+ return add(parent,g,mat(color,lit),0,0,0);
+}
+// Wires, piping and trim become part of the owning mesh during baking.
+function pipe(p,c,path,r,lit=false,n=12){
+ const spline=new T.CatmullRomCurve3(path.map(x=>new T.Vector3(...x)));
+ return add(p,new T.TubeGeometry(spline,n,r,6,false),mat(c,lit),0,0,0);
+}
+
+export {sweep,pipe,finishMaterial,dark,metal,coal,cream,hot,mint,boxGeo,sphereGeo,geo,mat,add,group,block,ball,cylinder,hoop,rod,bake,shadow,sign,panel};

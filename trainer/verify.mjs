@@ -1337,3 +1337,242 @@ test('a different random seed does not imply different visible instructions',()=
   assert.notEqual(a.seed,b.seed);assert.notEqual(routeKey(a),routeKey(b));
  }
 });
+
+// Audio is measured independently from the physical output device.
+import {clips,unpack} from './foley.js';
+import {Sound,location,cueLevel,nextFire} from './sound.js';
+test('all 29 weapons have separate fast attacks in the embedded 48 kHz bank',()=>{
+ const distinct=new Set(),lengths=[];
+ for(const [key,[offset,n]] of Object.entries(clips)){
+  const pcm=unpack(key);
+  assert.equal(pcm.length,n);assert.ok(n>1200&&n<48000);
+  assert.ok(pcm.every(f=>Number.isFinite(f)&&Math.abs(f)<=1));
+  assert.ok(Math.abs(pcm.at(-1))<.01);
+  if(key.startsWith('shot')){
+   const attack=pcm.findIndex(f=>Math.abs(f)>.025);
+   assert.ok(attack>=0&&attack<144,key+' attack sample '+attack);
+   distinct.add(pcm.slice(0,4000).join());lengths.push(n);
+  }
+ }
+ assert.ok(weapons.every((w,i)=>clips['shot'+i]));assert.equal(distinct.size,weapons.length);
+ assert.ok(Math.min(...lengths)<Math.max(...lengths)*.5);
+ assert.equal(unpack('absent'),null);
+});
+test('0 master and independent buses, mono, audio defaults and changes keep old scores comparable',()=>{
+ const old=sanitize({volume:0});
+ assert.equal(cueLevel(old,'gun'),0);assert.equal(cueLevel(old,'foot'),0);
+ const c=sanitize({...defaults,sfxHit:0,sfxGun:99,sfxFoot:140,sfxSelf:-5,volume:100});
+ assert.equal(c.sfxFoot,100);assert.equal(c.sfxSelf,0);
+ assert.equal(cueLevel(c,'hit'),0);assert.ok(cueLevel(c,'gun')>.5);
+ assert.equal(signature(c),signature(sanitize({...c,sfxGun:30,volume:0,mix:2,mono:1})));
+ const sound=new Sound();sound.configure(old);sound.play({kind:'nav'});
+ assert.equal(sound.ac,null);
+});
+test('steps are listener-relative, never use the HUD axis and fade out at distance',()=>{
+ const g={mx:5,mz:1,yaw:0,c:defaults};
+ const a=location(g,0,-4),b=location(g,10,-4);
+ close(a.pan,-b.pan);close(a.gain,b.gain);assert.ok(a.pan<0);
+ g.yaw=Math.PI;assert.ok(location(g,0,-4).pan>0);
+ close(location(g,5,4).pan,0);assert.equal(location(g,5,-52).gain,0);
+ assert.ok(location(g,5,10).gain>location(g,5,31).gain);
+});
+test('shooting, reload and dry sound events track actual rounds and cannot repeat from holding empty',()=>{
+ const g=new Drill(sanitize({...defaults,autoReload:0,drill:2,weapon:0,duration:3}));
+ const u=make(g.c,{buttons:B.rt,rt:1});const events=[];
+ for(let i=0;i<150;i++){
+  g.advance(1/60,u);events.push(...g.fx);g.fx.length=0;
+ }
+ const f=events.filter(e=>e.kind==='fire');
+ assert.equal(f.length,g.weapon.capacity);assert.equal(g.stats.shots,f.length);
+ assert.equal(f.filter(e=>e.first).length,1);assert.ok(f.at(-1).low&&f.at(-1).ammo===0);
+ assert.ok(f.every(e=>e.gun===0));
+ assert.equal(events.filter(e=>e.kind==='dry').length,0);
+ g.advance(1/60,{...u,tap:true});
+ assert.equal(g.fx.filter(e=>e.kind==='dry').length,1);
+ g.startReload();assert.ok(g.fx.find(e=>e.kind==='load'));
+ for(let i=0;i<180;i++)g.advance(1/60,make(g.c));
+ assert.equal(g.fx.filter(e=>e.kind==='ready').length,1);
+});
+test('pellets group by shot, shield break occurs exactly when crossing 100 health',()=>{
+ const g=new Drill(sanitize({...defaults,life:3,drill:2,weapon:2}));
+ const b=g.targets[0];b.hp=101;
+ const q={w:g.weapon,round:{hit:false},sx:0,sy:1,sz:0,pellets:9,power:1};
+ g.impact(q,b,1,b.x,b.center,b.z);g.impact(q,b,1,b.x,b.center,b.z);
+ const a=g.fx.filter(e=>e.kind==='hit');
+ assert.ok(a[0].shield&&a[0].broken&&!a[1].shield&&!a[1].broken);
+ const engine=new Sound(),cues=[];
+ engine.ac={};engine.configure(defaults);engine.voice=k=>cues.push(k);
+ for(const e of a)engine.play(e,g);
+ assert.deepEqual(cues,['shield','break']);
+ b.hp=b.max=999999;g.impact({...q,round:{hit:false}},b,1,b.x,b.center,b.z);
+ assert.ok(!g.fx.at(-1).shield);
+});
+test('late sound frames never accumulate a queue, old voices stop on blur, paused steps do not carry over',()=>{
+ for(const w of weapons){
+  const times=[];let when=null;
+  for(let i=0;i<20;i++){
+   const t=i*w.interval;const now=Math.ceil(t*30)/30;
+   const tick=nextFire(when,t,now,1,w.interval);
+   assert.ok(tick>=now&&tick<=now+.045001);
+   if(when)assert.ok(tick>when.tick);
+   when={tick,gun:1,at:t};times.push(tick);
+  }
+  assert.ok(Math.abs(times.at(-1)-19*w.interval)<.07);
+ }
+ const audio=new Sound();audio.configure(defaults);
+ let stopped=0;audio.ac={currentTime:0,createBuffer:(c,n)=>({duration:n/48000,getChannelData:()=>new Float32Array(n)}),
+ createBufferSource:()=>({playbackRate:{},start(){},stop(){stopped++},disconnect(){},connect(){}}),
+ createGain:()=>({gain:{},connect(){},disconnect(){}})};
+ for(let i=0;i<78;i++)audio.play({kind:'fire',gun:2,at:i/18});
+ assert.equal(audio.voices.size,24);assert.equal(audio.cache.size,1);assert.equal(audio.drops,54);
+ audio.quiet();assert.equal(audio.voices.size,0);assert.equal(stopped,78);
+});
+
+
+// Geometry and display calibration are independent of hit tests and input.
+import {profiles as shellProfiles} from './foundry.js';
+import {inspectModel as displayModel} from './hardware.js';
+import {createSuit as trainingSuit} from './rig.js';
+import {Vector3 as Point3} from './three.module.min.js';
+import {numericFactor,visibleSettings} from './settings.js';
+import * as surfaceMaps from './surface.js';
+test('hip and full 1x stay in the measured 4:3 frame envelope at either stretch',()=>{
+ const c=ref42(0,0),g=new Drill(c),vm=new Viewmodel(new Scene());
+ const ref=g=>[g.c.look,g.c.zoom,g.c.curve,g.pitch,g.yaw,g.charge,g.time,g.zoom].join('|');
+ for(const z of [0,.19,.51,1]){
+  g.zoom=z;const state=ref(g);vm.draw(g,0);assert.equal(ref(g),state);
+  const u=.5+vm.axis.x*.75,v=.5+vm.axis.y;
+  assert.ok(u>=.49&&u<.701&&v>=.48&&v<.576);
+  if(z===0){
+   close(u,.665,.018);close(v,.528,.02);close(vm.axis.z*.066*.75,.078,.009);
+  }
+  if(z===1){close(u,.5);close(v,.5);close(vm.axis.z*.066*.75,.128,.013)}
+  for(const [W,H] of [[1600,900],[1440,1080],[3440,1440]]){
+   const a=viewport(c,W,H);close(.5+vm.axis.x*H*a.stretch/W,u,.002);
+  }
+ }
+});
+test('every receiver has a distinct assembled mesh and a finite bound at inspection',()=>{
+ const scene=new Scene(),keys=new Set();
+ assert.equal(shellProfiles.length,weapons.length);
+ for(let i=0;i<weapons.length;i++){
+  const op=allowed({weapon:i,alt:0})[0],object=displayModel(scene,i,op);
+  const s=object.s;
+  assert.ok(s.toArray().every(x=>Number.isFinite(x)&&x>.08&&x<1.8));
+  let total=0;
+  object.root.traverse(q=>{
+   if(!q.userData.baked)return;
+   const att=q.geometry.attributes;
+   const count=att.position.count;total+=count;
+   assert.equal(count,att.normal.count);assert.equal(count,att.color.count);
+   if(att.uv){assert.equal(count,att.uv.count);assert.ok(att.uv.array.every(Number.isFinite))}
+  });
+  keys.add([s.x,s.y,s.z,total].join('/'));
+  object.dispose();assert.equal(scene.children.length,0);
+ }
+ assert.equal(keys.size,weapons.length);
+});
+test('view model eviction disposes old batches and keeps current dual hands together',()=>{
+ const scene=new Scene(),vm=new Viewmodel(scene);
+ vm.draw(new Drill(ref42(0,0)),0);
+ const original=vm.current[0];let freed=0;
+ original.o.traverse(n=>{if(n.userData.baked)n.geometry.addEventListener('dispose',()=>freed++)});
+ for(let j=0;j<2;j++)for(let i=0;i<weapons.length;i++){
+  const cfg=sanitize({...defaults,weapon:i,alt:j&&[3,27].includes(i)?1:0});
+  const g=new Drill(cfg);
+  vm.draw(g,0);assert.ok(vm.cache.size<=5&&scene.children.length<=5);
+  assert.ok(vm.current.every(x=>x.o.visible&&x.o.parent===scene&&Array.from(vm.cache.values()).includes(x)));
+  assert.equal(vm.current.length,g.weapon.dual?2:1);
+ }
+ assert.ok(freed>0&&original.o.parent===null);
+});
+test('the draw string moves with the nock while the bow sight stays centered',()=>{
+ const scene=new Scene(),vm=new Viewmodel(scene);
+ const g=new Drill(ref42(2,19));g.zoom=1;g.charge=0;vm.draw(g,0);
+ const r=vm.current[0].r,old=r.strings[0].userData.end.z;
+ for(const t of [.1,.82,1,.35,0]){
+  g.charge=t;vm.draw(g,0);scene.updateMatrixWorld(true);
+  close(vm.axis.x,0);close(vm.axis.y,0);
+  for(const part of r.strings){
+   const {end,tip}=part.userData;
+   close(end.z-old,t*.187);close(tip.distanceTo(end),part.scale.y);
+   const projected=part.localToWorld(new Point3(0,-.5,0));
+   assert.ok(projected.x<-.042&&projected.z<0);
+  }
+ }
+});
+test('white, plated and violet kits follow the same moving joints and hit zones',()=>{
+ for(const body of [0,1,2]){
+  const g=new Drill(sanitize({...defaults,body,drill:2,stance:0})),target=g.targets[0],scene=new Scene();
+  const variants=[0,1,2].map(k=>trainingSuit(scene,body,k));
+  for(let j=0;j<4;j++){
+   Object.assign(target,{vx:j%2?-5.1:4.2,phase:j*.6,duck:j===1?1:0,y:j===3?.77:0});
+   place(target,0,0,.01);
+   const original=Array.from(target.skeleton);
+   for(const kit of variants){
+    kit.pose(target,j,new Point3(0,1.62,0),false);
+    scene.updateMatrixWorld(true);
+    kit.root.traverse(n=>assert.ok(n.matrixWorld.elements.every(Number.isFinite)));
+    assert.deepEqual(Array.from(target.skeleton),original);kit.show(false);
+   }
+   assert.equal(scene.children.filter(x=>x.visible).length,0);
+  }
+ }
+});
+test('four local material maps use bounded WebP data with no external URLs',()=>{
+ const entries=Object.values(surfaceMaps);
+ assert.equal(entries.length,4);
+ for(const s of entries){
+  assert.ok(s.startsWith('data:image/webp;base64,'));
+  const b=Buffer.from(s.split(',')[1],'base64');
+  assert.ok(b.length<160000&&b.length>4096);
+  assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.toString('ascii',8,12),'WEBP');
+  assert.equal(b.readUInt32LE(4)+8,b.length);
+ }
+});
+test('old configs get audible channels without unmuting master, input and signatures stay intact',()=>{
+ const old=ref42(2,7);
+ const fresh=sanitize({...old,volume:0,mix:undefined,sfxGun:undefined,wideSettings:undefined,pointerSpeed:undefined});
+ assert.equal(fresh.volume,0);assert.equal(cueLevel(fresh,'gun'),0);assert.equal(fresh.sfxGun,defaults.sfxGun);
+ assert.equal(fresh.wideSettings,0);assert.equal(fresh.pointerSpeed,defaults.pointerSpeed);
+ const mix=sanitize({...old,wideSettings:1,sfxGun:1,sfxSelf:2,mono:1,pointerSpeed:95,mouseAds:155,mouseInvert:1});
+ assert.equal(signature(mix),signature(old));assert.deepEqual(layouts[old.layout],layouts[mix.layout]);
+ for(const k of pad.actions)assert.equal(old['bind_'+k],mix['bind_'+k]);
+ assert.equal(sanitize({...old,outfit:2}).outfit,2);
+});
+test('separate optical menus, exact decimals and discrete vibration levels',()=>{
+ const standard=visibleSettings(4,0).map(x=>x[0]),advanced=visibleSettings(4,1).map(x=>x[0]);
+ assert.deepEqual(standard,['look','zoom','standardOptic',...Array.from({length:8},(_,i)=>'s'+i)]);
+ assert.deepEqual(advanced,['useOptic',...Array.from({length:8},(_,i)=>'o'+i)]);
+ const c=ref42(0,0);assert.equal(numericFactor('o2'),100);
+ assert.equal(display('o2',237,c),'2.37');
+ assert.ok(configPage({...c,wideSettings:1,o2:237},4,false,1).includes('value="237" step="1"'));
+ assert.deepEqual([0,1,2,3,4].map(v=>stepped({vibrate:25*v},'vibrate',1,[0,100])),[25,50,75,100,0]);
+ assert.equal(stepped({vibrate:36},'vibrate',-1,[0,100]),25);assert.equal(stepped({vibrate:36},'vibrate',1,[0,100]),50);
+});
+
+
+test('focus briefly lowers gun and own movement, never changes master or muted foot channels',()=>{
+ const mixer=new Sound(),events=[];
+ mixer.ac={currentTime:.7};mixer.configure({...defaults,volume:80,mix:0});
+ for(const bus of ['gun','foot','hit','self','menu']){
+  mixer.voices.add({bus,level:.5,gain:{gain:{cancelScheduledValues(){},setTargetAtTime(v,t){events.push([bus,v,t])}}}});
+ }
+ mixer.dipMotion();assert.deepEqual(events.map(x=>x[0]),['gun','gun','self','self']);
+ close(events[0][1],.395);close(events[2][1],.32);
+ for(const i of [1,3]){close(events[i][1],.5);close(events[i][2],.804)}
+ assert.equal(mixer.volume,80);
+ mixer.c.sfxFoot=0;mixer.dipMotion();assert.equal(events.length,4);
+ mixer.c.mix=1;mixer.c.sfxFoot=80;mixer.dipMotion();assert.equal(events.length,4);
+});
+test('hit feedback survives bursts and pointing around a menu cannot evict it',()=>{
+ const mix=new Sound();mix.configure(defaults);
+ mix.ac={currentTime:0,createBuffer:(c,n)=>({duration:n/48000,getChannelData:()=>new Float32Array(n)}),
+ createBufferSource:()=>({playbackRate:{},start(){},stop(){},disconnect(){},connect(){}}),
+ createGain:()=>({gain:{},connect(){},disconnect(){}})};
+ mix.play({kind:'hit',head:true,round:5});
+ for(let i=0;i<50;i++)mix.play({kind:'fire',gun:0,at:i/19});
+ assert.equal([...mix.voices].filter(v=>v.bus==='hit').length,1);
+ mix.play({kind:'nav'});assert.equal([...mix.voices].filter(v=>v.bus==='menu').length,0);
+ assert.equal(mix.voices.size,24);mix.quiet();assert.equal(mix.voices.size,0);
+});

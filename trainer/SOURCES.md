@@ -1,4 +1,4 @@
-# 脉场 2.4 的数据与素材
+# 脉场 2.5 的数据与素材
 
 武器资料核对日期为 2026 年 12 月 28 日，训练模型核对日期为 12 月 29 日（北京时间）。此版本在本机独立运行，不读游戏进程，不从网络同步平衡性改动。下表列出实际用于练习的数值。后续更新应先看公告，再对照对应模式和自己的靶场记录。
 
@@ -136,6 +136,61 @@
 - 参照[社区弓速测量](https://www.reddit.com/r/apexlegends/comments/n8qwxm)与公开满弓数据，弓从弱拉 254 到满弓 711.2 m/s 插值。满弓约 0.1 和 0.2 秒换重力段，弱拉分段为估算。爆炸箭只计直击。30-30 用约 0.685 秒射击间隔。双持、双管、连发、热量、散布与装填为独立近似，实际平衡改动可能与表中有差异。
 - 16 件基础武器的中心走势按公开参考路径，以低维分段线性基拟合角度变化，联合约束累计位移、局部方向与末端偏移。其余 13 件使用基础反冲、波动范围、射击动作及独立参数估算。循环、随机偏差、缓和、回正、霰弹分布和配件效果均为模拟。弹着图不代表每一枪的实际落点。
 - 截图校准按原画幅、当前视野和瞄具把相邻弹孔反投影为角度增量，只替换已描点的部分。每段每轴不超过 15 度。按模式分开保存，缺失后段回到内置参数。校准段保留原始配件对个人样本的影响，避免再次套用稳定器。单次数据包含散布、顺序与手部误差。建议使用同配置多次复核。
+
+## 2.5 设置、瞄具与音频依据
+
+- 设置名称和顺序参考使用者提供的六张控制器截图。可用操作范围另参见 [EA 手柄设置](https://help.ea.com/en/articles/apex-legends/pc-and-controller-settings/)与[目标补偿说明](https://help.ea.com/zh/articles/apex-legends/aim-assist/)。普通与高级分镜分开保存。高级倍率在普通模式下的传递效果沿用下文的训练假设。右侧说明、电平、指针与实测转速为本地训练功能。
+- 对照一段 2560 × 1440、60 帧、横向拉伸的用户靶场实录。还原到 4∶3 参考画幅后，按静止帧估计开放 1 倍镜的腰射双柱中心约在屏宽 66.5%、屏高 52.8%，双柱间距约为屏宽 7.8%，开镜后约为 12.8%。回归检查使用容差，手臂摆动、后坐和个人显示会改变画面。机位、机匣、镜架和护具用程序构建，瞄具画面与碰撞计算分开。
+- 录像里的哈沃克弹量从连续 18 次变化拟合到约 87.65 毫秒间隔。[社区数据表](https://apexlegends.wiki.gg/wiki/HAVOC_Rifle)与 [Fyba](https://www.fyba.app/apex/weapons/havoc-rifle)给出 672 RPM，即约 89.29 毫秒。差异小于单帧，不足以据此改变标称射速。混合录音开枪窗口约 −19.2 dBFS，前一背景窗口约 −27.3 dBFS。它们只用于相对响度核对，不用于还原或分发原声。录像无法推断每支枪的绝对响度、手柄输出全过程或官方补偿公式。
+- [EA 音频说明](https://www.ea.com/games/apex-legends/apex-legends/news/showdown-audio-update)提到混音选择、脚步优先级和动态让位。训练器采用自己的参数。默认专注模式下，近处目标落脚后约 104 毫秒内将本机枪声音量系数调到 0.79，自身移动调到 0.64，然后平滑恢复。其他混音和目标脚步静音时停用。脚步方向用目标相对镜头的左右位置估计，不做房间声学和耳廓建模。
+- `foley.js` 收录 62 个声音片段，采用每秒 48000 样本的单声道对数压扩编码。每把武器有单独的开火声，另有 33 个交互、运动、机件、命中和界面反馈。使用三份原创合成音效素材、独立合成层与以下 33 份 CC0 样本混音。仅在播放时解码，最多同时保留 24 个声部。离开音频设置即断开双声道分析支路。没有语音、背景音乐、实录素材或游戏资源。
+- `surface.js` 内含四份 [Poly Haven CC0](https://polyhaven.com/license) 数据的离线 WebP 版本。材质前三份宽度为 512，天空宽度为 2048。用于材料粗糙度、地面明暗、山岩细节和环境反光。没有外部运行时请求。
+
+### 素材校验
+
+以下校验值对应下载的原始 CC0 文件。转换后文件的校验值单独列在表尾。公开音效索引和署名见 [Open Game SFX Index](https://github.com/Mcamento8/open-game-sfx-index/blob/main/ATTRIBUTION.md)。Kenney 的 [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds)、[Impact Sounds](https://kenney.nl/assets/impact-sounds) 和 [Interface Sounds](https://kenney.nl/assets/interface-sounds)，以及 Ogrebane 的 [Battle Sound Effects](https://opengameart.org/content/battle-sound-effects) 使用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。
+
+| 资料 | SHA-256 |
+|---|---|
+| [metal_plate_02](https://polyhaven.com/a/metal_plate_02) · [下载输入](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate_02/metal_plate_02_rough_1k.jpg) | `73a6bd6393f6de7be42058584c2d382f2a3e9148ceabc2d02e748e2c860e74d1` |
+| [concrete_floor_02](https://polyhaven.com/a/concrete_floor_02) · [下载输入](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_02/concrete_floor_02_diff_1k.jpg) | `6db84a6d87dc50508b9d134d6fbd2b7e876b8081a5f43a118a249ca18de73af5` |
+| [rocky_terrain_02](https://polyhaven.com/a/rocky_terrain_02) · [下载输入](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain_02/rocky_terrain_02_nor_gl_1k.jpg) | `f4f9d9671c660f4e509e96d5da3091887dfd557e1353e313fa2d1dc789499ffd` |
+| [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) · [下载输入](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr) | `5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198` |
+| `audio/sci-fi-sounds/explosionCrunch_000.ogg` | `4b597d658d0ae101f0a030fbeea5fc3a4292ab85f017470a8254a8e7959cbd69` |
+| `audio/sci-fi-sounds/explosionCrunch_001.ogg` | `fdd04d6f0032d4d57c134ad37f3587d2d00e58c9572715275bd8cf4f43593576` |
+| `audio/sci-fi-sounds/laserLarge_000.ogg` | `a56d95794cd732d6c2d66ce488c14cf557fe526c282897c9a77675c2bd9b77e6` |
+| `audio/sci-fi-sounds/laserLarge_001.ogg` | `e678aca631495b7dfef4ac625f0349875ccac81a60f538d530e072241af3e4bd` |
+| `audio/sci-fi-sounds/lowFrequency_explosion_000.ogg` | `3cb48d86dab63140cfb9aaeea4d4a6846abaca5831d157d8adbec0490da26343` |
+| `audio/sci-fi-sounds/impactMetal_000.ogg` | `956c6612a256aa1a67a2327fffe2454f6b1d82e4c1c2be28fd66916335d5b1d6` |
+| `audio/sci-fi-sounds/thrusterFire_000.ogg` | `0fdc474d93f209debf1fc4ea77765a669dcb7676db31b4d8a0a509685bccf374` |
+| `audio/impact-sounds/footstep_concrete_000.ogg` | `d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe` |
+| `audio/impact-sounds/footstep_concrete_001.ogg` | `507a75eb19b897087855a3be3cf11a12d7fa37d143ad535eeebe0b8031c7325d` |
+| `audio/impact-sounds/footstep_concrete_002.ogg` | `b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13` |
+| `audio/impact-sounds/footstep_concrete_003.ogg` | `8b513c2f0316324060b9174b8f28df6c2147418c506e6a53b77f18e149a5547b` |
+| `audio/impact-sounds/footstep_carpet_000.ogg` | `b9524658b52a99a20590f8feefc103088637fd13ea8ec35811aee785e1f2f330` |
+| `audio/impact-sounds/footstep_carpet_001.ogg` | `9af3c3f76705107339e72036e4053bdca3eaa50ad31c8c929f42ce8d40e5d781` |
+| `audio/impact-sounds/impactMetal_light_000.ogg` | `33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d` |
+| `audio/impact-sounds/impactMetal_light_001.ogg` | `fba69c467ddd85da7b1d82e259f936b876d9ba6a3d6f1b24bdd10468e46bfe08` |
+| `audio/impact-sounds/impactMetal_light_002.ogg` | `25a96f90a9a1f88a531e824e126f0519504625e5635e65a72e4f31611428db29` |
+| `audio/impact-sounds/impactMetal_medium_000.ogg` | `a96f879fec0864a8938e0c745b6996a6c5679c16a234ce31a01cc995e8401003` |
+| `audio/impact-sounds/impactMetal_medium_001.ogg` | `e8a9eaba7c4d27422e4eeb3e6c7100d5d7dc0f83e005efc98c960adcc5265337` |
+| `audio/impact-sounds/impactPlate_light_000.ogg` | `6e797cf8a5bfc52d7ed5eb47c227974c1cf2a674954fec5b539cea7d62c7282c` |
+| `audio/impact-sounds/impactPunch_heavy_000.ogg` | `b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8` |
+| `audio/impact-sounds/impactPunch_heavy_001.ogg` | `f92f5cb6ba4ff2766497292ffd90865654317eeca976f5652e0708dbdcdc0dd9` |
+| `audio/impact-sounds/impactGlass_medium_000.ogg` | `9252d50bfb85edb17d6073c4a7806e10cdb9de56d3dbfc93a4b9727146d2df6d` |
+| `audio/impact-sounds/impactGlass_light_000.ogg` | `d750cf88097d0c3e69920e6e14496e1444e1a9da01aa4cca8f5ec8cb44c57b4f` |
+| `audio/impact-sounds/impactSoft_medium_000.ogg` | `7d3ba0bb5e60a11b5d3e558c141303dcf494256675fbf753c0d252d2cf0481e3` |
+| `audio/impact-sounds/impactSoft_medium_001.ogg` | `7642a4fd43e547afe4f7adfadb3dabb681c0ff512f52c1674bae30a726841faf` |
+| `audio/impact-sounds/impactGeneric_light_000.ogg` | `f0e982611e97512fee5f777986b67e8b435434b601f94992ec044f7e89fb5acb` |
+| `audio/impact-sounds/impactGeneric_light_001.ogg` | `c3cd1c073d186ae8fa35788ba94de581f1826e7427a7bb26490b2695fac18efa` |
+| `audio/interface-sounds/click_001.ogg` | `ccfb7fa0cccdd9faec0eb16033c732b1e308d139d80f799161495d58f7adcdb9` |
+| `audio/interface-sounds/toggle_001.ogg` | `ca1d2dde5f0b286abac4f070e23edab8f30927c8a533665cdf2ac6492a415e49` |
+| `audio/interface-sounds/select_001.ogg` | `aec0c31ea934a35936ae0d2ab8fac8123c93aa5647f935853a58dbaf90278b7a` |
+| `audio/interface-sounds/scroll_001.ogg` | `320c6aafb2c7a503eae508dc443b72d7f7c0a317bfd16813157ed400cd04cf16` |
+| `audio/oga-battle/battle_sound_effects/Bow.wav` | `0dc8cf132cf583563936ac3a4d776e196210d5f6703b4ebdd7c68e8f35b9f3e3` |
+| `audio/oga-battle/battle_sound_effects/swish_2.wav` | `690725fd44a99a4abd32d59c0efe8e28486afb564d3f5710cca75a2c786cf0f1` |
+| 本版打包 `surface.js` | `fc02e7fd5e862ab13646cdfb97d0a88da39ef25602877d362de1907aed3621b6` |
+| 本版打包 `foley.js` | `eca1fe906fd4521045dfcb232efa286bf9279a395a958a030575ff8ad5d82f41` |
 
 ## 美术和代码许可
 

@@ -16,15 +16,15 @@ export const fmt={
  reticle:['动态','圆点','环形','十字'],accent:['薄荷绿','橙红','亮黄','玫红','本机准星'],modeTap:['按一下换弹','按住换弹'],
  device:['自动选择','XInput 1','XInput 2','XInput 3','XInput 4','标准 USB / 蓝牙'],
  triggerMode:['无','默认','中','高','最大','自定义'],baseDead:['无','小','大'],moveZone:['小','大','无','自定义'],
- dynamic:on,autoReload:on,autoNext:on,shotDisplay:on,useOptic:on,invert:['关闭','反转'],record:on,alc:on,targetComp:on,meleeComp:on,standardOptic:on,
+ wideSettings:['显示说明','整页列表'],mouseInvert:on,mix:['专注','均衡','轻声'],mono:on,dynamic:on,autoReload:on,autoNext:on,shotDisplay:on,useOptic:on,invert:['关闭','反转'],record:on,alc:on,targetComp:on,meleeComp:on,standardOptic:on,
  zoneModel:['2.2 跟随对照','三区 · 按档位'],compStyle:['PC · 0.30','主机训练','跨平台训练','轻量','自定义'],assistGuide:['关闭','显示范围','范围和读数'],grip:['标准','首发练习','空弹匣练习'],
- scopeMode:['录像标定','屏幕速度一致','转角一致','按标称倍率','旧版相对 1×'],body:bodyNames,outfit:['白色训练服','分片护甲'],alt:['基础','备用'],backupAlt:['基础','备用'],magLevel:['基础','白','蓝','紫'],barrel:['无','白','蓝','紫'],
+ scopeMode:['录像标定','屏幕速度一致','转角一致','按标称倍率','旧版相对 1×'],body:bodyNames,outfit:['白色训练服','分片护甲','紫金训练服'],alt:['基础','备用'],backupAlt:['基础','备用'],magLevel:['基础','白','蓝','紫'],barrel:['无','白','蓝','紫'],
  aspect:ratios,res:solutions.map(([w,h])=>w>0?w+' × '+h:w===0?'跟随窗口':'自定义'),fit:['拉伸铺满','保持比例','居中原大'],fovType:['游戏菜单','实际 4∶3 角度'],
  autoSprint:on,sprintHold:['按一下','按住'],assistHip:on,assistAds:on,assistHighHip:on,assistHighAds:on,responseCal:on,stickGuide:on,preview:on,smoothing:on,scatter:['正常随机','仅中心走势'],hpLabel:on,barrelHeat:on,coaching:on,opticTracking:on,
  stance:['自然','蹲下','反复蹲起','站立不动'],drawTrace:on,calibrated:on
 };
 for(const k of actions)fmt['bind_'+k]=pads.map(s=>s.toUpperCase());
-const suf=k=>k==='fov'?'°':k==='hipReach'?' m':/delay|ramp/.test(k)?' ms':/^(a?(yaw|pitch|extraY?))$/.test(k)?'°/s':/^(?:dead|outer|moveDead|trigger|assist|adhere|kick|spread|volume|speed|scale|ascale|mouse|vertical|verticalAds|bubble|vibrate|cal25|cal50|cal75)$/.test(k)?'%':'';
+const suf=k=>(k.startsWith('sfx')||k==='pointerSpeed'||k==='mouseAds')?'%':k==='fov'?'°':k==='hipReach'?' m':/delay|ramp/.test(k)?' ms':/^(a?(yaw|pitch|extraY?))$/.test(k)?'°/s':/^(?:dead|outer|moveDead|trigger|assist|adhere|kick|spread|volume|speed|scale|ascale|mouse|vertical|verticalAds|bubble|vibrate|cal25|cal50|cal75)$/.test(k)?'%':'';
 export function display(k,v,c){
  if(c&&k.startsWith('bind_'))return labelKey(layoutFor(c)[k.slice(5)]);
  if(c&&(k==='alt'||k==='backupAlt')){
@@ -42,14 +42,15 @@ export function display(k,v,c){
  if(k==='vibrate'&&v===0)return '关闭';
  if(c&&k==='fov'&&c.fovFine)return +(c.fov+c.fovFine*.001).toFixed(3)+'°';
  if(/delay|ramp/.test(k))return +(v/10).toFixed(1)+'%';
- if(/^o\d$/.test(k))return (v/100).toFixed(v%10===0?1:2)+'×';
+ if(/^o\d$/.test(k))return (v/100).toFixed(v%10===0?1:2);
  return fmt[k]?.[v]??v+suf(k);
 }
 const scopeLabel=i=>i===0?'1× 光学缩放 / 瞄具':i===7?'希尔被动':groups[i]+' 光学缩放';
 export const sections=[
  ['控制器','先核对视角灵敏度。使用自定义视角后，普通档位会暂时停用。',[
-  ['@profile','预览本机 Apex 设置'],['preset','手感预设'],['@tab:2','按键布局'],['stick','摇杆布局'],['modeTap','互动 / 装填按钮'],['crouch','蹲下按钮'],['toggle','瞄准按钮'],['triggerMode','扳机键盲区'],['trigger','扳机激活位置'],['autoSprint','自动冲刺'],['sprintHold','冲刺按钮'],
-  ['look','视线灵敏度'],['zoom','视线灵敏度 (ADS)'],['@scopes:0','每项视觉设置…'],['baseCurve','响应曲线'],['baseDead','视野死角'],['moveZone','移动死角'],['moveDead','移动激活位置'],['invert','反向视角'],['vibrate','振动'],['@tab:3','高级视角控制…']
+  ['@branch:2','按键布局…'],['stick','摇杆布局'],['modeTap','互动 / 装填按钮'],['crouch','蹲下按钮'],['toggle','瞄准按钮'],['vibrate','振动'],['triggerMode','扳机键盲区'],['pointerSpeed','菜单指针速度'],
+  ['look','视线灵敏度'],['zoom','视线灵敏度 (ADS)'],['@scopes:0','每项视觉设置…'],['baseCurve','响应曲线'],['baseDead','视野死角'],['moveZone','移动死角'],['invert','反向视角'],['@branch:3','高级视角控制…'],
+  ['@profile','预览本机 Apex 设置'],['preset','手感预设'],['trigger','扳机激活位置'],['moveDead','移动激活位置'],['autoSprint','自动冲刺'],['sprintHold','冲刺按钮'],['@branch:1','校准与方案…']
  ]],
  ['校准与方案','在靶场对着远处标记测腰射和开镜转速，再填入测量结果。中心偏移按设备槽位保存。',[
   ['device','控制器来源'],['@center','摇杆中心校准'],['@zero','清除当前中心校准'],['@spin','空场试转'],['@film:0','用靶场录像测转速'],['@turn','整圈计时校准'],['@audit','核对各镜转速'],['@trimzero','重置当前瞄具校正'],['scale','腰射速度校正'],['ascale','开镜速度校正'],['vertical','腰射纵向校正'],['verticalAds','开镜纵向校正'],
@@ -60,10 +61,10 @@ export const sections=[
  ]],
  ['高级视角控制','开启自定义视角控制后，使用这里的参数。关闭时恢复普通灵敏度，已设数值会保留。',[
   ['alc','自定义视角控制'],['dead','死角'],['outer','外部阈值'],['expo','响应曲线'],['@scopes:1','每项视觉设置…'],['yaw','左右移动速度'],['pitch','上下移动速度'],['extra','转向额外左右移动'],['extraY','转向额外上下移动'],['ramp','转向启动时间'],['delay','转向启动延迟'],
-  ['ayaw','ADS 左右移动速度'],['apitch','ADS 上下移动速度'],['aextra','ADS 转向额外左右移动'],['aextraY','ADS 转向额外上下移动'],['aramp','ADS 转向启动时间'],['adelay','ADS 转向启动延迟'],['targetComp','目标补偿'],['meleeComp','近战目标补偿'],['@tab:5','目标补偿训练参数']
+  ['ayaw','ADS 左右移动速度'],['apitch','ADS 上下移动速度'],['aextra','ADS 转向额外左右移动'],['aextraY','ADS 转向额外上下移动'],['aramp','ADS 转向启动时间'],['adelay','ADS 转向启动延迟'],['targetComp','目标补偿'],['meleeComp','近战目标补偿'],['@branch:5','目标补偿训练参数…']
  ]],
  ['瞄准镜','普通分镜设档位，高级分镜设倍率。关闭自定义视角控制后，高级倍率仍可生效。',[
-  ['optic','当前瞄准镜'],['@spin','空场试转'],['@audit','核对各镜转速'],['@film:1','用靶场录像测转速'],['@ads','单镜整圈计时'],['scopeMode','镜间换算'],['standardOptic','每个光学变焦等级的 ADS 灵敏度'],...groups.map((s,i)=>['s'+i,scopeLabel(i)]),
+  ['optic','当前瞄准镜'],['@scopes:0','普通分镜…'],['@scopes:1','高级分镜…'],['@spin','空场试转'],['@audit','核对各镜转速'],['@film:1','用靶场录像测转速'],['@ads','单镜整圈计时'],['scopeMode','镜间换算'],['standardOptic','每个光学变焦等级的 ADS 灵敏度'],...groups.map((s,i)=>['s'+i,scopeLabel(i)]),
   ['useOptic','每个光学变焦等级的 ADS 灵敏度'],...groups.map((s,i)=>['o'+i,scopeLabel(i)])
  ]],
  ['目标补偿','蓝圈停用满杆额外转向，黄圈向内加速，内圈减速。只影响脉场白模，无 RC 滤波。',[
@@ -78,7 +79,17 @@ export const sections=[
   ['drill','训练项目'],['level','难度'],['duration','训练时间'],['body','移动靶体型'],['outfit','训练服'], ['distance','靶距'],['speed','移动速度'],['botStyle','移动方式'],['stance','姿态'],['life','生命值'],['hpLabel','目标血条'],['shotDisplay','伤害数字'],['autoNext','结束后自动再练'],['record','本机保存成绩'],['@history','查看训练记录']
  ]],
  ['视频','画面设置只在训练场内生效。保持比例会填黑边，拉伸铺满会改变外观宽度。桌面分辨率不变。',[
-  ['@full','切换全屏'],['aspect','纵横比'],['res','分辨率'],['@resolution','输入自定义分辨率'],['fit','显示缩放'],['fov','视野（FOV）'],['fovType','视野数值来源'],['fps','帧率上限'],['quality','画面质量'],['dynamic','动态分辨率'],['reticle','准星形状'],['accent','准星颜色'],['mouse','鼠标速度'],['volume','音效音量']
+  ['@full','切换全屏'],['aspect','纵横比'],['res','分辨率'],['@resolution','输入自定义分辨率'],['fit','显示缩放'],['fov','视野（FOV）'],['fovType','视野数值来源'],['fps','帧率上限'],['quality','画面质量'],['dynamic','动态分辨率'],['reticle','准星形状'],['accent','准星颜色'],['mouse','鼠标速度'],['wideSettings','设置页布局'],['@tab:9','调整音频…']
+ ]],
+ ['音频','在脉场内独立混音。音量为零时不播放对应的声音。',[
+  ['volume','主音量'],['mix','混音模式'],['mono','单声道音频'],
+  ['sfxGun','武器音量'],['sfxGear','换弹与开镜'],['@listen:gun','试听当前武器'],
+  ['sfxHit','命中与破盾'],['@listen:hit','试听命中反馈'],
+  ['sfxFoot','目标脚步声'],['sfxSelf','自身移动声'],['@listen:foot','试听左右脚步'],
+  ['sfxMenu','菜单与倒计时']
+ ]],
+ ['鼠标/键盘','键鼠可用来试枪。专项控杆成绩只统计手柄操作。',[
+  ['mouse','鼠标灵敏度'],['mouseAds','鼠标灵敏度 (ADS)'],['mouseInvert','反转鼠标'],['toggle','瞄准按钮'],['crouch','蹲下按钮'],['autoSprint','自动冲刺'],['modeTap','互动 / 装填按钮'],['reticle','准星形状'],['accent','准星颜色'],['@help','按键说明']
  ]]
 ];
 const advanced=['dead','outer','expo','yaw','pitch','extra','extraY','delay','ramp','ayaw','apitch','aextra','aextraY','adelay','aramp'];
@@ -101,6 +112,23 @@ export function blocked(k,c){
  return '';
 }
 export function describe(c,k){
+ if(k==='wideSettings')return '按 Y 在整页列表与说明栏之间切换。窄窗口会自动隐藏右侧说明。';
+ if(k==='pointerSpeed')return '在设置中轻推右摇杆移动指针，按 A 点选，按住 A 可拖动滑块。十字键随时切回逐项调整。';
+ if(k==='mouseAds')return '调整开镜时鼠标的相对灵敏度。只影响鼠标输入。';
+ if(k==='mouseInvert')return '反转鼠标的垂直移动。手柄方向请在控制器中单独设置。';
+ if(k==='@scopes:0'||k==='standardOptic')return '普通分镜按 1 到 8 档设置。关闭时，所有倍率先使用全局 ADS 档位。';
+ if(k==='@scopes:1'||k==='useOptic')return '高级分镜使用小数倍率。关闭高级视角后，开启的高级倍率仍会参与换算。';
+ if(k==='alc'&&!c.alc)return '开启后显示死角、响应曲线及各方向速度。关闭时沿用普通档位。'+(c.useOptic?'当前仍在使用高级分镜倍率。':'');
+ if(k==='vibrate')return '控制脉场开火时的手柄振动。关闭时不调用马达。自适应扳机取决于设备和输入接口，脉场不驱动扳机阻力。';
+ if(k==='volume')return '立即调整脉场的整体音量。设为 0 时静音，不更改系统音量。';
+ if(k==='mix')return '专注会在近处靶子落脚时短暂压低枪声和自己的脚步。均衡保留更多枪声，轻声适合夜间。';
+ if(k==='mono')return '开启后，左右耳收到相同的信号。关闭后按相对视角区分左右脚步。';
+ if(k==='sfxGun'||k==='@listen:gun')return '按当前枪械与射击模式试听。连续开火的最后几发有额外的低弹量提示。';
+ if(k==='sfxGear')return '包括机件、取出弹匣、插入、上膛、举镜、变倍和收枪。';
+ if(k==='sfxFoot'||k==='@listen:foot')return '训练靶移动时按距离和左右位置播放。试听时脚步从左到右移动。';
+ if(k==='sfxSelf')return '包括自己的脚步、起跳、落地和滑铲。';
+ if(k==='sfxHit'||k==='@listen:hit')return '试听顺序为护盾、破盾、身体、头部和击倒。有限血量人形靶超过 100 点的部分算作护盾。';
+ if(k==='sfxMenu')return '移动选项、点击、预备、开始与结算提示音。';
  const n=blocked(k,c);
  if(n)return n;
  if(k.startsWith('@film'))return '从本机选择录像。用稳定的水平转动估算，确认后才应用到训练器。';
@@ -142,31 +170,156 @@ export function button(cmd,text,icon='',main=false){
  return `<button class="${main?'mainbtn':'smallbtn'}" data-cmd="${cmd}"><span>${icon?key(icon,icon.length===1):''}${text}</span>${main?'<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>':''}</button>`;
 }
 export const shownValue=(k,c)=>advanced.includes(k)&&!c.alc?c['custom_'+k]:c[k];
-const row=(k,label,c,i)=>{
- if(k[0]==='@')return `<button class="line action" data-row="${i}" data-cmd="${k.slice(1)}"><b>${label}</b><span>↗</span></button>`;
- const [a,b]=bounds[k],v=shownValue(k,c),wide=!!fmt[k]||/^s\d$/.test(k),lock=blocked(k,c);
- return `<div aria-disabled="${!!lock}" class="line${lock?' locked':''}${wide?' wide':''}" data-row="${i}" data-setting="${k}">
-   <b>${label}</b>${wide?'':`<input type="range" min="${a}" max="${b}" value="${v}" ${lock?'disabled':''} data-slider="${k}" aria-label="${label}">`}
-   <div class="adjust"><button class="arrow" aria-label="减少${label}" data-cmd="prev:${k}">‹</button>
-    <span class="value">${display(k,v,c)}</span><button class="arrow" aria-label="增加${label}" data-cmd="next:${k}">›</button></div>
- </div>`;
-};
-export function configPage(c,tab,fromGame){
- const [title,info,rows]=sections[tab];
- return `<section class="panel sheet settingsV2"><div class="sheethead split"><div class="row"><h2>手感调校</h2><span class="pill">${title}</span></div>${button('back',fromGame?'回到暂停':'返回训练场','B')}</div>
-  <div class="panelgrid"><nav class="rail">${sections.map(([s],i)=>`<button class="${tab===i?'on':''}" data-cmd="tab:${i}">${s}</button>`).join('')}</nav>
-  <div class="tabs"><p class="sub">${info}</p>${rows.map(([k,l],i)=>((k==='standardOptic'||k==='useOptic')?'<h3 class="lensbank">自定义 ADS 控制　·　'+(k==='standardOptic'?'普通档位':'高级倍率')+'</h3>':'')+row(k,l,c,i)).join('')}</div>
-  <aside class="padbox"><b>实时输入</b><div id="notice" class="sub"></div><canvas width="536" height="490" id="meter"></canvas><div class="sub" id="reading"></div><div class="sub" id="keys"></div></aside></div>
-  <div class="foot"><span>${key('LB')+key('RB')}切换分类</span><span>${key('↑ ↓')}选项</span><span>${key('← →')}微调</span><span>${key('RT')}按住加速</span><span class="spacer"></span><span>${fromGame?'训练设置下局生效':'自动保存到本机'}</span></div></section>`;
+// Two views of the same controller state. The ordinary tier bank and the
+// advanced multiplier bank never share a switch or overwrite each other.
+export const tabOrder=[7,6,10,0,2,3,4,5,1,8,9];
+const families=[
+ ['游戏设置',[7,6]],['鼠标/键盘',[10]],['控制器',[0,2,3,4,5,1]],['视频',[8]],['音频',[9]]
+];
+export function visibleSettings(tab,bank=-1){
+ const rows=sections[tab][2];
+ if(tab!==4||bank<0)return rows;
+ if(bank===1)return rows.filter(([k])=>k==='useOptic'||/^o\d$/.test(k));
+ return [['look','视线灵敏度'],['zoom','视线灵敏度 (ADS)'],...rows.filter(([k])=>k==='standardOptic'||/^s\d$/.test(k))];
 }
+const dividers=[
+ {'look':'移动 / 瞄准','@profile':'个人设置','autoSprint':'冲刺与移动'},
+ {'@spin':'转速校准','scale':'手感微调','responseCal':'响应曲线校正','@save':'个人方案'},
+ {bind_aim:'按键分配'},
+ {dead:'', '@scopes:1':'',yaw:'',ayaw:'',targetComp:'目标补偿'},
+ {standardOptic:'自定义 ADS 控制',useOptic:'自定义 ADS 控制','@scopes:0':'分镜设置','scopeMode':'校准'},
+ {'@orbit':'训练对照',cutoffScale:'范围与速度',assistHip:'镜头开关'},
+ {weapon:'主武器',backup:'副武器',magLevel:'配件与弹道'},
+ {body:'训练目标',hpLabel:'反馈与成绩'},
+ {fov:'视野',fps:'性能',reticle:'准星'},
+ {sfxGun:'效果音量',sfxFoot:'走位与提示'},
+ {toggle:'按键操作',reticle:'准星'}
+];
+const tickKeys=new Set(['look','zoom','triggerMode','baseCurve','baseDead','curve','level','stick','quality','sprintHold','vibrate','magLevel','barrel','mix','compStyle','reticle','accent']);
+const steps=k=>k==='vibrate'?5:bounds[k][1]-bounds[k][0]+1;
+export const meterValue=(k,n)=>Math.max(0,Math.min(100,(n-bounds[k][0])*100/(bounds[k][1]-bounds[k][0])));
+export const isTier=k=>['look','zoom'].includes(k)||/^s\d$/.test(k);
+export const numericFactor=k=>/^o\d$/.test(k)?100:/ramp|delay/.test(k)||['near','zoneNear','fullSpeed'].includes(k)?10:k==='adhere'?100:1;
+export const valueStep=k=>k==='vibrate'?25:/^o\d$/.test(k)?10:1;
+const refTick={dead:15,outer:2,expo:10,yaw:160,pitch:120,extra:132,extraY:0,ramp:300,delay:0,ayaw:110,apitch:75,aextra:30,aextraY:30,aramp:1000,adelay:250};
+export function syncRow(el,k,v,c){
+ const lock=blocked(k,c);
+ el.classList.toggle('locked',!!lock);el.setAttribute('aria-disabled',!!lock);
+ const label=el.querySelector('.value');
+ if(label)label.textContent=display(k,v,c);
+ const r=el.querySelector('input[type=range]');
+ if(r){r.value=v;r.disabled=!!lock}
+ el.style.setProperty('--pct',meterValue(k,v)+'%');
+ for(const node of el.querySelectorAll('[data-chosen]')){
+  const yes=+node.dataset.chosen===v;
+  node.classList.toggle('lit',yes);node.setAttribute('aria-pressed',yes);
+ }
+ for(const p of el.querySelectorAll('[data-meter-notch]'))p.classList.toggle('lit',+p.dataset.meterNotch===(k==='vibrate'?Math.round(v/25):v-bounds[k][0]));
+ for(const b of el.querySelectorAll('button'))b.disabled=!!lock;
+}
+function dataRow(k,label,c,i){
+ if(k[0]==='@')return `<button type="button" class="line action" data-row="${i}" data-cmd="${k.slice(1)}"><b>${label}</b><span aria-hidden="true">›</span></button>`;
+ const [min,max]=bounds[k],v=shownValue(k,c),locked=!!blocked(k,c),off=locked?' disabled':'';
+ const binary=min===0&&max===1&&fmt[k]?.length===2;
+ const choice=binary||!!fmt[k]||isTier(k)||k==='vibrate',notch=choice&&!binary&&(tickKeys.has(k)||isTier(k));
+ const ref=/^o\d$/.test(k)?100:refTick[k]??defaults[k];
+ const caption=display(k,v,c);
+ const arr=dir=>`<button type="button" class="chev ${dir>0?'right':'left'}" aria-label="${dir>0?'增加':'减少'}${label}" data-cmd="${dir>0?'next':'prev'}:${k}"${off}><i></i></button>`;
+ const unit=binary?`<div class="choicePair">${fmt[k].map((name,n)=>`<button type="button" data-cmd="pick:${k}:${n}" data-chosen="${n}" aria-label="${label} ${name}" aria-pressed="${v===n}" class="${v===n?'lit':''}"${off}>${name}</button>`).join('')}</div>`:
+ choice?`<div class="choiceStrip">${arr(-1)}<button type="button" aria-label="${label}" data-cmd="next:${k}" class="currentChoice"${off}><span class="value">${caption}</span>${notch?`<span class="notches">${Array.from({length:steps(k)},(_,j)=>`<i data-meter-notch="${j}" class="${(k==='vibrate'?Math.round(v/25):v-min)===j?'lit':''}"></i>`).join('')}</span>`:''}</button>${arr(1)}</div>`:
+ `<div class="analog"><label class="track" style="--reference:${meterValue(k,ref)}%"><input type="range" min="${min}" max="${max}" value="${v}" step="1" aria-label="${label}" data-slider="${k}"${off}></label><button type="button" class="value numberBox" data-cmd="number:${k}" aria-label="输入${label}" title="直接输入数值"${off}>${caption}</button></div>`;
+ return `<div class="line ${choice?'wide':''}${locked?' locked':''}" data-row="${i}" data-setting="${k}" aria-disabled="${locked}" style="--pct:${meterValue(k,v)}%"><b>${label}</b>${unit}</div>`;
+}
+export function configPage(c,tab,fromGame,bank=-1){
+ const [title,info]=sections[tab],rows=visibleSettings(tab,bank);
+ const cat=families.findIndex(([,ids])=>ids.includes(tab)),ids=families[cat][1];
+ const ocular=tab===4&&bank!==-1;
+ const edition=ocular?(bank?'高级分镜':'普通分镜'):title;
+ const pageRows=rows.map(([k,label],i)=>{
+  const text=dividers[tab]?.[k];
+  const gap=text==null?'':text?`<h3 class="deskTitle${ocular?' lensbank':''}">${text}</h3>`:'<div class="deskGap"></div>';
+  return gap+dataRow(k,label,c,i);
+ }).join('');
+ const banner=tab===10?`<div class="deskKeys">${mapping(c).map(([s,k,m])=>`<div><span>${s}</span><b>${m}</b></div>`).join('')}</div>`:'';
+ const sub=ids.map(i=>`<button type="button" data-cmd="tab:${i}" class="${tab===i?'on':''}">${i===0?'基础设置':sections[i][0]}</button>`).join('');
+ return `<section class="settingsV2 controlDesk" data-screen="${tab}" data-wide="${c.wideSettings}" data-closed="${tab===3&&!c.alc}">
+ <nav class="deskTop" aria-label="设置分类">
+  <div class="deskBrand"><button data-cmd="back" aria-label="返回"><i></i>设置</button></div>
+  <div class="deskNav">${families.map(([name,group],i)=>`<button type="button" class="${cat===i?'chosen':''}" data-cmd="tab:${group[0]}">${name}</button>`).join('')}</div>
+  <button type="button" class="deskFull" data-cmd="full" title="切换全屏 F11" aria-label="全屏">⛶</button>
+ </nav>
+ <div class="branchRow"><div class="rail" aria-label="当前分类">${sub}</div>
+  <div class="deskTag">${ocular?`<button class="${bank?'':'tagOn'}" data-cmd="scopes:0">普通分镜</button><button class="${bank?'tagOn':''}" data-cmd="scopes:1">高级分镜</button>`:`<button data-cmd="profile">读取本机设置</button>`}</div>
+ </div>
+ <div class="deskBody">
+  <div class="tabs" data-scale="${bank}" aria-label="${edition}">${pageRows}${banner}</div>
+  <aside class="padbox"><div class="deskGroup">${edition}</div>
+   <strong id="fieldName">${rows[0][1]}</strong>
+   <p id="notice" class="sub">${info}</p>
+   <div class="liveDeck"><div class="deskRead">${tab===9?'输出电平':'实时输入'}</div>
+    <canvas width="536" height="490" id="meter" data-mode="${tab===9?'mix':'pad'}"></canvas>
+    <div class="sub" id="reading"></div><div class="sub" id="keys"></div>
+   </div>
+  </aside>
+ </div>
+ <div class="deskFoot"><button class="exitKey" data-cmd="back">${key('B',true)} ${ocular?'上一级':fromGame?'回到暂停':'返回'}</button><span>${key('LB')+key('RB')}切换分类</span><span>${key('↑ ↓')}选择</span><span>${key('← →')}调整</span><span>${key('RT')}快调</span><button type="button" class="widen" data-cmd="wideSettings" aria-pressed="${!!c.wideSettings}">${key('Y')}${c.wideSettings?'显示说明':'收起说明'}</button><span class="tinyControl">右杆移动指针</span>
+ <b>${fromGame?'训练规则下局生效':'自动保存'}</b></div>
+ <i id="padPointer" hidden></i>
+ </section>`;
+}
+
 export function mapping(c){
  const m=layoutFor(c);
  return [['瞄准','aim','右键'],['开火','fire','左键'],['跳跃','hop','空格'],['下蹲 / 滑铲','slide','C / Ctrl'],['换弹','reload','R'],['切换武器','swap','Q'],['近战攻击','melee','F'],['切换射击模式','switchMode','B']].map(([l,p,k])=>[l,labelKey(m[p]),k]).concat([['移动 / 视角',fmt.stick[c.stick],'WASD / 鼠标'],['冲刺 / 开镜切倍率',labelKey(m.sprint||B.ls),'Shift'],['暂停','菜单键','Esc'],['回正视角','查看键','V']]);
 }
-export function meter(c,p,step){
+function monitorPage(c,sound,ctx){
+ const pair=sound?.readLevels();
+ const speaker=c.mono?'单声道':'立体声',rate=sound?.ac?.sampleRate;
+ const reading=document.getElementById('reading');
+ const keys=document.getElementById('keys');
+ const method=c.volume===0?'静音':speaker+'　'+(rate?(rate/1000)+' kHz':'等待试听');
+ if(reading.textContent!==method){
+  reading.textContent=method;
+  keys.textContent='这里显示脉场自身的输出。试听脚步时，先听左边，再听右边。';
+ }
+ const stripe=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
+ const label=(s,x,y,color='#a6b7bf',align='left')=>{
+  ctx.fillStyle=color;ctx.font='15px Bahnschrift, "Microsoft YaHei UI"';ctx.textAlign=align;ctx.fillText(s,x,y);
+ };
+ const curve=['#87e4c3','#ffb676'];
+ for(let i=0;i<2;i++){
+  const p=pair?.[i],level=20*Math.log10(Math.max(1e-4,p?.peak||0));
+  const y=6+i*46;
+  label(i?'右  R':'左  L',5,y+13,'#ecf4ef');
+  label(level<-59.96?'— dB':level.toFixed(1)+' dB',264,y+13,curve[i],'right');
+  for(let j=0;j<32;j++){
+   const lit=level>-60+j*60/32;
+   stripe(6+j*8,y+22,6,13,lit?(j>28?'#ff6e3a':curve[i]):'#404a4d');
+  }
+ }
+ for(let j=0;j<5;j++)label(String(-60+j*15),8+j*62,113,'#98a7ae',j===0?'left':'center');
+ stripe(5,128,257,106,'#182328');
+ for(let i=0;i<2;i++){
+  const y=154+i*52,p=pair?.[i];
+  for(let j=0;j<8;j++)stripe(5+j*32,y-25,1,52,'#263437');
+  stripe(5,y,257,1,'#476063');
+  ctx.beginPath();
+  for(let j=0;j<256;j++){
+   const v=p?p.samples[j*8]:0;
+   ctx.lineTo(6+j,y-24*clamp(v*4,-1,1));
+  }
+  ctx.strokeStyle=curve[i];ctx.lineWidth=1.3;ctx.stroke();
+ }
+ ctx.textAlign='left';
+}
+
+
+export function meter(c,p,step,sound){
  const canvas=document.getElementById('meter');if(!canvas)return;
+ if(!canvas.offsetWidth){if(canvas.dataset.mode==='mix')sound?.monitor(false);return}
  const ctx=canvas.getContext('2d');
  ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,268,245);
+ if(canvas.dataset.mode==='mix'){monitorPage(c,sound,ctx);return}
  const ring=(x,y,r,color,fill=false)=>{
   ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.strokeStyle=color;ctx.fillStyle=color;fill?ctx.fill():ctx.stroke();
  };

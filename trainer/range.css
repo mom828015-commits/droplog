@@ -495,3 +495,149 @@ body[data-view=armory] #tint,body[data-view=trace] #tint{background:radial-gradi
  .tapeCaption{display:grid;grid-template-columns:1fr auto auto;gap:.36em}
  .focusZones{grid-row:2;grid-column:1/-1}.tapeCaption strong{grid-row:1;grid-column:3}
 }
+
+/* Controller reference layout. All artwork and fonts here are local. */
+body[data-view=settings] header{display:none}
+body[data-view=settings] #tint{background:#090b0eed}
+body[data-view=settings] #ui{position:absolute;inset:0;padding:0}
+.controlDesk{
+ --deskAccent:#ff572d;--deskMint:#86e3c6;--dk:#101215;--rowH:clamp(43px,6.15vh,80px);
+ --gutter:clamp(17px,3.9vw,94px);--deskFont:clamp(15px,min(1.38vw,2.38vh),31px);
+ --keyFont:clamp(12px,min(1.04vw,1.88vh),22px);
+ font-family:"Bahnschrift","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+ font-size:var(--deskFont);font-weight:500;color:#f0f1f2;
+ position:absolute;inset:0;display:grid;grid-template-rows:clamp(53px,8.3vh,106px) clamp(42px,6.4vh,86px) minmax(0,1fr) clamp(48px,7.4vh,90px);
+ background:linear-gradient(133deg,#111618a8,transparent 30%,#08090ae6 78%),radial-gradient(ellipse at 40% 120%,#1b2226,#0d0f12 80%);overflow:hidden;
+}
+.controlDesk button{color:inherit;text-align:center;border-radius:0;font:inherit;padding:0;touch-action:manipulation;transition:background .09s,color .09s,border-color .09s}
+.controlDesk button:active{transform:none}
+.controlDesk button:focus-visible,.controlDesk input:focus-visible{outline:2px solid var(--deskMint);outline-offset:-2px}
+.controlDesk button[disabled]{opacity:1}
+.deskTop{display:grid;grid-template-columns:minmax(9em,18%) 1fr 9%;align-items:stretch;background:#121416;border-bottom:1px solid #5e63666e}
+.deskBrand{position:relative;clip-path:polygon(0 0,100% 0,calc(100% - 8.3vh) 100%,0 100%);background:#45816f;padding:0 7px 3px 0}
+.deskBrand button{display:flex;justify-content:flex-start;align-items:center;gap:.72em;background:linear-gradient(102deg,#325749,#14201e);clip-path:inherit;color:var(--deskMint);padding-left:var(--gutter);font-size:1.42em;font-weight:700;width:100%;height:100%;letter-spacing:.03em}
+.deskBrand button:hover{background:#386357}
+.deskBrand i{width:.46em;height:.46em;transform:rotate(45deg);border-left:.13em solid currentColor;border-bottom:.13em solid currentColor}
+.deskNav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;align-items:stretch}
+.deskNav button{position:relative;color:#f1f3f1;font-size:1.15em;letter-spacing:.035em;font-weight:650;border-bottom:.18em solid transparent}
+.deskNav button.chosen{background:linear-gradient(0deg,#457265,#224039);border-color:#bdd8cf;color:#fff}
+.deskNav button:hover,.deskFull:hover{background:#303e3f}
+.deskTop .deskFull{font-size:1.38em;color:#cbd7d7}
+.branchRow{display:flex;gap:1em;align-items:center;justify-content:space-between;padding:0 var(--gutter);background:linear-gradient(#111417ee,#13161933)}
+.settingsV2.controlDesk .rail{flex:1;display:flex;flex-direction:row;align-items:center;border:0;min-width:0;gap:clamp(.72em,2.25vw,4em);padding:0 2px;height:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.controlDesk .rail button,.deskTag button{padding:0 .1em;font-size:var(--keyFont);font-weight:600;height:78%;color:#acb4bb;background:none;border:0;border-bottom:2px solid transparent}
+.controlDesk .rail button.on,.deskTag button.tagOn{border-bottom-color:var(--deskAccent);color:white;background:none}
+.controlDesk .rail button:hover,.deskTag button:hover{color:#fff;border-bottom-color:var(--deskMint)}
+.deskTag{display:flex;gap:1.1em;height:100%;flex-shrink:0;align-items:center}
+.deskTag button{color:var(--deskMint);white-space:nowrap}
+.deskBody{display:grid;grid-template-columns:minmax(0,1fr) clamp(255px,22.5vw,575px);gap:clamp(15px,1.8vw,44px);min-height:0;margin:1.7vh var(--gutter) 1vh}
+.controlDesk .tabs{overflow-x:hidden;overflow-y:auto;min-width:0;padding:0 clamp(9px,1vw,21px) 0 0;scroll-padding:1px 0}
+.controlDesk .tabs::-webkit-scrollbar{width:clamp(10px,1vw,22px)}
+.controlDesk .tabs::-webkit-scrollbar-track{background:#030507}
+.controlDesk .tabs::-webkit-scrollbar-thumb{border:0;border-radius:0;background:#c3c7c7}
+.controlDesk .tabs::-webkit-scrollbar-thumb:hover{background:#fff}
+.controlDesk .line,.settingsV2.controlDesk .line:not(.wide,.action),.controlDesk .line.wide,.controlDesk .line.action{
+ position:relative;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(12em,37.2%);border:0;border-radius:0;gap:.6em;
+ color:#eceeee;min-height:var(--rowH);padding:.28em .6em .28em .95em;margin:0 0 2px;background:linear-gradient(110deg,#3b3e41,#393c3f);
+ text-align:left;outline:none;transition:background .08s;
+}
+.controlDesk .line b{font-size:.995em;color:#d5d7da;line-height:1.28;font-weight:500;letter-spacing:.018em}
+.controlDesk .line.action{grid-template-columns:minmax(0,1fr) auto;padding-right:1em}
+.controlDesk .line.action span{color:#d5dbda;font-size:1.45em;line-height:1}
+.controlDesk .line::before{position:absolute;content:"";inset:0 auto 0 0;background:transparent;width:4px}
+.controlDesk .line:hover,.controlDesk .line.active,.controlDesk .line:focus-within{background:linear-gradient(105deg,#544d48,#45484b);box-shadow:inset 0 0 0 1px #d3dedf73}
+.controlDesk .line:hover b,.controlDesk .line.active b,.controlDesk .line:focus-within b{color:#fff}
+.controlDesk .line.active:before,.controlDesk .line:hover:before{background:var(--deskAccent)}
+.controlDesk .line.locked{opacity:1;background:#393c3f;box-shadow:none}
+.controlDesk .line.locked>*{opacity:.43}
+.controlDesk .line.locked.active{box-shadow:inset 0 0 0 1px #9c9c9c}
+.controlDesk .line.locked.active>*{opacity:.67}
+.controlDesk .line.locked.active:before{background:#899394}
+.controlDesk[data-closed=true] .tabs>:not([data-setting=alc]){display:none}
+.controlDesk .deskTitle{border-bottom:2px solid #636668;font-size:1.01em;font-weight:600;margin:0 0 2px;line-height:1.5;padding:1.5vh 0 .28vh;color:#f0f1f1}
+.controlDesk .deskTitle:first-child{padding-top:0}
+.controlDesk .deskGap{height:clamp(13px,2.65vh,35px)}
+.controlDesk .choicePair,.controlDesk .choiceStrip,.controlDesk .analog{height:calc(var(--rowH)*.74);min-height:1.64em;align-items:stretch;display:grid;min-width:0}
+.controlDesk .choicePair{grid-template-columns:1fr 1fr;gap:5.5%}
+.controlDesk .choicePair button,.controlDesk .chev{background:#2e3134;border:1px solid #626568a5;box-shadow:inset 0 -3px transparent;min-width:0}
+.controlDesk .choicePair button{color:#c6cbcd;font-size:.97em}
+.controlDesk .choicePair .lit{box-shadow:inset 0 -3px var(--deskAccent);color:#fff;background:#313438}
+.controlDesk .choicePair button:hover,.controlDesk .chev:hover,.controlDesk .currentChoice:hover,.controlDesk .numberBox:hover{background:#55595c;color:#fff}
+.controlDesk .choiceStrip{grid-template-columns:12.5% minmax(0,1fr) 12.5%;gap:3%}
+.controlDesk .chev{display:grid;place-items:center}
+.controlDesk .chev i{display:block;width:.62em;height:.62em;transform:rotate(45deg);border-bottom:.19em solid #c9ced0;border-left:.19em solid #c9ced0;position:relative;left:.095em}
+.controlDesk .chev.right i{transform:rotate(225deg);left:-.095em}
+.controlDesk .currentChoice{min-width:0;display:grid;place-items:center;position:relative;background:#313437}
+.controlDesk .currentChoice .value,.settingsV2.controlDesk .line .value{min-width:0;max-width:100%;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.92em;padding:0 .19em;font-weight:500;font-variant-numeric:tabular-nums}
+.controlDesk .notches{position:absolute;bottom:0;left:0;right:0;height:3px;display:flex;gap:2%}
+.controlDesk .notches i{background:#919394;height:100%;flex:1}
+.controlDesk .notches i.lit{background:var(--deskAccent)}
+.controlDesk .analog{grid-template-columns:minmax(0,1fr) minmax(3.6em,17.5%);gap:3.2%}
+.controlDesk .track{position:relative;display:flex;align-items:stretch;background:linear-gradient(to right,#96999b var(--pct),#303336 var(--pct))}
+.controlDesk .track::after{content:"";position:absolute;left:clamp(0%,var(--reference),99.3%);width:2px;top:-7%;height:114%;background:#67696bb0;pointer-events:none}
+.controlDesk .track input[type=range]{width:100%;appearance:none;display:block;cursor:ew-resize;position:relative;margin:0;min-width:0;max-width:100%;height:100%;accent-color:var(--deskAccent);background:transparent;border-radius:0;z-index:1}
+.controlDesk .track input[type=range]::-webkit-slider-runnable-track{height:100%;background:none;border:none}
+.controlDesk .track input[type=range]::-webkit-slider-thumb{appearance:none;background:var(--deskAccent);width:clamp(4px,.32vw,8px);height:100%;border:0;box-shadow:none;border-radius:0;margin:0}
+.controlDesk .numberBox{background:#313438;color:white}
+.controlDesk .numberBox:disabled{background:transparent}
+.controlDesk .padbox{display:flex;align-items:stretch;overflow-x:hidden;min-height:0;min-width:0;gap:.45em;border:0;border-top:3px solid #717b7f;background:linear-gradient(115deg,#2f3438,#24292dd4);padding:1.13em 1.05em}
+.controlDesk .deskGroup{color:var(--deskMint);font-size:.78em;letter-spacing:.07em}
+.controlDesk #fieldName{font-size:1.2em;font-weight:650;line-height:1.4;margin-bottom:.08em}
+.controlDesk .padbox .sub{font-size:var(--keyFont);color:#d0d6db;line-height:1.68;margin:0}
+.controlDesk .liveDeck{margin-top:auto;min-height:0;flex-shrink:0}
+.deskRead{font-size:var(--keyFont);color:#d7dee0;font-weight:650;padding:.77em 0;border-top:1px solid #656a6d}
+.controlDesk .padbox canvas{width:100%;height:auto;max-height:min(28vh,22vw);min-height:0;object-fit:contain;object-position:center}
+.controlDesk .padbox #reading{font-size:.74em;margin:.58em 0;color:#eee}
+.controlDesk .padbox #keys{font-size:.71em;color:#9daeb6}
+.deskFoot{display:flex;align-items:center;gap:clamp(16px,2.15vw,60px);font-size:var(--keyFont);color:#d9dddd;background:#0f1215;border-top:1px solid #373b3e;padding:0 var(--gutter);white-space:nowrap}
+.deskFoot b{margin-left:auto;color:#8edabe;font-weight:500}
+.deskFoot .exitKey{padding:.48em .58em;border:1px solid #5f6568;margin-left:-.58em}
+.deskFoot .key{vertical-align:middle;background:#22272a;border-color:#969ea0;color:#eee;margin-right:.32em}
+.deskKeys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;margin-top:2vh;font-size:.85em}
+.deskKeys div{display:flex;justify-content:space-between;gap:.48em;background:#292e32;padding:.68em}
+.deskKeys b{color:#a2e7d6;font-weight:500}
+#padPointer{position:fixed;transform:translate(-50%,-50%);width:1.58em;height:1.58em;border:2px solid white;border-radius:50%;pointer-events:none;z-index:10;box-shadow:0 0 3px #181818,inset 0 0 3px #181818}
+#padPointer:after{content:"";position:absolute;left:42%;top:42%;background:#fff;width:16%;height:16%;border-radius:50%}
+.controlDesk .pointerHot{box-shadow:inset 0 0 0 2px #dfeeea}
+@media(max-aspect-ratio:4/3),(max-width:1140px){
+ .controlDesk{--gutter:2.7vw;--deskFont:clamp(14px,min(1.62vw,2.37vh),21px)}
+ .deskBody{gap:1.35vw;grid-template-columns:minmax(0,1fr) max(210px,24vw)}
+ .controlDesk .line,.settingsV2.controlDesk .line:not(.wide,.action),.controlDesk .line.wide{grid-template-columns:minmax(0,1fr) minmax(11em,42%)}
+ .controlDesk .line.action{grid-template-columns:minmax(0,1fr) auto}
+ .controlDesk .padbox{padding:.92em}
+ .controlDesk .deskTop{grid-template-columns:14% 1fr 6%}
+ .controlDesk .padbox #keys{display:none}
+}
+@media(max-width:1070px),(max-height:685px){.deskFoot .tinyControl{display:none}.controlDesk{--rowH:clamp(37px,6.05vh,43px)}.controlDesk .padbox canvas{max-height:25vh}}
+@media(max-width:810px),(max-height:486px){
+ .controlDesk{--deskFont:14px;--rowH:36px;grid-template-rows:44px 38px minmax(0,1fr) 41px}
+ .controlDesk .padbox,.deskFoot b,.deskTag,.deskTop .deskFull{display:none}
+ .deskBody{grid-template-columns:minmax(0,1fr)}
+ .controlDesk .deskTop{grid-template-columns:17% 1fr}
+ .deskNav button{font-size:.9em}.deskBrand button{font-size:1.06em}
+ .deskFoot{gap:1.7vw}
+}
+@media(prefers-reduced-motion:reduce){.controlDesk *{transition:none!important}}
+
+
+#directValue{display:flex;align-items:center;justify-content:center;gap:.65em;padding:1em}
+#directValue input{width:7em;font:inherit;font-size:1.55em;text-align:center;color:#fff;accent-color:var(--teal);background:#19252b;border:1px solid #85999f;padding:.35em}
+#directValue button{font-size:1.3em;background:#2d3b43;text-align:center;border:1px solid var(--line);width:2.1em;height:2.1em}
+.controlDesk .deskTitle.lensbank{font-size:1.01em;color:#f0f1f1;letter-spacing:0}
+
+body .controlDesk .line.navFocus{outline:none!important}
+.controlDesk .line.active:not(.locked) .numberBox{box-shadow:inset 0 -2px 0 #ff613e}
+.controlDesk .tabs .line:focus-visible{box-shadow:inset 0 0 0 2px #aeeedb}
+.controlDesk :focus-visible{outline-offset:-3px}
+
+.controlDesk[data-wide="1"] .deskBody{grid-template-columns:minmax(0,1fr)}
+.controlDesk[data-wide="1"] .padbox{display:none}
+.controlDesk[data-wide="1"] .tabs{padding-right:1.2vw}
+.controlDesk .deskFoot .widen{font:inherit;padding:.38em .12em}
+.controlDesk .deskFoot .widen[aria-pressed=true]{color:#8cf6d3}
+@media(min-width:1080px){
+ .controlDesk[data-wide="1"] .line:not(.action){grid-template-columns:minmax(0,1fr) minmax(15em,34%)!important}
+ .controlDesk[data-wide="1"] .tabs{--deskFont:clamp(16px,min(1.57vw,2.59vh),36px)}
+}
+@media(max-width:1280px){.deskFoot .tinyControl{display:none}.deskFoot{gap:1.5vw}}
+@media(max-width:850px),(max-height:533px){.controlDesk .widen{display:none}}

@@ -17,6 +17,46 @@
   log('shape '+innerWidth+'x'+innerHeight+' buffer '+!!input.view);
   ok(a.view()==='home'&&all('.tile').length===6,'six cards');
   await shot('home');
+  {
+   const before=JSON.stringify(c);
+   const render=async(mono,mode,volume=100)=>{
+    const ac=new OfflineAudioContext(2,48000*2,48000),mix=new a.sound.constructor();
+    mix.configure({...c,mono,volume});mix.attach(ac);
+    const audible=mix.audition(mode,new a.Drill(c).weapon);
+    const render=await ac.startRendering();
+    const L=render.getChannelData(0),R=render.getChannelData(1);
+    let error=0,monoMax=0,peak=0;
+    for(let i=0;i<L.length;i++){
+     const max=Math.max(Math.abs(L[i]),Math.abs(R[i]));
+     if(!Number.isFinite(max))error++;
+     peak=Math.max(peak,max);monoMax=Math.max(monoMax,Math.abs(L[i]-R[i]));
+    }
+    const sum=(v,start,n)=>v.subarray(start,start+n).reduce((s,a)=>s+a*a,0);
+    return {audible,error,monoMax,peak,begin:sum(L,0,10500)-sum(R,0,10500),end:sum(R,49920,10500)-sum(L,49920,10500)};
+   };
+   const ear=await render(0,'foot'),single=await render(1,'foot');
+   ok(!ear.error&&ear.begin>1&&ear.end>1,'Web Audio stereo pan reverses across the listener');
+   ok(!single.error&&single.peak>.01&&single.monoMax===0,'Web Audio dual mono matches samples');
+   for(const mode of ['gun','hit']){
+    const hot=await render(0,mode),silent=await render(0,mode,0);
+    ok(hot.audible&&!hot.error&&hot.peak>.035&&hot.peak<.99,mode+' no nonfinite or clipped peaks');
+    ok(!silent.peak&&!silent.error&&!silent.audible,mode+' zero master level is truly silent');
+   }
+   cmd('settings');cmd('tab:9');
+   ok(q('[data-setting="sfxGun"]')&&q('[data-setting="mono"]'),'audio tab opened');
+   ok(q('#meter').dataset.mode==='mix','audio page uses stereo monitor instead of stick chart');
+   cmd('listen:foot');await wait(50);
+   ok(await waitFor(()=>a.sound.tap?.pair.length===2),'audio page attaches two stereo taps');
+   q('#toast').classList.remove('show');await shot('mix');
+   cmd('tab:10');
+   ok(!a.sound.tap&&!a.sound.voices.size,'leaving audio page disconnects analyser and cancels delayed steps');
+   ok(q('[data-slider=mouseAds]')&&q('.deskKeys')?.innerText.includes('左键'),'mouse tab has active settings and keyboard map');
+   cmd('tab:9');
+   cmd('listen:gun');ok(a.sound.voices.size>0,'preview plays actual weapon');
+   a.set('volume',0);ok(!a.sound.voices.size,'mute cancels pending audition');
+   a.set('volume',JSON.parse(before).volume);cmd('tab:0');a.home(0);
+   ok(JSON.stringify(c)===before,'audition retains original controls');
+  }
   const original3=JSON.stringify(c),mock3={...a.blank(),source:'XInput',slot:0};
   const fits3=()=>all('.camp,.cupLayout,.cupPane,.cupActions,.courseTile,.orbitBtn').every(e=>e.scrollWidth<=e.clientWidth+2);
   ok(c.zoneModel===1&&q('[data-cmd="school"]'),'zone default and training entry');
@@ -269,11 +309,25 @@
   ok(a.view()==='home'&&c.preset===0,'reset and return');
   a.link({});await wait(100);
   go(B.y);
-  for(let t=0;t<9;t++){
+  for(let t=0;t<11;t++){
    cmd('tab:'+t);
-   ok(q('.rail .on')&&all('[data-row]').length>=10&&!/NaN|undefined/.test(q('.settingsV2').textContent),'settings tab '+t);
+   ok(q('.rail .on')&&all('[data-row]').length>=(t===10?3:10)&&!/NaN|undefined/.test(q('.settingsV2').textContent),'settings tab '+t);
    if([3,5,6,8].includes(t))await shot('tab'+t);
   }
+  cmd('tab:0');
+  const beforeLayout=JSON.stringify(Object.entries(c).filter(([k])=>k.startsWith('bind_')||k==='layout'));
+  const checkCursor={...a.blank(),source:'XInput',slot:0,rx:.49};
+  a.link(checkCursor);
+  ok(await waitFor(()=>!!q('#padPointer')&&!q('#padPointer').hidden),'real right stick cursor begins at selected row');
+  a.link({...checkCursor,rx:0,buttons:B.down,edge:B.down});
+  ok(await waitFor(()=>q('#padPointer').hidden&&q('.tabs .active').dataset.setting==='stick'),'D-pad dismisses pointer and advances only once');
+  a.link({});await wait(65);
+  q('[data-cmd="pick:toggle:1"]').click();ok(c.toggle===1&&q('[data-cmd="pick:toggle:1"]').getAttribute('aria-pressed')==='true','direct selection does not cycle to opposite value');
+  q('[data-cmd="pick:toggle:0"]').click();
+  q('[data-cmd="branch:3"]').click();
+  ok(q('.controlDesk').dataset.closed==='true'&&!q('[data-setting="dead"]').getClientRects().length,'advanced fields hidden when ALC disabled');
+  go(B.b);ok(q('.tabs .active').dataset.cmd==='branch:3','back restores originating row');
+  ok(beforeLayout===JSON.stringify(Object.entries(c).filter(([k])=>k.startsWith('bind_')||k==='layout')),'menu leaves game bindings intact');
   cmd('tab:3');const yaw=c.yaw;
   cmd('next:yaw');ok(!c.alc&&c.yaw===yaw,'disabled slider protected');
   cmd('next:alc');cmd('next:yaw');const newYaw=c.yaw;
@@ -404,7 +458,10 @@
   for(let j=0;j<3;j++){
    a.set('body',j);cmd('home');await shot('form'+j);
   }
-  a.set('outfit',1);cmd('home');await shot('armor');a.set('outfit',0);
+  a.set('outfit',1);cmd('home');await shot('armor');
+   a.set('outfit',2);a.set('body',0);cmd('home');await shot('violet');
+   ok(c.outfit===2&&arena.preview.outfit===2,'third palette applied to lobby');
+   a.set('outfit',0);
   a.set('drill',2);a.set('body',3);a.set('distance',3);a.set('duration',3);
   const seen=new Set(),subs=new Set();
   for(let n=0;n<29;n++){
@@ -442,11 +499,32 @@
   go(B.b);go(B.rs);q('#toast').classList.remove('show');
   ok(a.view()==='school'&&q('.cupMeta').innerText.includes('55°/s')&&q('.cupMeta').innerText.includes('20°/s')&&q('.cupHead').innerText.includes('0 OF 6'),'4-2 mixed optic profile has independent record bank');
   await shot('camp42');go(B.b);go(B.y);
-  cmd('tab:3');ok(q('[data-slider="yaw"]').disabled&&q('[data-slider="yaw"]').value==='0','dormant zero preserved in UI');
-  cmd('next:alc');ok(!c.yaw&&!c.ayaw&&c.outer===1,'actual advanced bank');cmd('scopes:1');
+  cmd('tab:0');for(let j=0;j<8;j++)go(B.down);
+  q('#toast').classList.remove('show');
+  go(B.y);
+  ok(c.wideSettings===1&&!q('#meter').offsetWidth,'Y expands the settings list and stops reading the sidebar');
+  q('[data-setting="look"]').scrollIntoView({block:'center'});await shot('control42');
+  ok(q('[data-setting="look"] .value').textContent.includes('4')&&q('[data-setting="zoom"] .value').textContent.includes('2'),'controller tab renders standard 4-2');
+  cmd('tab:3');await shot('alcOff');
+  ok(q('[data-slider="yaw"]').disabled&&q('[data-slider="yaw"]').value==='0','dormant zero preserved in UI');
+  cmd('next:alc');ok(!c.yaw&&!c.ayaw&&c.outer===1,'actual advanced bank');
+  await shot('alcOn');q('.tabs').scrollTop=q('.tabs').scrollHeight;await shot('alcTail');cmd('scopes:1');
   ok(q('.tabs .active')?.dataset.setting==='useOptic','advanced optic entry');
-  q('#toast').classList.remove('show');await shot('scopes42');cmd('tab:3');cmd('next:alc');ok(c.yaw===240&&c.ayaw===60&&c.o2===230,'return to normal with scope values');
+  q('#toast').classList.remove('show');await shot('scopes42');
+  q('[data-cmd="number:o2"]').click();
+  const input2=q('#directValue input');
+  ok(a.view()==='dialog'&&input2?.value==='2.3','numeric field shows 3x scale in display units');
+  input2.value='12.2';cmd('setnumber:o2');
+  ok(a.view()==='dialog'&&c.o2===230,'out of bounds optical value rejected');
+  input2.value='2.37';cmd('setnumber:o2');
+  ok(c.o2===237&&q('[data-slider="o2"]').value==='237'&&q('[data-setting="o2"] .value').textContent==='2.37','exact slider, value label and config all agree');
+  a.set('o2',230);go(B.b);ok(q('.controlDesk')?.dataset.screen==='3','optic subpage returns to custom looks');
+  cmd('tab:3');cmd('next:alc');ok(c.yaw===240&&c.ayaw===60&&c.o2===230,'return to normal with scope values');
   cmd('tab:0');cmd('scopes:0');ok(q('.tabs .active')?.dataset.setting==='standardOptic','normal optic entry');
+  q('#toast').classList.remove('show');await shot('normal42');
+  ok(q('[data-setting=s0] button').disabled&&!q('[data-setting=zoom] button').disabled&&c.o2===230,'normal optics off without clearing advanced optics');
+  q('[data-cmd="wideSettings"]').click();
+  ok(!c.wideSettings&&q('.tabs .active')?.dataset.setting==='standardOptic','details panel reopens at the same selection');
   a.set('weapon',7);a.set('optic',2);cmd('audit');
   ok(q('.ratebox tr.active')?.textContent.includes('42.4'),'calibrated 3x in rate preview');await shot('rates');
   const historySize=a.history().length;
@@ -465,10 +543,11 @@
   go(B.rb);await wait(140);ok(table.scrollTop+table.clientHeight+2>=table.scrollHeight,'RB reveals longest optics');
   go(B.b);go(B.b);
   a.set('drill',2);a.set('body',0);a.set('duration',3);a.set('botStyle',3);a.set('assistGuide',0);a.set('stickGuide',0);
-  for(const [gun,lens,range,name] of [[0,0,9,'one'],[1,1,4,'bruiser'],[7,2,4,'ranger'],[5,9,4,'circle2'],[5,3,4,'circle4'],[20,10,6,'long4'],[20,5,10,'long8'],[1,14,9,'holo'],[1,8,9,'holo12'],[0,7,9,'iron']]){
+  for(const [gun,lens,range,name] of [[0,0,9,'one'],[1,1,4,'bruiser'],[7,2,4,'ranger'],[5,9,4,'circle2'],[5,3,4,'circle4'],[20,10,6,'long4'],[20,5,10,'long8'],[1,14,9,'holo'],[1,8,9,'holo12'],[0,7,9,'iron'],[5,7,1,'coil'],[0,0,1,'closeOne']]){
    a.set('weapon',gun);a.set('optic',lens);a.set('distance',range);
    a.link(device);cmd('start');a.forcePlay();await waitFor(()=>a.view()==='run');
    if(lens===2)await shot('hip42');
+   if(name==='closeOne')await shot('crest');
    a.link({...device,lt:1,buttons:B.lt});
    ok(await waitFor(()=>a.g()?.zoom>.998&&a.g().optic===lens&&arena.viewModel.current[0]?.optic===lens,1800),'visible ADS '+name);
    await shot(name);
@@ -479,6 +558,13 @@
    }
    cmd('pause');cmd('home');a.link(device);
   }
+  ok(arena.viewModel.cache.size<=5&&arena.held.children.length<=8,'only five recently used hands kept after weapon sweep');
+  ok(arena.r.info.programs.every(p=>p.diagnostics?.runnable!==false),'all active GPU programs compiled');
+  const maps=new Set();for(const scene of [arena.s,arena.held])scene.traverse(n=>{
+   if(n.material?.isMeshPhongMaterial&&n.material.map)maps.add(n.material.map);
+   for(const u of Object.values(n.material?.uniforms||{}))if(u.value?.isTexture)maps.add(u.value);
+  });
+  ok(maps.size>=4&&Array.from(maps).every(x=>x.image?.width>0),'four embedded surface maps decode offline');
   ok(q('#failure').hidden,'no uncaught render failure');
   log('PASS '+n);
  }catch(e){log('FAILED '+String(e)+' '+String(e.stack));try{await shot('error')}catch{}}

@@ -93,6 +93,10 @@
 !/trainer/loadout.js
 !/trainer/mastery.js
 !/trainer/debrief.js
+!/trainer/sound.js
+!/trainer/foley.js
+!/trainer/foundry.js
+!/trainer/surface.js
 !/trainer/package.json
 !/trainer/qa.js
 !/trainer/range.css

@@ -63,6 +63,10 @@ export function stepped(c,k,n,range){
  else if(k==='res')arr=resolutionList(c);
  else if(k==='distance')arr=[0,7,1,8,2,3,9,4,5,6,10,11,12];
  else if(k==='life')arr=[0,1,2,4,3,5];
+ else if(k==='vibrate'){
+  const delta=n>0?Math.floor(c[k]/25):Math.ceil(c[k]/25);
+  return ((delta+n+5)%5)*25;
+ }
  else if(k==='fps')arr=[0,1,2,3,5,4,6];
  if(arr)return arr[(Math.max(0,arr.indexOf(c[k]))+arr.length+n)%arr.length];
  const [a,b]=range;

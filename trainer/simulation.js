@@ -232,7 +232,7 @@ export class Drill {
   if(this.reload>0||this.swapping>0||this.ammo>=w.capacity||this.meleeTime>0)return;
   if(this.overheat&&this.ammo>0)return;
   this.loadTotal=this.reload=w.manual?.16:this.overheat?2.2:this.ammo?w.load:w.empty;
-  this.clearTrigger();this.fx.push({kind:'load'});
+  this.clearTrigger();this.fx.push({kind:'load',shell:w.shell,heat:this.overheat});
  }
  swap(){
   if(this.swapping>0||this.meleeTime>0)return;
@@ -284,7 +284,7 @@ export class Drill {
     this.reload=Math.max(0,this.reload-dt);
     if(!this.reload){
      this.rounds[this.gun]=w.shell?Math.min(w.capacity,this.ammo+(id==='30-30'?2:1)):w.capacity;
-     this.series=0;this.bloom=0;this.fx.push({kind:'ready'});
+     this.series=0;this.bloom=0;this.fx.push({kind:'ready',shell:w.shell});
      if(w.shell&&this.ammo<w.capacity&&!u.shoot)this.startReload();
     }
    }
@@ -303,10 +303,13 @@ export class Drill {
   if(this.time-this.lastShot>w.settle)this.bloom=Math.max(0,this.bloom-dt*w.recovery);
   if(this.time-this.lastShot>1.5)this.savedEnergy=Math.max(0,this.savedEnergy-dt*.155);
  }
- shootTick(u,step){
+ shootTick(u,step,once=true){
   const w=this.weapon,pressed=this.buffer>0,held=u.shoot||pressed;
   this.buffer=Math.max(0,this.buffer-step);
-  if(this.meleeTime||this.swapping||this.reload||!this.ammo){this.shotHeld=false;return}
+  if(this.meleeTime||this.swapping||this.reload||!this.ammo){
+   if(once&&!this.ammo&&u.tap&&!this.reload&&!this.swapping&&!this.meleeTime)this.fx.push({kind:'dry'});
+   this.shotHeld=false;return;
+  }
   if(w.action==='wind')this.wind=clamp(this.wind+(held?step:-step*1.7)/1.08,0,1);
   if(w.action==='spin'||w.action==='charge'||w.id==='re-45'&&w.charge){
    if(!held&&!this.burstLeft)this.charge=Math.max(0,this.charge-step*(w.action==='spin'?3:1.7));
@@ -367,7 +370,9 @@ export class Drill {
   this.recoilY+=yk;this.recoilX+=xk;
   this.yaw=normal(this.yaw+xk);this.pitch=at;
   this.power=0;
-  this.fx.push({kind:'fire',gain:w.noise,gun:g,hand:w.dual?stats.shots%2:0});
+  this.fx.push({kind:'fire',gain:w.noise,gun:g,hand:w.dual?stats.shots%2:0,at:this.time,interval:gap,
+   dual:w.dual,alt:w.variant,ammo:this.ammo,low:w.capacity>6&&this.ammo<=Math.ceil(w.capacity*.2),
+   first:this.series===1,cycle:w.id==='sentinel'||w.id==='kraber'?1:w.id==='peacekeeper'?2:0});
   if(this.ammo===0&&(c.autoReload||w.manual||this.overheat))this.startReload();
  }
 
@@ -383,10 +388,11 @@ export class Drill {
    if(this.latencies.length>=512)this.latencies.shift();
    this.latencies.push((this.time-b.spawn)*1000);
   }
+  const shield=!b.plate&&b.max<999999&&b.hp>100;
   b.flash=1;b.hp-=amount;b.clipDamage+=amount;
   stats.damage+=amount;this.lastHit=this.time;
   const kill=b.hp<=0;
-  this.fx.push({kind:'hit',head,amount,x,y,z,kill,id:b.id});
+  this.fx.push({kind:'hit',head,amount,x,y,z,kill,id:b.id,round:q.round,shield,broken:shield&&b.hp<=100});
   if(kill){
    b.live=false;b.when=this.time+(this.kind===5?.145:this.kind===3?.67:.62);
    stats.kills++;stats.switches+=Number(this.kind===3);
@@ -448,8 +454,8 @@ export class Drill {
   const up=!this.lesson?.trial&&(this.c.toggle?this.adsOn:u.aim);
   if(u.zoomTap&&!this.lesson&&(this.zoom>.32||up))this.switchOptic();
   if(u.pointer&&!this.trial){
-   const m=.00148*this.c.mouse*.01/this.lens.ratio(this.zoom);
-   this.yaw=normal(this.yaw+u.pointer.x*m);this.pitch=clamp(this.pitch-u.pointer.y*m,-1.49,1.49);
+   const m=.00148*this.c.mouse*.01*mix(1,this.c.mouseAds*.01,this.zoom)/this.lens.ratio(this.zoom);
+   this.yaw=normal(this.yaw+u.pointer.x*m);this.pitch=clamp(this.pitch-u.pointer.y*m*(this.c.mouseInvert?-1:1),-1.49,1.49);
   }
   const count=Math.max(1,Math.ceil(Math.min(.067,dt)*240)),step=Math.min(.067,dt)/count;
   for(let i=0;i<count;i++){
@@ -476,7 +482,7 @@ export class Drill {
     this.yaw=normal(this.yaw-this.recoilX*v);this.pitch=clamp(this.pitch-this.recoilY*v,-1.49,1.49);
     this.recoilX*=1-v;this.recoilY*=1-v;
    }
-   this.shootTick(u,step);this.bullets(step);
+   this.shootTick(u,step,i===0);this.bullets(step);
    this.elapsedChart+=step;
    if(this.elapsedChart>=2){
     this.history.push(this.stats.damage-this.lastPoints);this.lastPoints=this.stats.damage;

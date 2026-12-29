@@ -6,7 +6,7 @@ import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRout
 import {cutoff} from './contact.js';
 import {Playback,cloneSegment,segmentStats} from './debrief.js';
 import {Sound,Hud,clock} from './hud.js';
-import {levels,caps,key,button,configPage,display,sections,meter,timing,mapping,fmt,blocked,describe,shownValue} from './settings.js';
+import {levels,caps,key,button,configPage,display,sections,meter,visibleSettings,syncRow,valueStep,tabOrder,numericFactor,timing,mapping,fmt,blocked,describe,shownValue} from './settings.js';
 import {matchResolution,groups,resolution,ratios,compatible,allowed,zoomRatio,fov43,opticScalar,scopeIndex} from './sights.js';
 import {weaponFor,loadPath,tunedPaths} from './armory.js';
 import {Locker,stepped,keep,carry,steady,signature} from './loadout.js';
@@ -26,7 +26,7 @@ function save(k,v){
  catch{toast('本机存储空间不足，这次修改只在当前窗口有效。');return false}
 }
 const incoming=read('config',{}),config=sanitize(incoming),sound=new Sound(),input=new Input(),hud=new Hud($('#hud'));
-sound.volume=config.volume;
+sound.configure(config);
 let locker=new Locker(config,read('equipment',null)),workshop;
 const personal=read('paths',null);
 if(personal&&typeof personal==='object')for(const [k,path] of Object.entries(personal))loadPath(k,path);
@@ -56,7 +56,7 @@ function commit(){
  save('config',value);save('equipment',locker.snapshot());
 }
 function changed(k){
- sound.volume=config.volume;
+ sound.configure(config);
  if(['quality','dynamic','fps','all','aspect','res','fit','body','outfit'].includes(k)){resize=true;dynamic=1}
  if(k==='device'||k==='all')send('slot'+(config.device===5?0:config.device));
  if(k==='all')offsets();
@@ -85,10 +85,12 @@ function vent(){
 }
 function screen(name,body='',index=0){
  if(film){film.close();film=null}
- const old=active();view=name;document.body.dataset.view=name;
+ if(view==='settings'&&document.querySelector('.controlDesk[data-screen="9"]'))sound.leaveMonitor();
+ resetPoint();const old=active();view=name;document.body.dataset.view=name;
  ui.innerHTML=body;nav=index;
  if(!active()){stopRumble();vent();if(name!=='pause'&&name!=='recap')hud.clear()}
  if(active()!==old){
+  sound.quiet(true);
   send(active()?'fast':'idle');resize=true;dynamic=1;frameInfo=performance.now();frames=0;pulseAt=0;fps=0;
  }
  background=-800;nextAxis=performance.now()+235;
@@ -102,6 +104,7 @@ function focus(n,snap=false){
  if(snap)els[nav]?.scrollIntoView({block:'nearest'});
 }
 function home(f=0){
+ parents.length=0;scopeLayer=-1;
  reviewCache=null;lastRound=null;lap=[];
  runSettings=false;game=null;center=null;turn=null;modal=null;again=0;
  const c=config,d=drills[c.drill],best=history.filter(h=>h.drill===c.drill&&h.duration===lengths[c.duration]&&h.gun===c.weapon&&h.tier===c.level&&h.secs>=h.duration&&h.kind===signature(c)).reduce((n,h)=>Math.max(n,h.score),0);
@@ -114,7 +117,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.4</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.5</span></div>
  </section>`,f);
  choose(f);
 }
@@ -138,19 +141,92 @@ function set(k,v){
  if(k==='drill')locker.follow(config,drills[config.drill][4]);
  if(k==='vibrate'&&config.vibrate>0)rumble(1,true);
  changed(k);
- if(view==='settings')updateRows();
+ if(view==='settings'&&k==='wideSettings'){
+  const top=$('.tabs').scrollTop;
+  settings();$('.tabs').scrollTop=top;
+  $('.tabs .active')?.scrollIntoView({block:'nearest'});
+ }else if(view==='settings')updateRows();
 }
+let scopeLayer=-1,rowsNow=[],parents=[],point=null;
 function hint(){
- const el=$('#notice'),item=sections[tab][2][line];
- if(el&&item)el.textContent=describe(config,item[0])||sections[tab][1];
+ const el=$('#notice'),item=rowsNow[line];
+ if(!el||!item)return;
+ const [k,name]=item;
+ $('#fieldName').textContent=name.replace(/…$/,'');
+ const msg=describe(config,k)||sections[tab][1];
+ el.textContent=msg;
 }
 function selectRow(index,snap=true){
  const rows=all('#ui [data-row]');
  if(!rows.length)return;
- line=(index+rows.length)%rows.length;
+ line=tab===3&&!config.alc?0:(index+rows.length)%rows.length;
  rows.forEach((b,i)=>{b.classList.toggle('active',i===line);b.classList.toggle('navFocus',i===line)});
  hint();if(snap)rows[line].scrollIntoView({block:'nearest'});
 }
+function resetPoint(){
+ if(!point)return;
+ const v=$('#padPointer');if(v)v.hidden=true;
+ point.hot?.classList.remove('pointerHot');
+ point=null;
+}
+function cursorStep(dt,btn){
+ if(view!=='settings'||!p.source||!$('#padPointer')){resetPoint();return false}
+ const x=p.rx,y=p.ry,m=Math.hypot(x,y);
+ if(m<=.22&&!point)return false;
+ if(m>.22){
+  const px=innerHeight*.94*clamp((m-.22)/.78,0,1)**1.44*config.pointerSpeed*.02*Math.min(dt,.05);
+  if(!point){
+    const rect=$('.tabs .active')?.getBoundingClientRect();
+    point=rect?{x:rect.left+rect.width*.69,y:rect.top+rect.height*.5}:{x:innerWidth*.5,y:innerHeight*.5};
+   }
+  point.x=clamp(point.x+px*x/m,1,innerWidth-2);point.y=clamp(point.y-px*y/m,1,innerHeight-2);
+  const v=$('#padPointer');v.hidden=false;v.style.left=point.x+'px';v.style.top=point.y+'px';
+  const area=$('.tabs'),rect=area.getBoundingClientRect();
+  if(point.x>rect.left&&point.x<rect.right){
+   if(point.y>=rect.bottom-10&&y<-.4)area.scrollTop+=px*.7;
+   else if(point.y<=rect.top+10&&y>.4)area.scrollTop-=px*.7;
+  }
+ }
+ const target=document.elementFromPoint(point.x,point.y);
+ const row=target?.closest('[data-row]'),button=target?.closest('button'),slider=target?.closest('[data-slider]');
+ if(row&&line!==+row.dataset.row)selectRow(+row.dataset.row,false);
+ const hot=button??slider?.parentElement;
+ if(hot!==point.hot){point.hot?.classList.remove('pointerHot');hot?.classList.add('pointerHot');point.hot=hot}
+ if(slider&&!slider.disabled&&(btn&B.a||p.buttons&B.a)){
+  const a=slider.getBoundingClientRect(),k=slider.dataset.slider,[min,max]=bounds[k];
+  const step=valueStep(k);
+  const v=clamp(Math.round((point.x-a.left)/a.width*(max-min)/step)*step+min,min,max);
+  if(config[k]!==v)set(k,v);
+  return true;
+ }
+ if(btn&B.a){
+  if(button?.dataset.cmd&&!button.disabled){sound.open();command(button.dataset.cmd)}
+  else if(row?.dataset.setting&&fmtCycle(row.dataset.setting))moveChoice(row.dataset.setting,1);
+  return true;
+ }
+ return false;
+}
+function levelEdit(k){
+ if(!Object.hasOwn(bounds,k)||blocked(k,config))return;
+ const factor=numericFactor(k),[a,b]=bounds[k],title=rowsNow.find(([name])=>name===k)?.[1]||'设置数值';
+ const n=config[k]/factor;
+ dialog(title,'输入 '+a/factor+' 到 '+b/factor+' 之间的数值。',[['setnumber:'+k,'应用','A',true],['back','取消','B']],
+ `<div class="inline" id="directValue"><button data-cmd="delta:down" aria-label="减少">−</button><input type="number" data-bind="${k}" min="${a/factor}" max="${b/factor}" step="${1/factor}" value="${n}" aria-label="${title}"><button data-cmd="delta:up" aria-label="增加">＋</button></div>`,'settings');
+ const box=$('#directValue input');box.focus();box.select();
+}
+function inputStep(dir,boost=false){
+ const input=$('#directValue input');if(!input)return;
+ const k=input.dataset.bind,f=numericFactor(k);
+ input.value=clamp(Math.round(+input.value*f)+dir*(boost?10:1),...bounds[k])/f;
+}
+function putNumber(k){
+ const input=$('#directValue input');if(!input||input.dataset.bind!==k)return;
+ const f=numericFactor(k),z=+input.value*f;
+ if(!input.value||!Number.isFinite(z)||z<bounds[k][0]||z>bounds[k][1]||Math.abs(z-Math.round(z))>1e-6){toast('请核对范围和小数位数。');return}
+ set(k,Math.round(z));settings();
+}
+
+
 const directions=['瞄准','开火','跳跃','蹲下 / 滑铲','换弹','换枪','冲刺 / 开镜切倍率','近战攻击','切换射击模式'];
 function setupWizard(){
  if(!p.source){toast('请先连接手柄，也可以逐项修改按键。');return}
@@ -182,21 +258,27 @@ function readBind(){
  if(i!==-1){toast('这个键已经用于'+directions[i]+'，请换一个键。');return}
  wizard.buttons.push(down[0]);wizardStep();
 }
-function settings(t=tab,n=line){
- wizard=null;
- modal=null;center=null;turn=null;
+function settings(t=tab,n=line,bank=t===4?scopeLayer:-1){
+ wizard=null;modal=null;center=null;turn=null;
  tab=(t+sections.length)%sections.length;
- screen('settings',configPage(config,tab,runSettings));
- selectRow(n,n>0);meter(config,p,input.step);
- $('.rail .on')?.scrollIntoView({block:'nearest'});
+ scopeLayer=tab===4?bank:-1;
+ rowsNow=visibleSettings(tab,scopeLayer);
+ screen('settings',configPage(config,tab,runSettings,scopeLayer));
+ selectRow(n,n>0);meter(config,p,input.step,sound);
+ $('.rail .on')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function moveTo(t,n=0,bank=-1){
+ parents.length=0;
+ settings(t,n,bank);
 }
 function updateRows(){
  for(const row of all('#ui [data-setting]')){
-  const k=row.dataset.setting,lock=blocked(k,config);
-  const v=shownValue(k,config);row.querySelector('.value').textContent=display(k,v,config);
-  row.classList.toggle('locked',!!lock);row.setAttribute('aria-disabled',!!lock);
-  const r=row.querySelector('input');if(r){r.value=v;r.disabled=!!lock}
+  const k=row.dataset.setting;
+  syncRow(row,k,shownValue(k,config),config);
  }
+ const root=$('.controlDesk');
+ if(root)root.dataset.closed=String(tab===3&&!config.alc);
+ if(tab===3&&!config.alc)selectRow(0);
  hint();
 }
 function dialog(title,desc,items,detail='',back='home',idx=0){
@@ -688,7 +770,12 @@ function back(){
  if(view==='binding'){settings();toast('未修改按键方案');return}
  if(view==='armory'||view==='trace'){workshop.back();return}
  if(view==='home'){command('quit');return}
- if(view==='settings'){if(runSettings)pause(peeled());else home();return}
+ if(view==='settings'){
+  const parent=parents.pop();
+  if(parent){settings(...parent);return}
+  if(scopeLayer!==-1){settings(4,0,-1);return}
+  if(runSettings)pause(peeled());else home();return;
+ }
  if(view==='dialog'||view==='list'){
   const dest=modal?.back;center=null;turn=null;preview=null;
   if(dest==='settings')settings();
@@ -711,6 +798,11 @@ function command(cmd){
  const [op,value]=cmd.split(':'),i=Number(value);
  again=0;
  switch(op){
+ case 'listen':{
+  const audible=sound.audition(value,weaponFor(config));
+  toast(audible?(value==='foot'?config.mono?'五步 · 单声道':'脚步 · 从左到右':value==='gun'?'试听 · '+weaponFor(config).name:'护盾、破盾、身体、头部、击倒'):'请检查主音量和分项音量');
+  break;
+ }
  case 'full':send('full');break;
  case 'quit':
   dialog('退出脉场？',game?'退出后，未结算的本轮进度将丢失。':'手感设置和已保存的训练记录会保留。',[['back','先不退出','B',true],['close','退出程序']],'',view);break;
@@ -718,11 +810,20 @@ function command(cmd){
  case 'home':home();break;case 'back':back();break;
  case 'start':begin();break;case 'repeat':begin(true);break;
  case 'pause':pause();break;case 'finish':finish();break;case 'resume':resume();break;
- case 'settings':runSettings=view==='pause';settings();break;
- case 'tab':settings(i,0);break;
+ case 'settings':runSettings=view==='pause';moveTo(tab,scopeLayer<0?line:0);break;
+ case 'tab':moveTo(i);break;
+ case 'branch':parents.push([tab,line,scopeLayer]);settings(i,0,-1);break;
  case 'scopes':
-  settings(4,sections[4][2].findIndex(([k])=>k===(i?'useOptic':'standardOptic')));
-  all('.tabs .lensbank')[i]?.scrollIntoView({block:'start'});break;
+  if(scopeLayer<0)parents.push([tab,line,scopeLayer]);
+  settings(4,i?0:2,i?1:0);break;
+ case 'pick':set(value,Number(cmd.split(':')[2]));break;
+ case 'wideSettings':{
+   if(view!=='settings')break;
+   set('wideSettings',1-config.wideSettings);break;
+  }
+ case 'number':levelEdit(value);break;
+ case 'setnumber':putNumber(value);break;
+ case 'delta':inputStep(value==='up'?1:-1);break;
  case 'audit':audit();break;
  case 'school':manualOnly=false;lap=[];school();break;
  case 'lesson':if(view==='school'&&i>=0&&i<courses.length)school(i);break;
@@ -797,7 +898,7 @@ function command(cmd){
  case 'import':settings(0,0);send('profile');break;
  case 'next':case 'prev':
   if(view==='home'||fmtCycle(value))moveChoice(value,op==='next'?1:-1);
-  else set(value,config[value]+(op==='next'?1:-1));
+  else set(value,config[value]+(op==='next'?1:-1)*valueStep(value));
   break;
  case 'drill':set('drill',i);home();break;
  case 'help':help();break;case 'profile':send('profile');break;
@@ -830,7 +931,7 @@ function command(cmd){
   history=history.filter(h=>h!==summary);save('history',history);command('backlist');break;
  }
 }
-const fmtCycle=k=>!!fmt[k]||bounds[k]?.[1]===1;
+const fmtCycle=k=>!!fmt[k]||bounds[k]?.[1]===1||k==='vibrate';
 const navKeys={ArrowLeft:B.left,ArrowRight:B.right,ArrowUp:B.up,ArrowDown:B.down,Enter:B.a,Space:B.a,Escape:B.b,KeyQ:B.lb,KeyE:B.rb,KeyY:B.y,KeyX:B.x,KeyH:B.back,KeyG:B.ls,KeyT:B.rs};
 function navigate(k,boost=false){
  if(!k)return;
@@ -882,19 +983,22 @@ function navigate(k,boost=false){
   if(side||(h&&!nav)){command('drill:'+((config.drill+(side||h)+6)%6));return}
   if(h&&nav)moveChoice(quick[nav-1][0],h);
  }else if(view==='settings'){
-  if(side){settings(tab+side,0);return}
+  if(k&B.y){command('wideSettings');return}
+  if(side){moveTo(tabOrder[(tabOrder.indexOf(tab)+side+tabOrder.length)%tabOrder.length]);return}
   if(axis){selectRow(line+axis);return}
-  const name=sections[tab][2][line][0];
+  const name=rowsNow[line][0];
   if(name[0]==='@'){if(confirm)command(name.slice(1));return}
   if((h||confirm)&&blocked(name,config)){toast(blocked(name,config));return}
   if(h||confirm){
    if(fmtCycle(name))moveChoice(name,h||1);
-   else if(h)set(name,config[name]+h*(boost?10:1));
+   else if(h)set(name,config[name]+h*valueStep(name)*(boost?10:1));
+   else levelEdit(name);
   }
  }else if(view==='list'){
   if(axis||side)listFocus(listIndex+(axis||side*6));
   if(confirm)command('review:'+listIndex);
  }else{
+  if($('#directValue')&&h){inputStep(h,boost);return}
   if(film){
    if(k&B.x){film.browse();return}
    if(k&B.y){film.flip();return}
@@ -919,7 +1023,7 @@ function navigate(k,boost=false){
   }
  }
 }
-function menuInput(){
+function menuInput(dt){
  if(view==='binding'){readBind();return}
  if(view==='dialog'&&wizard&&!wizard.released){if(!p.buttons&&!p.edge)wizard.released=true;lastAxis=0;return}
  const b=p.buttons,e=p.edge;
@@ -932,6 +1036,10 @@ function menuInput(){
   edge=dir;if(dir===lastAxis)nextAxis=now+(now-axisStart>1100?57:104);
  }
  lastAxis=dir;
+ if(view==='settings'){
+  if(dir||edge&~B.a)resetPoint();
+  else if(cursorStep(dt,edge))return;
+ }
  if(edge)navigate(edge,!!(b&B.rt));
 }
 function lock(){
@@ -940,6 +1048,7 @@ function lock(){
  }
 }
 function loseFocus(){
+ sound.quiet();
  if(view==='film3'&&reviewCache.player.playing)reviewCache.player.togglePlay();
  film?.interrupt();stopRumble();vent();again=0;
  if(view==='binding'){settings();toast('录入中断，未改动原方案。')}
@@ -948,12 +1057,23 @@ function loseFocus(){
 }
 function bindings(){
  document.body.classList.add('mouse');
+ document.addEventListener('pointermove',e=>{
+  if(view!=='settings'||!e.isTrusted)return;
+  resetPoint();
+  const item=e.target.closest('[data-row]');
+  if(item&&+item.dataset.row!==line&&!e.buttons)selectRow(+item.dataset.row,false);
+ });
+ document.addEventListener('focusin',e=>{
+  if(view!=='settings')return;
+  const item=e.target.closest('[data-row]');
+  if(item&&+item.dataset.row!==line)selectRow(+item.dataset.row,false);
+ });
  document.addEventListener('click',e=>{
   const button=e.target.closest('button[data-cmd]');
   if(!button||button.disabled)return;
   const row=button.closest('[data-row]');if(row)selectRow(+row.dataset.row,false);
   document.body.classList.add('mouse');
-  sound.open();command(button.dataset.cmd);
+  sound.open();if(!button.dataset.cmd.startsWith('listen:'))sound.play({kind:'click'});command(button.dataset.cmd);
   if(!p.source)lock();
  });
  document.addEventListener('contextmenu',e=>{
@@ -973,6 +1093,7 @@ function bindings(){
  window.addEventListener('keydown',e=>{
   if(e.code==='F11'){e.preventDefault();if(!e.repeat)send('full');return}
   if(e.target.type==='number'&&e.code!=='Escape'&&e.code!=='Enter')return;
+  if(view==='settings'&&e.code.startsWith('Arrow')&&e.target.type!=='range')resetPoint();
   if(e.altKey||e.metaKey)return;
   if(!active()){
    if(e.code==='Tab')return;
@@ -1044,8 +1165,8 @@ function frame(stamp){
   if(p.edge&B.start){pause();return}
   if(p.edge&B.back)resetAngle();
  }else{
-  menuInput();
-  if(view==='settings'&&now-meterAt>32){meterAt=now;meter(config,p,input.step)}
+  menuInput(dt);
+  if(view==='settings'&&!config.wideSettings&&now-meterAt>32){meterAt=now;meter(config,p,input.step,sound)}
   if(center)sampleCenter();
   if(again&&view==='recap'){
    if(now<again)$('#nextTime').textContent=Math.ceil((again-now)/1000)+' 秒后自动再练';
@@ -1053,7 +1174,7 @@ function frame(stamp){
   }
  }
  if(!active()){
-  if(film)return;
+  if(film||view==='settings')return;
   if(view==='film3'){reviewCache.player.tick(dt);return}
   if(view==='armory'||view==='trace'){workshop.refresh(p.rx,dt);return}
   if(now-background>=(view==='home'?1000/24:125)){
@@ -1070,10 +1191,11 @@ function frame(stamp){
  }else if(view==='run'){
   const mouse=!!(mx||my||held.has('Mouse0')||held.has('Mouse2')||pressed.has('Mouse0')||pressed.has('Mouse2')||document.pointerLockElement&&!p.source);
   advanceInput(game,input,p,dt,held,pressed,mx,my,mouse);
+  sound.motion(game);
   for(const e of game.fx){
    if(e.kind==='hit'||e.kind==='down'){hud.accept(e,game);arena.impact(e)}
    if(e.kind==='fire'&&!mouse)rumble(e.gain||.5);
-   sound.play(e);
+   sound.play(e,game);
   }
   game.fx.length=0;
   if(game.done){finish();return}
