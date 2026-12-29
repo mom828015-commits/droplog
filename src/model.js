@@ -51,12 +51,20 @@ const mixItems=[
 const mixMaps=mixItems.map(x=>x[0]+' · '+x[1]);
 const modeMaps=m=>m===3?mixMaps:maps;
 const recordMaps=[...maps,...mixMaps];
-const presets=[
+const earlyTables=[
  {order:maps.slice(0,3),mins:270,start:Date.parse('2026-12-12T01:30Z')},
  {order:maps.slice(0,3),mins:90,start:Date.parse('2026-12-12T01:30Z')},
  {order:[maps[4],maps[1],maps[2]],mins:90,start:Date.parse('2026-12-12T15:00Z')},
  {order:mixMaps,mins:15,start:Date.parse('2026-12-12T17:45Z')},
  {order:maps.slice(0,3),mins:270,start:Date.parse('2026-12-12T13:30Z')}
+];
+// 12 月 29 日的公开轮换表。远端缓存和个人排期优先，过期后停止推算。
+const presets=[
+ {order:[maps[1],maps[3],maps[0]],mins:270,start:Date.parse('2026-12-29T10:30Z')},
+ {order:[maps[3],maps[0],maps[1]],mins:90,start:Date.parse('2026-12-29T13:30Z')},
+ {order:[maps[1],maps[2],maps[4]],mins:90,start:Date.parse('2026-12-29T13:30Z')},
+ {order:[...mixMaps.slice(6),...mixMaps.slice(0,6)],mins:15,start:Date.parse('2026-12-29T14:00Z')},
+ {order:maps.slice(0,3),mins:270,start:Date.parse('2026-12-29T10:30Z')}
 ];
 const expires=Date.parse('2027-01-05T18:00Z');
 const pad=n=>String(n).padStart(2,'0');
@@ -77,7 +85,7 @@ function slot(cfg,mode,t=Date.now(),offset=0){
    return row&&(!season.end||row.start<season.end||remote.stamp>=season.end)?{...row,via:remote.via,online:true,custom:false,stale:false}:{stale:true,map:'',start:0,end:0};
   }
  }
- const spec=custom||presets[mode],len=spec.mins*60000,k=Math.floor((t-spec.start)/len)+offset,n=spec.order.length;
+ const spec=custom||(t<presets[mode].start?earlyTables:presets)[mode],len=spec.mins*60000,k=Math.floor((t-spec.start)/len)+offset,n=spec.order.length;
  const start=spec.start+k*len;
  const limit=custom?season.end:Math.min(expires,season.end||Infinity);
  const stale=!!(limit&&(t>=limit||start>=limit))||!custom&&(season.id!==31||t<Date.parse(mode>=2?'2026-12-01T18:00Z':'2026-11-25T18:00Z'));

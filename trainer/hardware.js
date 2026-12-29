@@ -15,7 +15,7 @@ const parts=[
  [.362,.051,.094,0xeba339,4,1],[.415,.052,.073,0xc15448,2,2],[.406,.055,.103,0xa6bd7c,6,1],[.411,.047,.098,0x44bcbb,7,4],
  [.604,.067,.22,0x7cbd93,7,5],[.618,.071,.17,0xdf6546,6,4],[.597,.066,.22,0xbb843c,5,5],[.632,.066,.253,0xc4c4b9,2,5],
  [.579,.047,.176,0x778d9b,2,2],[.629,.066,.215,0x40b2b3,7,4],[.572,.043,.276,0xb66742,5,0],[.362,.046,.121,0x50b1c8,6,0],
- [.678,.049,.298,0x85896b,2,2],[.724,.052,.35,0x8894d3,3,1],[.698,.071,.226,0x46d4c3,7,4],[.739,.068,.394,0xcb6135,5,3],
+ [.678,.049,.298,0xcfced4,2,2],[.724,.052,.35,0x8894d3,3,1],[.698,.071,.226,0x46d4c3,7,4],[.739,.068,.394,0xcb6135,5,3],
  [.434,.054,.172,0xf4b943,1,5],[.516,.073,.153,0xea6947,4,0],[.25,.05,.081,0xc57046,4,1],[.229,.036,.044,0x77a9bc,1,1],[.262,.04,.056,0x7b9bc3,7,1]
 ];
 export const chassis=parts;
@@ -28,7 +28,7 @@ function limb(p,c,x,y,z,X,Y,Z,r,R){
  const q=cylinder(p,c,(x+X)/2,(y+Y)/2,(z+Z)/2,R,r,v.length(),12);
  q.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());return q;
 }
-function gauntlet(parent,x,y,z,forward=false,off=false){
+function gauntlet(parent,x,y,z,forward=false,off=false,gun=-1){
  const p=group(parent,x,y,z),s=off?-1:1;
  const v=forward?-1:s;
  limb(p,0x1c2a34,v*.137,-.296,.204,v*.019,-.023,0,.098,.058);
@@ -40,7 +40,12 @@ function gauntlet(parent,x,y,z,forward=false,off=false){
   limb(p,n===1?0xa69f93:0x252832,v*(.076+k*.58),-.092-k,.065+k*.53,v*(.079+k*.58),-.096-k,.067+k*.53,.073+k*.16,.073+k*.16);
  }
  if(forward){
-  const glove=0xbaa48b,patch=0x625147;
+  const glove=gun===5||gun===0?0x3c6073:0xb0a89f,patch=gun===5||gun===0?0x1a789c:0x67544f;
+  if(gun===5||gun===0){
+   for(let i=0;i<4;i++)panel(p,i===2?0x378fcc:0x284561,-.098,-.082+i*.014,.065,.022,.017,.084,.004,.42,.17,-.33);
+   limb(p,0x37474e,-.119,-.104,.081,-.104,-.093,.075,.064,.062);
+   limb(p,0xa2aab3,-.106,-.099,.079,-.105,-.09,.07,.065,.064);
+  }
   // Curved cuff, knuckle guards and tapered thumb on the support hand.
   limb(p,glove,-.132,-.116,.083,-.098,-.059,.051,.05,.041);
   limb(p,glove,-.098,-.059,.051,-.074,.031,.018,.041,.033);
@@ -61,8 +66,8 @@ function gauntlet(parent,x,y,z,forward=false,off=false){
  }
  panel(p,coal,forward?-.042:.027,.044,.031,.037,.046,.099,.011,-.32,-.17,-.19);
  if(forward){
-  panel(p,0xb5a393,-.084,-.047,.042,.019,.085,.112,.006,.31,.14,-.52);
-  panel(p,0x9b504b,-.094,-.037,.061,.006,.009,.07,.001,.31,.14,-.52,true);
+  panel(p,gun===5?0x328fca:0xb5a393,-.084,-.047,.042,.019,.085,.112,.006,.31,.14,-.52);
+  panel(p,gun===5?0x7cd9fb:0x9b504b,-.094,-.037,.061,.006,.009,.07,.001,.31,.14,-.52,true);
  }
  return merge(p,'suit');
 }
@@ -390,7 +395,7 @@ function ammunition(o){
 function playerHand(root,i,side){
  const o=group(root),r=receiver(o,i);
  const hand=gauntlet(o,0,-.237,-.175,false,side<0);
- const support=gauntlet(o,-.035,-.205,r.front*.75,true);support.visible=!r.small;
+ const support=gauntlet(o,-.035,-.205,r.front*.75,true,false,i);support.visible=!r.small;
  const flash=makeFlash(o,r);flash.visible=false;
  return {o,r,hand,support,flash,side,optic:-1,sight:null,instrument:i===5||i===13?ammunition(o):null};
 }
@@ -446,11 +451,11 @@ export class Viewmodel{
    // Frame calibration is separate from the world FOV and sensitivity.
    // Extra relief applies to hip fire only, tapering out before the final zoom.
    const relief=r.bow||w.dual?0:r.small?.028:.086-reach*.025;
-   const lift=r.bow?.079:r.small?.05:.034+reach*.015;
+   const lift=r.bow?.079:r.small?.05:w.gun===0?.031:.034+reach*.015;
    const y=w.dual?.098:.014+(lift+Math.min(.071,riser(op))*.72)*hip+riser(op)*s;
    const shake=recoil*(w.kind==='SG'||w.kind==='SR'||w.id==='wingman'?1.46:.82);
    const lower=w.dual?.071:0,near=mag[op]>=2&&op!==16||op===8;
-   const offsetX=w.dual?.17+.046*hip:r.bow?-.079+.268*hip:(r.small?.169:.160+.017*reach)*hip;
+   const offsetX=w.dual?.17+.046*hip:r.bow?-.079+.268*hip:(r.small?.169:(w.gun===0?.158:.160)+.017*reach)*hip;
    const distance=w.dual?.31:.168+.082*hip+relief*hip*hip+(near?.044:0)-(long?.194*s*s:0);
    const sway=(long?.0015:.0045)*s*(1-clamp((g.speedNow-5)/2,0,1));
    const lean=clamp(g.vx/6,-1,1);

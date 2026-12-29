@@ -14,7 +14,7 @@ export const fmt={
  toggle:hold,crouch:hold,stick:['默认','左撇子','经典布局','经典左撇子'],layout:['默认','进化 · 旧方案','肩键开火','肩键跳蹲','自定义','按键跳跃者','按键拳手','进化','忍者','右肩跳跃','掷弹兵 · 射击键'],
  quality:['省电','均衡','高清','超清'],fps:caps.map(v=>v?v+' FPS':'跟随显示器'),
  reticle:['动态','圆点','环形','十字'],accent:['薄荷绿','橙红','亮黄','玫红','本机准星'],modeTap:['按一下换弹','按住换弹'],
- device:['自动选择','XInput 1','XInput 2','XInput 3','XInput 4','标准 USB / 蓝牙'],
+ device:['自动选择','XInput 1','XInput 2','XInput 3','XInput 4','USB / 蓝牙'],
  triggerMode:['无','默认','中','高','最大','自定义'],baseDead:['无','小','大'],moveZone:['小','大','无','自定义'],
  wideSettings:['显示说明','整页列表'],mouseInvert:on,mix:['专注','均衡','轻声'],mono:on,dynamic:on,autoReload:on,autoNext:on,shotDisplay:on,useOptic:on,invert:['关闭','反转'],record:on,alc:on,targetComp:on,meleeComp:on,standardOptic:on,
  zoneModel:['2.2 跟随对照','三区 · 按档位'],compStyle:['PC · 0.30','主机训练','跨平台训练','轻量','自定义'],assistGuide:['关闭','显示范围','范围和读数'],grip:['标准','首发练习','空弹匣练习'],
@@ -82,7 +82,7 @@ export const sections=[
   ['@full','切换全屏'],['aspect','纵横比'],['res','分辨率'],['@resolution','输入自定义分辨率'],['fit','显示缩放'],['fov','视野（FOV）'],['fovType','视野数值来源'],['fps','帧率上限'],['quality','画面质量'],['dynamic','动态分辨率'],['reticle','准星形状'],['accent','准星颜色'],['mouse','鼠标速度'],['wideSettings','设置页布局'],['@tab:9','调整音频…']
  ]],
  ['音频','仅控制训练器音频。分项音量设为 0 时静音。',[
-  ['volume','主音量'],['mix','混音模式'],['mono','单声道音频'],
+  ['@soundBank','离线声源'],['volume','主音量'],['mix','混音模式'],['mono','单声道音频'],
   ['sfxGun','武器音量'],['sfxGear','换弹与开镜'],['@listen:gun','试听当前武器'],
   ['sfxHit','命中与破盾'],['@listen:hit','试听命中反馈'],
   ['sfxFoot','目标脚步声'],['sfxSelf','自身移动声'],['@listen:foot','试听左右脚步'],
@@ -217,15 +217,16 @@ const fieldHelp={
  mouseAds:'按比例调整鼠标开镜灵敏度，手柄 ADS 档位保持不变。',
  mouseInvert:'反转鼠标视角的垂直方向。手柄反转单独设置。',
  volume:'控制训练器总音量。0 为静音，系统音量保持不变。',
- mix:'专注模式优先保留近处目标脚步。均衡模式突出枪声，轻声模式降低整体响度。',
+ mix:'仅适用于训练音效。专注优先保留脚步，均衡突出枪声，轻声降低响度。',
  mono:'开启后左右声道输出相同。训练听声定位时请关闭。',
  sfxGun:'控制开火声和低弹量提示音。试听使用当前武器和射击模式。',
  sfxGear:'控制换弹、上膛、开镜、切换倍率和收枪的音量。',
  sfxFoot:'目标脚步音量随距离和方位变化。试听按从左到右的顺序播放。',
  sfxSelf:'控制自身脚步、起跳、落地和滑铲的音量。',
  sfxHit:'控制护盾命中、破盾、躯干命中、爆头和击倒提示音。',
- sfxMenu:'控制菜单操作、倒计时和训练结算提示音。',
- '@listen:foot':'模拟目标从左向右移动的五次落脚。单声道开启时左右声道相同。',
+ sfxMenu:'仅适用于训练音效。控制菜单、倒计时和结算提示音。',
+ '@soundBank':'按事件导入本机 WAV，缺失时静音。也可手动启用脉场训练音效。',
+ '@listen:foot':'按顺序试听可用的脚步声。单声道开启时左右声道相同。',
  '@listen:hit':'按护盾命中、破盾、躯干命中、爆头和击倒的顺序播放。'
 };
 export function describe(c,k){
@@ -388,10 +389,10 @@ function monitorPage(c,sound,ctx){
  const speaker=c.mono?'单声道':'立体声',rate=sound?.ac?.sampleRate;
  const reading=document.getElementById('reading');
  const keys=document.getElementById('keys');
- const method=c.volume===0?'静音':speaker+'　'+(rate?(rate/1000)+' kHz':'等待试听');
+ const method=sound?.personalOnly&&c.volume?'本机原声 · '+sound.local.size+' 项':c.volume===0?'静音':speaker+'　'+(rate?(rate/1000)+' kHz':'等待试听');
  if(reading.textContent!==method){
   reading.textContent=method;
-  keys.textContent='仅显示训练器输出电平。脚步试听方向为从左到右。';
+  keys.textContent=sound?.personalOnly?'未导入的声音静音。选择「离线声源」管理文件。':'脉场训练音效 · 脚步试听从左到右。';
  }
  const stripe=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
  const label=(s,x,y,color='#a6b7bf',align='left')=>{
@@ -499,4 +500,17 @@ export function timing(c,ads,turns,ms){
  const rate=360000*turns/Math.max(100,ms);
  const factor=Math.round(rate*c[key]/Math.max(.0001,speed)),scale=clamp(factor,...bounds[key]);
  return {key,scale,capped:scale!==factor,rate,percent:ads?scale/10:scale};
+}
+
+// XInput may arrive through a native path. Let the focused browser observe
+// the same physical press when a file dialog needs transient activation.
+export function pickFile(input,onBlocked){
+ try{
+  if(navigator.userActivation?.isActive===false){
+   try{navigator.getGamepads?.()}catch{}
+  }
+  if(typeof input.showPicker==='function')input.showPicker();
+  else if(navigator.userActivation?.isActive===false)throw Error('activation');
+  else input.click();
+ }catch{onBlocked('请用鼠标点击文件选择按钮，或按回车确认。')}
 }

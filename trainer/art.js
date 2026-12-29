@@ -108,6 +108,10 @@ function finishMaterial(kind){
  const field=kind==='field',stone=kind==='stone',suit=kind==='suit',gear=kind==='alloy';
  const m=new T.MeshPhongMaterial({vertexColors:true,specular:gear?0x8f8778:suit?0x474446:stone?0x292529:0x353435,
   shininess:gear?46:suit?24:11,map:details(stone?'basalt':field?'paving':'alloy')});
+ if(gear||suit){
+  m.normalMap=details(gear?'brushed':'leather');
+  m.normalScale.setScalar(gear?.83:.44);
+ }
  m.customProgramCacheKey=()=>kind;
  m.onBeforeCompile=shader=>{
   if(gear)shader.uniforms.panorama={value:details('day')};
@@ -145,7 +149,20 @@ function finishMaterial(kind){
     vec3 reflected=texture2D(panorama,skyUV,3.7).rgb;
     vec3 bounce=mix(vec3(.184,.142,.123),reflected,smoothstep(-.25,.06,worldRay.y));
     float hard=clamp(length(diffuseColor.rgb)*1.55,.18,.90);
+    // Select the warm alloy in linear colour. A narrow key and a wide
+    // ground band give the bevels depth without extra render passes.
+    float gilded=smoothstep(.065,.245,diffuseColor.r-diffuseColor.b)*
+      smoothstep(.033,.17,diffuseColor.g-diffuseColor.b)*
+      (1.-smoothstep(.44,.74,diffuseColor.r-diffuseColor.g));
+    float crown=dot(reflectDir,vec3(-.37,.88,.285));
+    float strip=1.-smoothstep(.014,.064,abs(crown-.395));
+    float tint=clamp(.52+.55*reflectDir.y,.0,1.);
+    vec3 warm=mix(vec3(.18,.078,.028),vec3(1.,.77,.39),tint);
+    vec3 glintTint=vec3(1.,.88,.65)*(strip*.97+glint*.52+edge*.64);
+    vec3 metalCoat=diffuseColor.rgb*(.27+.94*patina)+warm*.32+glintTint;
+    metalCoat*=.42+.74*smoothstep(-.2,.34,crown)+.50*edge;
     outgoingLight=outgoingLight*(.60+.36*roughness)+(.042+finish*.68+diffuseColor.rgb*.74)*bounce*(.39+edge+glint*.7)*hard;
+    outgoingLight=mix(outgoingLight,metalCoat,gilded*.88);
     `:''}
     #include <opaque_fragment>
    `);

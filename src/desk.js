@@ -26,7 +26,7 @@ function deskHeader(){
  if(tab===0){
   $('#title').textContent='首页';
   $('#sub').textContent=dayLabel();
-  $('#actions').innerHTML=`${real?'':accSwitchButton(true)}${btn('beta-trainer','手柄练枪','target','soft sm openPractice','','打开脉场 2.5.1 · 手柄设置与专项训练')}${btn('desk-tray','','tray','icon','','缩到系统托盘')}${btn('desk-prefs','','tune','icon','','设置与更新')}`;
+  $('#actions').innerHTML=`${real?'':accSwitchButton(true)}${btn('beta-trainer','手柄练枪','target','soft sm openPractice','','打开脉场 2.6.0 · 离线练习、Apex 靶场与录像复盘')}${btn('desk-tray','','tray','icon','','缩到系统托盘')}${btn('desk-prefs','','tune','icon','','设置与更新')}`;
  }
  const hero=$('#deskLive');if(hero)paintSession();
  if(tab===7||tab===11){

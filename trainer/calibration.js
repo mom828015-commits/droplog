@@ -179,7 +179,7 @@ export class Sweep {
 // No File or object URL leaves this dialog. Video is muted and only the
 // selected few seconds are decoded. The app stores a scalar on confirmation.
 import {steady} from './loadout.js';
-import {timing} from './settings.js';
+import {timing,pickFile} from './settings.js';
 const clock=t=>{const ticks=Math.round(t*100);return Math.floor(ticks/6000)+':'+(ticks%6000/100).toFixed(2).padStart(5,'0')};
 export function clipView(){
  return `<div id="clipReview">
@@ -223,7 +223,7 @@ export class ClipReview {
  flip(){
   this.stop();this.ads=!this.ads;this.mode();
  }
- browse(){this.input.click()}
+ browse(){pickFile(this.input,s=>this.write(s))}
  stop(rewind=true){
   this.token++;
   this.video.onended=null;this.video.pause();

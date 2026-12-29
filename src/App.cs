@@ -15,10 +15,10 @@ using Microsoft.Web.WebView2.Core;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("跃点 · Apex 英雄助手")]
 [assembly: AssemblyDescription("纸鹤手记 | Windows x64 | 玩家自制的本地战绩记录与复盘工具")]
-[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.11")]
-[assembly: AssemblyVersion("5.4.11.0")]
-[assembly: AssemblyFileVersion("5.4.11.0")]
-[assembly: AssemblyInformationalVersion("5.4.11")]
+[assembly: AssemblyProduct("跃点 / DROPLOG 5.4.12")]
+[assembly: AssemblyVersion("5.4.12.0")]
+[assembly: AssemblyFileVersion("5.4.12.0")]
+[assembly: AssemblyInformationalVersion("5.4.12")]
 
 static class Entry {
     internal static byte[] Asset(string name) {
@@ -115,7 +115,7 @@ partial class Dashboard:Form {
     void StopWatching(){
         var old=capture;capture=null;
         if(old!=null)old.Dispose();
-        Text="跃点   /   DROPLOG     ·     5.4.11 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.12 内测版";
     }
     void OnUI(Action act){
         if(IsDisposed||!IsHandleCreated)return;
@@ -378,7 +378,7 @@ partial class Dashboard:Form {
         }catch{}
     }
     public Dashboard() {
-        Text="跃点   /   DROPLOG     ·     5.4.11 内测版";
+        Text="跃点   /   DROPLOG     ·     5.4.12 内测版";
         BackColor=Color.FromArgb(14,18,26);
         StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);

@@ -299,6 +299,16 @@ function smoothHood(p,heavy,light,accent){
   panel(m,accent,0,.183,-.114,.077,.049,.047,.01);
  }
  fieldMask(m,heavy,light,accent);
+ if(accent===0xf7c158){
+  // Split ceramic brow, cheek sockets and visor frame of the purple training suit.
+  for(const k of [-1,1]){
+   pipe(m,accent,[[.012*k,.128,.126],[.072*k,.113,.121],[.111*k,.066,.08],[.108*k,.015,.094],[.076*k,-.028,.112]],.008,false,11);
+   rod(m,0x8755bf,[k*.097,.055,.117],[k*.074,-.025,.124],.018,.015);
+   panel(m,0xe9d5af,k*.075,-.024,.124,.029,.016,.02,.003,0,k*.32,k*.42);
+  }
+  panel(m,0x51416d,0,.145,.073,.037,.024,.102,.006,-.3);
+  panel(m,0xffe1a4,0,.155,.111,.037,.006,.031,.001,-.31);
+ }
  // Keep the smooth surfaces separate from the flat seams.
  const detail=group(m);for(const child of [...m.children])if(child.isMesh)detail.add(child);bake(detail);
  return m;
@@ -437,7 +447,7 @@ export function createSuit(scene,id,armor=0){
  });
  // The purple practice suit changes the palette, never the joint radii.
  if(gold){
-  material.color.setHex(0x9055cf);
+  material.color.setHex(0x915ccd);
   const pigments=new Map([[white,0x7342aa],[pearl,0xac64e4],[pale,0xf3ca72],
    [gunmetal,0x422965],[metal,0x564670],[dark,0x251d45],[coal,0x211e39]]);
   const tmp=new T.Color();

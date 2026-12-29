@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.11 -ValidateOnly -Version 5.4.11
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.12 -ValidateOnly -Version 5.4.12
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -117,14 +117,15 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.11 随附离线手柄训练器脉场 2.5.1。原有按键和个人训练方案保持不变。
+          跃点 5.4.12 随附脉场 2.6.0。原有手柄按键与训练方案保留。
 
-          - 逐局 RP 区分局中暂存、待核对和已确认状态。点击分数可核对结算净分。
-          - 账号页分开说明本机档案和客户端登录。录像页列出片段判定、声音来源和保存限制。
-          - 修复领航室排位战报文字与卡片底色冲突。数据管理和反馈报告显示当前版本。
-          - 脉场补全 175 项设置说明，显示可用条件和参数单位。横移样本不足时不再判定弱侧。
+          - 进入「手柄练枪」，按 LT 或 F6 选 Apex 靶场项目。确认启动后手动进靶场，脉场退出。按 A 仍可在离线场练习。
+          - 靶场打开动态统计，每组前重置一次，录像首尾各停 3 秒。退出游戏后选择本机录像，按稳定读数分段，慢放核对后保存整组或选段。
+          - 扩展 USB 手柄设备表，修正部分补偿档位的满效显示，更新三把武器、护甲和手套的离线外观。
+          - 默认只播放本机导入的单项原声。按 Y 进入「音频 → 离线声源」，可导入 WAV 或手动开启脉场训练音效。
+          - 更新五类离线轮换表，区分限时活动与当前队列排期。
 
-          退出游戏并停止录制后，选择「手柄练枪」。按 Y 进入设置，按 RS 或 T 打开专项训练。训练器为独立模拟，数据和素材来源见 trainer/SOURCES.md。
+          离线训练为独立模拟。使用说明见 trainer/README.md，资料与限制见 trainer/SOURCES.md。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

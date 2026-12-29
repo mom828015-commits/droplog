@@ -1,3 +1,8 @@
+using Microsoft.Win32;
+using System.Security.Cryptography.X509Certificates;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 using System;
 using System.Drawing;
@@ -84,7 +89,7 @@ sealed class RangeWindow:Form {
                 if(raw.StartsWith(Origin,StringComparison.Ordinal)){
                     string key=raw.Substring(Origin.Length);
                     if(key=="")key="index.html";
-                    if(Regex.IsMatch(key,@"^(?:index\.html|range\.css|(?:arena|app|sights|rig|anatomy|catalog|hardware|contact|mastery|debrief|sound|foley|armory|art|surface|foundry|figure|controls|simulation|settings|calibration|loadout|workshop|hud|three\.module\.min|three\.core\.min)\.js|THREE-LICENSE\.txt)$")){
+                    if(Regex.IsMatch(key,@"^(?:index\.html|range\.css|(?:arena|app|sights|rig|anatomy|catalog|hardware|contact|mastery|debrief|sound|foley|armory|art|surface|foundry|figure|controls|simulation|settings|calibration|scoreboard|native|loadout|workshop|hud|three\.module\.min|three\.core\.min)\.js|THREE-LICENSE\.txt)$")){
                         var content=EntryPoint.Asset(key);
 #if CHECK
                         if(key=="app.js")content=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(content).Replace("/* QA_ENTRY */","let mock=blank();input.read=()=>{input.changed=input.prev.source!==mock.source||input.prev.slot!==mock.slot;const fresh={...mock};input.prev=fresh;mock.edge=0;return fresh};window.qaBridge={arena,sound,clip:()=>film,config,input,workshop,set,command,navigate,settings,home,frame,previewProfile,finish,pause,begin,resume,signature,play:mapPlay,Drill,Input,blank,B,fromProfile,sanitize,timing,history:()=>history,g:()=>game,view:()=>view,forcePlay:()=>{count=0},elapsed:()=>fps,link:q=>{mock={...blank(),...q}},pad:()=>p};"));
@@ -121,6 +126,31 @@ sealed class RangeWindow:Form {
             core.PostSharedBufferToScript(shared,CoreWebView2SharedBufferAccess.ReadOnly,"{\"native\":true}");
         }catch{Notice(new {kind="webpad"});}
     }
+    bool starting;
+    async void LaunchClient(bool steam){
+        if(starting)return;
+        starting=true;
+        bool ok=false;
+        try{
+#if CHECK
+            await System.Threading.Tasks.Task.Yield(); // no launch in test builds
+#else
+            if(!ContainsFocus&&!Focused)return;
+            var kind=steam?RangeClients.Steam:RangeClients.EA;
+            string path=await System.Threading.Tasks.Task.Run(()=>RangeClients.Verified(kind));
+            if(path==null||IsDisposed||(!ContainsFocus&&!Focused))return;
+            var launch=new System.Diagnostics.ProcessStartInfo(path){
+                UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(path),
+                Arguments=steam?"-applaunch 1172470":""
+            };
+            using(var client=System.Diagnostics.Process.Start(launch))ok=client!=null;
+#endif
+        }catch{ok=false;}
+        finally{
+            starting=false;
+            if(!IsDisposed)Notice(new {kind="rangeClient",ok=ok});
+        }
+    }
     // Only a fixed message vocabulary crosses the renderer boundary.
     void Message(object sender,CoreWebView2WebMessageReceivedEventArgs e){
         if(e.Source!=Origin||IsDisposed)return;
@@ -136,10 +166,11 @@ sealed class RangeWindow:Form {
 #else
             SendPad();
 #endif
-            Notice(new {kind="ready",version="2.5.1"});
+            Notice(new {kind="ready",version="2.6.0"});
         }
         else if(s=="fast"||s=="idle"){if(sampler!=null)sampler.FullRate=s=="fast";}
         else if(s=="full")ScreenMode();
+        else if(s=="rangeSteam"||s=="rangeEA")LaunchClient(s=="rangeSteam");
         else if(s=="profile"||s=="repair"){
 #if CHECK
             Notice(new {kind=s,values=new {gamepad_aim_speed=3,gamepad_aim_speed_ads_0=1,gamepad_look_curve=4}});
@@ -171,3 +202,98 @@ sealed class RangeWindow:Form {
     }
 #endif
 }
+
+// Same fixed-drive and Windows publisher checks as the launcher.
+#if !CHECK
+static class RangeClients {
+    internal const string Steam="steam", EA="ea";
+    static string Executable(string kind){
+        if(kind==Steam)return "steam.exe";
+        if(kind==EA)return "EADesktop.exe";
+        throw new ArgumentException("不支持的客户端。");
+    }
+    static string Registered(string key,string name){
+        try{return Registry.GetValue(key,name,"") as string;}catch{return null;}
+    }
+    static IEnumerable<string> Candidates(string kind){
+        string exe=Executable(kind);
+        if(kind==Steam){
+            yield return Registered(@"HKEY_CURRENT_USER\Software\Valve\Steam","SteamExe");
+            foreach(string dir in new[]{
+                Registered(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam","InstallPath"),
+                Registered(@"HKEY_LOCAL_MACHINE\SOFTWARE\Valve\Steam","InstallPath"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),"Steam")})
+                if(!String.IsNullOrEmpty(dir))yield return Path.Combine(dir,exe);
+        }else{
+            foreach(string dir in new[]{
+                Registered(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Electronic Arts\EA Desktop","InstallLocation"),
+                Registered(@"HKEY_LOCAL_MACHINE\SOFTWARE\Electronic Arts\EA Desktop","InstallLocation"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Electronic Arts\EA Desktop")})
+                if(!String.IsNullOrEmpty(dir)){
+                    yield return Path.Combine(dir,"EA Desktop",exe);
+                    yield return Path.Combine(dir,exe);
+                }
+        }
+    }
+    [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+    struct FileInfoNative {
+        public uint size;
+        [MarshalAs(UnmanagedType.LPWStr)]public string path;
+        public IntPtr file,subject;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Trust {
+        public uint size;
+        public IntPtr policy,sip;
+        public uint ui,revocation,kind;
+        public IntPtr target;
+        public uint action;
+        public IntPtr state,url;
+        public uint flags,context;
+        public IntPtr signature;
+    }
+    [DllImport("wintrust.dll",ExactSpelling=true,PreserveSig=true)]
+    static extern int WinVerifyTrust(IntPtr window,ref Guid action,ref Trust data);
+    static bool ValidSignature(string path){
+        var info=new FileInfoNative{size=(uint)Marshal.SizeOf(typeof(FileInfoNative)),path=path};
+        var ptr=Marshal.AllocHGlobal((int)info.size);
+        try{
+            Marshal.StructureToPtr(info,ptr,false);
+            // WTD_UI_NONE | WTD_CHOICE_FILE, local Windows trust store only. Do not contact a login service.
+            var data=new Trust{size=(uint)Marshal.SizeOf(typeof(Trust)),ui=2,kind=1,target=ptr,flags=0x1000|0x10};
+            var id=new Guid("00aac56b-cd44-11d0-8cc2-00c04fc295ee");
+            return WinVerifyTrust(new IntPtr(-1),ref id,ref data)==0;
+        }finally{Marshal.DestroyStructure(ptr,typeof(FileInfoNative));Marshal.FreeHGlobal(ptr);}
+    }
+    static string Validate(string kind,string candidate){
+        string exe=Executable(kind);
+        if(String.IsNullOrWhiteSpace(candidate))return null;
+        try{
+            string path=candidate.Trim().Trim('"').Replace('/','\\');
+            if(path.Length<4||!Char.IsLetter(path[0])||path[1]!=':'||path[2]!='\\'||path.IndexOf(':',2)>=0)return null;
+            path=Path.GetFullPath(path);
+            if(!Path.GetFileName(path).Equals(exe,StringComparison.OrdinalIgnoreCase)||
+                new DriveInfo(Path.GetPathRoot(path)).DriveType!=DriveType.Fixed||!File.Exists(path))return null;
+            if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0||!ValidSignature(path))return null;
+            using(var cert=new X509Certificate2(X509Certificate.CreateFromSignedFile(path))){
+                string who=cert.GetNameInfo(X509NameType.SimpleName,false);
+                string[] publishers=kind==Steam?new[]{"Valve Corp.","Valve Corporation","Valve Corp"}:new[]{"Electronic Arts, Inc.","Electronic Arts Inc.","Electronic Arts Inc"};
+                if(!publishers.Contains(who,StringComparer.OrdinalIgnoreCase))return null;
+            }
+            var ver=FileVersionInfo.GetVersionInfo(path);
+            string name=ver.OriginalFilename??"";
+            if(!String.IsNullOrWhiteSpace(name)&&!name.Equals(exe,StringComparison.OrdinalIgnoreCase)
+                &&!name.Equals(Path.GetFileNameWithoutExtension(exe),StringComparison.OrdinalIgnoreCase))return null;
+            return path;
+        }catch{return null;}
+    }
+
+    internal static string Verified(string kind){
+        foreach(string item in Candidates(kind)){
+            string path=Validate(kind,item);
+            if(path!=null)return path;
+        }
+        return null;
+    }
+}
+#endif

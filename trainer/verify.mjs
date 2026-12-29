@@ -924,6 +924,11 @@ test('blue cancels both extra axes independently, yellow responds only to delibe
  }
  const slow=direct3(1.3,12,.3,{fullSpeed:100}),fast=direct3(1.3,12,.3,{fullSpeed:15});
  assert.ok(slow.g.followGain<fast.g.followGain&&fast.g.followFull&&!slow.g.followFull);
+ for(let adhere=1;adhere<=80;adhere++){
+  const {g}=direct3(1.3,12,.3,{fullSpeed:15,adhere});
+  assert.equal(g.followGain,adhere/100);assert.ok(g.followFull);
+  assert.equal(direct3(1.3,12,.3,{fullSpeed:100,adhere}).g.followFull,false);
+ }
  const zero=direct3(.4,80,.8,{targetComp:0});
  assert.deepEqual(zero.eff,{x:0,y:0,friction:1,extraFactor:1});
 });
@@ -1519,9 +1524,9 @@ test('white, plated and violet kits follow the same moving joints and hit zones'
   }
  }
 });
-test('four local material maps use bounded WebP data with no external URLs',()=>{
+test('six local material maps use bounded WebP data with no external URLs',()=>{
  const entries=Object.values(surfaceMaps);
- assert.equal(entries.length,4);
+ assert.equal(entries.length,6);
  for(const s of entries){
   assert.ok(s.startsWith('data:image/webp;base64,'));
   const b=Buffer.from(s.split(',')[1],'base64');
@@ -1579,7 +1584,7 @@ test('hit feedback survives bursts and pointing around a menu cannot evict it',(
 
 test('Every control and disabled state has a concise field description without changing the profile',()=>{
  const controls=new Set(sections.flatMap(([, ,rows])=>rows.map(([name])=>name)));
- assert.equal(controls.size,175);
+ assert.equal(controls.size,176);
  const available=new Set();
  for(const alc of [0,1])for(const zoneModel of [0,1])for(const bank of [0,1])for(const optic of [0,2,7,15]){
   const c=sanitize({...defaults,optic,weapon:1,backup:7,zoneModel,useOptic:bank,standardOptic:bank,moveZone:3,triggerMode:5,responseCal:1,aspect:1});
@@ -1637,4 +1642,138 @@ test('Practice tips stay local to the measured drill and never attribute errors 
   assert.ok(msg.length>6&&msg.length<68);
   assert.doesNotMatch(msg,/undefined|NaN|Infinity/);
  }
+});
+
+// 2.6. The scoreboard is derived from local video counters only.
+import {parseCounters,inferHits,difference,periods,checkpoints,readStrip} from './scoreboard.js';
+import {programs,validRangeRecord} from './native.js';
+import {waveInfo} from './sound.js';
+const startBox=[799,7109,31,25,30.54],endBox=[1062,9252,32,35,30.13],nothing=[0,0,0,0,0],tinyBox=[18,30,0,0,11.11];
+test('native range | rounded cumulative values have one consistent integer solution',()=>{
+ assert.equal(inferHits(0,0),0);assert.equal(inferHits(0,1),null);
+ for(const n of [1,3,7,13,14,19,61,200,437,799,895,1001,1062,1400,2277,5881,9999]){
+  for(let i=0;i<=n;i++){
+   const rate=Math.round(i*10000/n)/100;
+   assert.equal(inferHits(n,rate),i);
+  }
+ }
+ assert.equal(inferHits(21000,50),null);
+ for(const rate of [NaN,Infinity,1.995,-1,101,null,'33'])assert.equal(inferHits(6,rate),null);
+ assert.equal(parseCounters([-1,44,1,0,0]),null);
+ assert.equal(parseCounters([1,-1,1,0,0]),null);
+ assert.equal(parseCounters([1,125,1.3,0,0]),null);
+ assert.equal(parseCounters([1,125,0,0,70]),null);
+ assert.equal(parseCounters([0,15,1,0,0]),null);
+});
+test('native range | calculate interval from shot and hit deltas, not percentage points',()=>{
+ assert.deepEqual(difference(startBox,endBox),{shots:263,hits:76,damage:2143,heads:1,kills:10,rate:7600/263});
+ assert.deepEqual(difference(nothing,tinyBox),{shots:18,hits:2,damage:30,heads:0,kills:0,rate:200/18});
+ for(const [a,b] of [[tinyBox,nothing],[tinyBox,tinyBox],[startBox,[1062,42,32,35,30.13]],[[20,0,0,0,0],[21,1200,0,0,100]],[nothing,[]]]){
+  assert.ok(difference(a,b).issue);
+ }
+});
+test('native range | reject single read glitches, break at monotonic resets and show distinct sets',()=>{
+ const all=[],pair=(time,raw)=>all.push({time,raw},{time:time+.23,raw});
+ pair(1,nothing);all.push({time:4,raw:[70,0,0,0,0]});pair(6,tinyBox);
+ pair(8,nothing);pair(18,startBox);pair(25,endBox);
+ const out=periods(all.slice().reverse());
+ assert.equal(out.length,2);assert.equal(out[0].delta.hits,2);
+ assert.equal(out[1].delta.hits,320);assert.equal(out[1].points.length,3);
+ for(const mid of [[150,1000,0,0,20],[105,1000,0,0,66.67]]){
+  all.length=0;
+  pair(0,[100,900,0,0,60]);pair(5,mid);pair(10,[250,1900,0,0,40]);
+  const split=periods(all);
+  assert.equal(split.length,2);assert.ok(split[0].delta.issue);
+  assert.deepEqual(split[1].start.raw,mid);assert.equal(split[1].delta.shots,250-mid[0]);
+ }
+ assert.deepEqual(periods([{time:0,raw:nothing},{time:.01,raw:nothing}]),[]);
+ assert.deepEqual(periods([{time:-1,raw:nothing},{time:0,raw:null}]),[]);
+});
+test('native range | data are local, coarse seek count is bounded and endpoints are included',()=>{
+ for(const d of [1,2.3,95.483667,300.18,3600]){
+  const ts=checkpoints(.07,d-.12);
+  assert.ok(ts.length<=58&&ts.length>=4);
+  close(ts[0],.07);assert.ok(ts.at(-1)>d-.23&&ts.at(-1)<d);
+  for(let i=1;i<ts.length;i++)assert.ok(ts[i]>ts[i-1]+.085);
+ }
+ assert.deepEqual(checkpoints(0,.4),[]);assert.deepEqual(checkpoints(0,Infinity),[]);
+ for(const k of [1,1.5,2]){
+  const w=k*600,h=k*70,v=new Uint8Array(w*h);
+  for(const n of [0,65,195,255])assert.equal(readStrip(v.fill(n),w,h,k),null);
+  for(let i=0;i<v.length;i++)v[i]=(i*66593+7517)%251;
+  assert.equal(readStrip(v,w,h,k),null);
+ }
+ assert.equal(readStrip(new Uint8Array(9),4,4,1),null);
+});
+test('native range | history rejects impossible or mixed sessions and accepts all six independent programs',()=>{
+ const record={ts:1000000,id:2,from:1,to:94,timed:true,a:startBox,b:endBox,manual:false};
+ assert.equal(programs.length,6);
+ for(let id=0;id<6;id++)assert.ok(validRangeRecord({...record,id}));
+ for(const edit of [{id:-1},{id:'2'},{ts:NaN},{from:95},{to:0},{from:NaN},{b:nothing},{timed:false},{manual:'x'}])assert.ok(!validRangeRecord({...record,...edit}));
+ assert.ok(validRangeRecord({...record,from:null,to:null,timed:false,manual:true}));
+});
+const rawDevice=(id='054c-0ce6-Pad')=>({id,mapping:'',connected:true,index:2,axes:[.55,-.25,.73,-1,-1,.12,0,0,0,3.29],buttons:Array.from({length:32},()=>({pressed:false,value:0}))});
+test('supplemental USB | retain standard mapping and reject unknown, partial or non-finite devices',()=>{
+ assert.equal(pad.supportedExtraPads,515);
+ const device=rawDevice();
+ for(const p of [{...device,connected:false},{...device,id:'Random pad'},{...device,mapping:'standard'},{...device,id:'x (Vendor: 1111 Product: 2222)'},{...device,axes:[0,0]},{...device,buttons:[]},{...device,axes:[0,0,NaN,0,0,0]}])assert.equal(pad.mapExtra(p,{}),null);
+});
+test('supplemental USB | Sony axes, POV switch, rest-before-trigger and device isolation',()=>{
+ const p=rawDevice('Wireless Controller (Vendor: 054C Product: 0ce6)'),guard={};
+ p.axes[3]=.55;p.axes[4]=0;p.buttons[1].pressed=true;
+ let v=pad.mapExtra(p,guard);assert.equal(v.buttons,B.a);assert.equal(v.lt,0);assert.equal(v.rt,0);
+ assert.equal(v.rx,.73);assert.equal(v.ry,-.12);assert.equal(v.ly,.25);
+ p.axes[3]=p.axes[4]=-1;pad.mapExtra(p,guard);
+ p.axes[3]=p.axes[4]=-.99;v=pad.mapExtra(p,guard);assert.equal(v.lt,0);assert.equal(v.rt,0);
+ p.axes[3]=.5;p.axes[4]=1;p.axes[9]=-1;
+ v=pad.mapExtra(p,guard);close(v.lt,.75);close(v.rt,1);assert.equal(v.buttons,B.a|B.up);
+ p.index=3;v=pad.mapExtra(p,guard);assert.equal(v.lt,0);assert.equal(v.rt,0);
+});
+test('supplemental USB | digital triggers on two different physical layouts',()=>{
+ for(const [id,a,rt] of [['3537-1022-USB',0,9],['37d7-2816-USB',11,4]]){
+  const p=rawDevice(id);p.buttons[a].pressed=true;p.buttons[rt].pressed=true;
+  const guard={};assert.equal(pad.mapExtra(p,guard).rt,0);
+  p.buttons[rt].pressed=false;pad.mapExtra(p,guard);p.buttons[rt].pressed=true;
+  const r=pad.mapExtra(p,guard);assert.equal(r.buttons,B.a);assert.equal(r.rt,1);close(r.rx,-1);
+ }
+});
+function impulse(){
+ const n=4800,bytes=new ArrayBuffer(44+n*2),v=new DataView(bytes);
+ v.setUint32(0,0x52494646);v.setUint32(4,bytes.byteLength-8,true);v.setUint32(8,0x57415645);
+ v.setUint32(12,0x666d7420);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,48000,true);v.setUint32(28,96000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+ v.setUint32(36,0x64617461);v.setUint32(40,n*2,true);v.setInt16(46,-8192,true);return bytes;
+}
+test('local audio | bounded WAV grammar and missing file never triggers training audio',()=>{
+ const e=new Sound(true);e.configure({...defaults,volume:75});e.play({kind:'nav'});
+ assert.equal(e.ac,null);assert.equal(e.cache.size,0);assert.equal(e.voices.size,0);
+ const f=impulse();assert.equal(waveInfo(f).frames,4800);
+ for(const k of [0,4,8,12,16,20,22,24,28,32,34,36,40]){
+  const b=f.slice(0);new DataView(b).setUint32(k,0xffffffff);assert.equal(waveInfo(b),null);
+ }
+ assert.equal(waveInfo(new ArrayBuffer(44)),null);assert.equal(waveInfo(f.slice(0,65)),null);
+ assert.equal(waveInfo(new ArrayBuffer(1599900)),null);assert.equal(waveInfo([]),null);
+});
+test('local audio | exact PCM, rate 1, no extrapolation, no channel bleed, no replacement clip',()=>{
+ const e=new Sound(true),sink={},samples=new Float32Array(4800);
+ e.rawOutput=sink;e.local.set('shot0',impulse());e.configure({...defaults,volume:75,sfxGun:80});
+ e.ac={currentTime:0,createBuffer:(c,n,h)=>({numberOfChannels:c,duration:n/h,getChannelData:()=>samples}),
+ createBufferSource:()=>({playbackRate:{value:0},start(){},stop(){},disconnect(){},connect(){}}),
+ createGain:()=>({gain:{},connect(node){assert.equal(node,sink)},disconnect(){}})};
+ e.play({kind:'fire',gun:1,first:true});assert.equal(e.voices.size,0);
+ e.play({kind:'fire',gun:0,first:true,low:true,ammo:5,alt:true});assert.equal(e.voices.size,1);
+ const v=[...e.voices][0];assert.equal(v.src.playbackRate.value,1);assert.equal(samples[1],-.25);close(v.level,.6);
+ assert.equal(e.cache.size,0);e.quiet();assert.equal(e.voices.size,0);
+ e.local.set('step1',impulse());
+ e.configure({...defaults,volume:80,sfxFoot:50,mono:true});
+ assert.equal(sink.channelCount,1);
+ close(e.directVoice('step1','foot',0,.7,.3).level,.12);
+ e.configure({...defaults,volume:80,sfxFoot:50,mono:false});
+ assert.equal(sink.channelCount,2);assert.equal(e.voices.size,0);
+ close(e.directVoice('step1','foot',0,0,1.1).level,.4);
+ e.local.set('break',impulse());e.quiet();
+ for(let i=0;i<24;i++)assert.ok(e.directVoice('shot0','gun'));
+ assert.ok(e.directVoice('break','hit'));assert.equal(e.voices.size,24);
+ assert.equal([...e.voices].filter(v=>v.bus==='hit').length,1);
+ assert.equal(e.drops,1);
 });

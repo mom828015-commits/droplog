@@ -137,10 +137,10 @@ function zoneStep(g,u,ct,dt){
   const verticalOffset=ct.ay*ct.d/env.sy;
   const intoX=r.x*ct.side>0,intoY=r.y*verticalOffset>0;
   // Below the velocity setting, blend the stationary sweep into the
-  // moving-target response. Gain is limited to 30% of the reference rate
-  // on PC and falls to zero as the player's own stick returns to centre.
+  // moving-target response. The default limit is 30% of the reference
+  // speed and falls to zero as the player's own stick returns to centre.
   const travel=speedGain(speed,c.fullSpeed);
-  const scale=c.adhere*.01*z.gold*w*(.60+.40*travel);
+  const scale=(c.adhere/100)*z.gold*w*(.60+.40*travel);
   const gain=(rate,omega,error)=>{
    if(!rate)return 0;
    const ref=rate*omega>0?mix(Math.abs(rate),clamp(Math.abs(omega),Math.abs(rate)*.5,Math.abs(rate)*2),travel):Math.abs(rate);

@@ -205,11 +205,12 @@ function rotationOverview(t){
 }
 function eventCard(now){
  const event=checkEvent(calendar.event,now);
- if(event&&currentSeason(db.cfg).id===event.season&&!event.name.includes('冬季特快')){
+ if(event&&currentSeason(db.cfg).id===event.season){
+  const date=event.name.includes('冬季特快')&&event.season===31?'EA 活动期 12 月 8 日至 1 月 5 日 · 当前排期至 ':'当前排期至 ';
   const base=maps.indexOf(decodeMap(event.map.replaceAll('_',' '),1));
   const photo=base>=0?'<span class="winterArt" style="background-image:url('+sceneMap(maps[base])+')"></span>':'';
-  return '<div class="winterCard">'+photo+'<div><b>'+esc(event.name)+'</b><small>限时活动 · 排期至 '+seasonDate(event.end)+' · 以游戏大厅为准</small></div><div class="grow"></div>'+(base>=0?btn('ring-open','查看底图','map','text',base):'')+btn('calendar-link','核对排期','link','text',8)+'</div>';
+  return '<div class="winterCard">'+photo+'<div><b>'+esc(event.name)+'</b><small>'+date+seasonDate(event.end)+' · 以游戏大厅为准</small></div><div class="grow"></div>'+(base>=0?btn('ring-open','查看底图','map','text',base):'')+btn('calendar-link','核对排期','link','text',8)+'</div>';
  }
  if(currentSeason(db.cfg).id!==31||now<Date.parse('2026-12-08T18:00Z')||now>=expires)return '';
- return `<div class="winterCard"><span class="winterArt" style="background-image:url('${sceneMap(maps[3])}')"></span><div><b>冬季特快 · 世界尽头</b><small>限时活动　12 月 8 日至 1 月 5 日 · 开放时段以大厅为准</small></div><div class="grow"></div>${btn('ring-open','查看底图','map','text',3)}${btn('calendar-link','EA 公告','link','text',7)}</div>`;
+ return `<div class="winterCard"><span class="winterArt" style="background-image:url('${sceneMap(maps[3])}')"></span><div><b>冬季特快 · 世界尽头</b><small>EA 活动期 12 月 8 日至 1 月 5 日 · 当前队列以大厅为准</small></div><div class="grow"></div>${btn('ring-open','查看底图','map','text',3)}${btn('calendar-link','EA 公告','link','text',7)}</div>`;
 }

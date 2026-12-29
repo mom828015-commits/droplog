@@ -1,6 +1,47 @@
-# 脉场 2.5.1 的数据与素材
+# 脉场 2.6.0 的数据与素材
 
 武器资料核对日期为 2026 年 12 月 28 日，训练模型核对日期为 12 月 29 日（北京时间）。此版本在本机独立运行，不读游戏进程，不从网络同步平衡性改动。下表列出实际用于练习的数值。后续更新应先看公告，再对照对应模式和自己的靶场记录。
+
+## 2.6 原生靶场、设备与离线练习
+
+资料核对至 2026 年 12 月 30 日（北京时间）。离线输入模型、录像复盘和原生靶场互相独立。
+
+- [EA 目标补偿说明](https://help.ea.com/en/articles/apex-legends/aim-assist/)确认游戏靶场沿用玩家开启的补偿。[EA 靶场介绍](https://forums.ea.com/blog/apex-legends-game-info-hub-en/new-updates-coming-with-apex-legends%E2%84%A2-arsenal/9466209)说明动态统计、重置与假人设置。启动入口使用 [Steam App 1172470](https://store.steampowered.com/app/1172470/Apex_Legends/) 或 EA app，玩家在游戏中选模式并操作。
+- [EA Shockwave 公告](https://www.ea.com/games/apex-legends/apex-legends/news/shockwave-patch-notes)提供历史调整幅度。[2026 年调整报道](https://apexranked.com/apex-legends-aim-assist-nerf-anti-cheat)中的群体命中率变化不等同于补偿系数。[三区演示](https://www.bilibili.com/video/BV1zaZFBCEcg)和[相对速度演示](https://www.youtube.com/watch?v=Te0bpjClJZ0)仅供观察。不能据此反推出当前引擎曲线、精确边界或满效速度。
+- 离线三区模型在蓝区抑制满杆额外转向，黄区仅增加手动向内推杆的响应。标准半区与高级视角整区减速分别计算。默认系数 0.30，速度权重默认在 2.7 m/s 取满，可调。静止时无独立镜头追踪。远距离、低速推杆和非标准视野请与当前游戏直接对照。
+- [Verhulst 靶场练习](https://www.youtube.com/watch?v=6LmWg92wEJg)与[手柄社区训练讨论](https://www.reddit.com/r/ApexConsole/comments/1490mku/)用于对照横移、转火和连续射击训练。六个项目的距离、组数和复盘标准由脉场编排。成绩只代表本次设置和区间，不能用于判定排位段位。
+- 录像复盘识别顶部的累计射击数、伤害、爆头、击杀和命中率。自动分段要求时间分开的稳定读数，先还原起止命中发数，再分别相减。单帧异常、低置信度、整数解不唯一或计数冲突时要求复核。扫描上限为 58 个采样时间，不能据此保证识别每一梭或每次重置。
+- R-99、哈沃克、长弓的轮廓、护板与持枪细节按用户提供的画面重新建模。安装包不含游戏模型、原声、对照录像或游戏贴图。个人声源仅播放由用户本地导入的对应 PCM WAV。`foley.js` 为另行启用的训练音效。
+- 两份新增表面法线来自 [Poly Haven](https://polyhaven.com/license)，CC0。下表分别给出下载 JPEG 和内嵌 WebP 的 SHA-256。
+
+| 材质 | 下载文件 | 内嵌文件 |
+| --- | --- | --- |
+| [metal_plate_02](https://polyhaven.com/a/metal_plate_02) · [下载输入](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate_02/metal_plate_02_nor_gl_1k.jpg) | `58736fbb8aa4fc6690cf8152b174db65caf22a766375b625fb0087e1bc955bc7` | `8ca626d90a509b7ebb5f13d49acd9072795509aa2249975e9da2e7f86e6f4551` |
+| [fabric_leather_01](https://polyhaven.com/a/fabric_leather_01) · [下载输入](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_leather_01/fabric_leather_01_nor_gl_1k.jpg) | `a6ce4658c551d6c1576b9e0253791322ac02fc1ccf5c836d7e7e8d168ea30e51` | `a1359b7cccdbc8f60260b22d2e57131aef451a4936ca2bf5188c29dd571005dd` |
+
+### Windows 手柄设备表
+
+`controls.js` 采用 [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB/tree/ad9777100860e892d4970b7061e0efddd08f9f8a) 的 Windows 子集。下述内容已修改，仅保留 515 个设备标识与 114 种轴和按钮组合。XInput 与标准映射优先。扩展表来自设备描述，无法覆盖各厂商驱动的实际轴顺序。模拟扳机需先释放。接入后请在校准页确认按键和行程。许可全文如下。
+
+```text
+Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
 
 ## 核对顺序
 
@@ -142,9 +183,9 @@
 - 设置名称和顺序参考使用者提供的六张控制器截图。可用操作范围另参见 [EA 手柄设置](https://help.ea.com/en/articles/apex-legends/pc-and-controller-settings/)与[目标补偿说明](https://help.ea.com/zh/articles/apex-legends/aim-assist/)。普通与高级分镜分开保存。高级倍率在普通模式下的传递效果沿用下文的训练假设。右侧说明、电平、指针与实测转速为本地训练功能。
 - 对照一段 2560 × 1440、60 帧、横向拉伸的用户靶场实录。还原到 4∶3 参考画幅后，按静止帧估计开放 1 倍镜的腰射双柱中心约在屏宽 66.5%、屏高 52.8%，双柱间距约为屏宽 7.8%，开镜后约为 12.8%。回归检查使用容差，手臂摆动、后坐和个人显示会改变画面。机位、机匣、镜架和护具用程序构建，瞄具画面与碰撞计算分开。
 - 录像里的哈沃克弹量从连续 18 次变化拟合到约 87.65 毫秒间隔。[社区数据表](https://apexlegends.wiki.gg/wiki/HAVOC_Rifle)与 [Fyba](https://www.fyba.app/apex/weapons/havoc-rifle)给出 672 RPM，即约 89.29 毫秒。差异小于单帧，不足以据此改变标称射速。混合录音开枪窗口约 −19.2 dBFS，前一背景窗口约 −27.3 dBFS。它们只用于相对响度核对，不用于还原或分发原声。录像无法推断每支枪的绝对响度、手柄输出全过程或官方补偿公式。
-- [EA 音频说明](https://www.ea.com/games/apex-legends/apex-legends/news/showdown-audio-update)提到混音选择、脚步优先级和动态让位。训练器采用自己的参数。默认专注模式下，近处目标落脚后约 104 毫秒内将本机枪声音量系数调到 0.79，自身移动调到 0.64，然后平滑恢复。其他混音和目标脚步静音时停用。脚步方向用目标相对镜头的左右位置估计，不做房间声学和耳廓建模。
+- [EA 音频说明](https://www.ea.com/games/apex-legends/apex-legends/news/showdown-audio-update)提到混音选择、脚步优先级和动态让位。训练器采用自己的参数。手动开启训练音效并选择专注模式后，近处目标落脚后约 104 毫秒内将本机枪声音量系数调到 0.79，自身移动调到 0.64，然后平滑恢复。其他混音和目标脚步静音时停用。脚步方向用目标相对镜头的左右位置估计，不做房间声学和耳廓建模。
 - `foley.js` 收录 62 个声音片段，采用每秒 48000 样本的单声道对数压扩编码。每把武器有单独的开火声，另有 33 个交互、运动、机件、命中和界面反馈。使用三份原创合成音效素材、独立合成层与以下 33 份 CC0 样本混音。仅在播放时解码，最多同时保留 24 个声部。离开音频设置即断开双声道分析支路。没有语音、背景音乐、实录素材或游戏资源。
-- `surface.js` 内含四份 [Poly Haven CC0](https://polyhaven.com/license) 数据的离线 WebP 版本。材质前三份宽度为 512，天空宽度为 2048。用于材料粗糙度、地面明暗、山岩细节和环境反光。没有外部运行时请求。
+- `surface.js` 内含六份 [Poly Haven CC0](https://polyhaven.com/license) 数据的离线 WebP 版本。材质宽度为 512，天空宽度为 2048。用于材料粗糙度、地面明暗、山岩细节和环境反光。没有外部运行时请求。
 
 ### 素材校验
 
@@ -189,7 +230,7 @@
 | `audio/interface-sounds/scroll_001.ogg` | `320c6aafb2c7a503eae508dc443b72d7f7c0a317bfd16813157ed400cd04cf16` |
 | `audio/oga-battle/battle_sound_effects/Bow.wav` | `0dc8cf132cf583563936ac3a4d776e196210d5f6703b4ebdd7c68e8f35b9f3e3` |
 | `audio/oga-battle/battle_sound_effects/swish_2.wav` | `690725fd44a99a4abd32d59c0efe8e28486afb564d3f5710cca75a2c786cf0f1` |
-| 本版打包 `surface.js` | `fc02e7fd5e862ab13646cdfb97d0a88da39ef25602877d362de1907aed3621b6` |
+| 本版打包 `surface.js` | `1f3c2b15c3ec4626f567c0a37a2bb45c30ce387f6810af261ad6cac10221341a` |
 | 本版打包 `foley.js` | `eca1fe906fd4521045dfcb232efa286bf9279a395a958a030575ff8ad5d82f41` |
 
 ## 美术和代码许可

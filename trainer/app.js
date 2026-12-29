@@ -1,3 +1,5 @@
+import {waveInfo} from './sound.js';
+import {RangeDesk} from './native.js';
 import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,lookTitle,lookStick,turnRate} from './controls.js';
 import {Drill,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
@@ -6,7 +8,7 @@ import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRout
 import {cutoff} from './contact.js';
 import {Playback,cloneSegment,segmentStats} from './debrief.js';
 import {Sound,Hud,clock} from './hud.js';
-import {levels,caps,key,button,configPage,display,sections,meter,visibleSettings,syncRow,valueStep,tabOrder,numericFactor,timing,mapping,fmt,blocked,describe,shownValue} from './settings.js';
+import {levels,caps,key,button,configPage,display,sections,meter,visibleSettings,syncRow,valueStep,tabOrder,numericFactor,timing,mapping,fmt,blocked,describe,shownValue,pickFile} from './settings.js';
 import {matchResolution,groups,resolution,ratios,compatible,allowed,zoomRatio,fov43,opticScalar,scopeIndex} from './sights.js';
 import {weaponFor,loadPath,tunedPaths} from './armory.js';
 import {Locker,stepped,keep,carry,steady,signature} from './loadout.js';
@@ -25,8 +27,9 @@ function save(k,v){
  try{localStorage.setItem('pr1.'+k,JSON.stringify(v));return true}
  catch{toast('本地存储空间不足。当前设置仅在本次运行期间有效。');return false}
 }
-const incoming=read('config',{}),config=sanitize(incoming),sound=new Sound(),input=new Input(),hud=new Hud($('#hud'));
+const incoming=read('config',{}),config=sanitize(incoming),sound=new Sound(read('trainingAudio',false)!==true),input=new Input(),hud=new Hud($('#hud'));
 sound.configure(config);
+if(read('personalFiles',false))sound.loadLocal().catch(()=>toast('本机原声暂不可用。'));
 let locker=new Locker(config,read('equipment',null)),workshop;
 const personal=read('paths',null);
 if(personal&&typeof personal==='object')for(const [k,path] of Object.entries(personal))loadPath(k,path);
@@ -38,11 +41,11 @@ let view='home',game,arena,resting=false,tab=0,line=0,nav=0,modal=null,runSettin
 let fps=0,frameInfo=0,displayHz=60,archivedView=false,listOrigin='home',stored=false,sampling=[],frames=0,dynamic=1,resize=true,background=-800,now=0,prevNow=0,count=0,again=0,summary=null,wasPad=false;
 let p=blank(),held=new Set(),pressed=new Set(),mx=0,my=0,savedAt=0,lastAxis=0,nextAxis=0,axisStart=0,pausedMessage='',listIndex=0;
 let wizard=null,film=null,reviewCache=null;
-const active=()=>view==='run'||view==='count',slot=p=>p.source+'_'+p.slot;
+const active=()=>view==='run'||view==='count',slot=p=>p.source+'_'+p.slot+(p.padKey?'_'+p.padKey:'');
 function device(){
  const el=$('#deviceStatus');
  el.classList.toggle('ok',!!p.source);
- el.innerHTML=`<i></i>${p.source?(p.source==='XInput'?'XInput · '+(p.slot+1)+' 号手柄':'标准手柄已连接'):'等待手柄 · 键鼠可用'}`;
+ el.innerHTML=`<i></i>${p.source?(p.source==='XInput'?'XInput · '+(p.slot+1)+' 号手柄':p.padKey?'USB · 扩展布局':'标准手柄已连接'):'等待手柄 · 键鼠可用'}`;
 }
 function offsets(clear=false){
  const d=clear?{}:read('offset.'+slot(p),{});
@@ -83,7 +86,19 @@ function vent(){
  held.clear();pressed.clear();mx=my=0;
  if(!active()&&document.pointerLockElement)document.exitPointerLock();
 }
+let station=null;
+function rangePage(){
+ if(view!=='home')return;
+ screen('range','<section class="rDesk" aria-label="Apex 靶场"></section>');
+ station=new RangeDesk({root:$('.rDesk'),preset:preset(config),save,read,toast,leave:()=>home(),
+  request:target=>{
+   if(bridge){commit();send(target==='steam'?'rangeSteam':'rangeEA')}
+   else station?.launched(false);
+  },finish:()=>{commit();send('close')}});
+ station.mount();
+}
 function screen(name,body='',index=0){
+ if(station){station.close();station=null}
  if(film){film.close();film=null}
  if(view==='settings'&&document.querySelector('.controlDesk[data-screen="9"]'))sound.leaveMonitor();
  resetPoint();const old=active();view=name;document.body.dataset.view=name;
@@ -113,11 +128,11 @@ function home(f=0){
  <div class="titleblock"><div class="eyebrow">${num(c.drill+1)} &nbsp;/&nbsp; ${d[1]}</div><h1>${d[0]}</h1><p>${d[2]}</p></div>
  <div class="modecard"><div class="row"><div class="mini">起始靶距 <b>${ranges[c.distance]||d[3]} m</b></div><span class="spacer"></span><div class="mini">同配置最佳 <b>${best||'—'}</b></div></div>
  <div class="choices">${quick.map(([k,s,path])=>`<button data-choice="${k}" data-cmd="${k==='weapon'?'armory':'next:'+k}" class="choice">${ic(path)}<span><em>${s}</em><b>${k==='weapon'?weaponFor(c).label:display(k,c[k],c)}</b></span></button>`).join('')}</div></div>
- <div class="cta">${homeBtn('start','开始训练','A',true)}${homeBtn('settings','手感调校','Y')}</div>
+ <div class="cta">${homeBtn('start','离线训练','A',true)}${homeBtn('settings','手感调校','Y')}</div>
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.5.1</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.6.0</span></div>
  </section>`,f);
  choose(f);
 }
@@ -754,6 +769,7 @@ function resetAngle(){
 }
 
 function back(){
+ if(station){station.back();return}
  if(view==='film3'){restoreReview();return}
  if(view==='school'){home();return}
  if(view==='orbit'){if(labFrom==='settings')settings();else school(course,tier);return}
@@ -769,6 +785,7 @@ function back(){
  }
  if(view==='dialog'||view==='list'){
   const dest=modal?.back;center=null;turn=null;preview=null;
+  if($('#personalCue'))sound.quiet();
   if(dest==='settings')settings();
   else if(dest==='pause')pause();
   else if(dest==='recap')recap(summary,true);
@@ -784,13 +801,92 @@ function peeled(){
  const changed=game&&game.key!==signature(config);
  return changed?'视角设置恢复训练后生效。项目和训练规则下轮生效。':'手感设置已保存。';
 }
+let soundIndex=0;
+function localEvents(){
+ const gun=weaponFor(config);
+ return [
+  ['shot'+gun.gun,'gun','开火 · '+gun.name],
+  ['shield','hit','护盾命中'],['break','hit','破盾'],['body','hit','身体命中'],['head','hit','头部命中'],['down','hit','击倒'],
+  ['eject','gear','卸下弹匣'],['insert','gear','装入弹匣'],['bolt','gear','上膛'],['rack','gear','拉机柄'],['draw','gear','拔枪'],
+  ['aim','gear','开镜'],['lower','gear','收镜'],['zoom','gear','切换倍率'],['dry','gear','空仓'],['empty','gun','低弹量'],
+  ['jump','self','起跳'],['land','self','落地'],['slide','self','滑铲'],['punch','gear','近战'],
+  ...[0,1,2,3].map(i=>['step'+i,'foot','脚步 '+(i+1)])
+ ];
+}
+function bankPage(index=0){
+ const choices=localEvents(),[cue,,title]=choices[soundIndex];
+ const clip=sound.local.get(cue),info=clip&&waveInfo(clip);
+ const status=info?(info.frames/info.hz).toFixed(2)+' s　·　'+info.hz/1000+' kHz　·　'+(info.channels===1?'单声道':'立体声'):'未导入';
+ const strict=sound.personalOnly;
+ dialog('离线声源',strict?'只播放本机导入的单项原声。未导入的项目静音。':'正在使用脉场训练音效。素材为独立制作，与游戏声音有差异。',[
+  ['soundToggle',strict?'改用训练音效':'仅用本机原声'],
+  ['soundPick',info?'替换原声':'导入 WAV','A',true],
+  ...(info?[['soundTry','试听原声','X'],['soundErase','移除此项']]:[]),
+  ['back','返回音频设置','B']
+ ],`<div class="soundChooser"><label for="personalCue">声音事件　${key('LB')} ${key('RB')}</label><select id="personalCue" aria-label="声音事件">${choices.map(([k,b,label],i)=>`<option value="${i}" ${i===soundIndex?'selected':''}>${label}${sound.local.has(k)?'　✓':''}</option>`).join('')}</select><b>${status}</b>
+ <input type="file" id="personalFile" hidden accept="audio/wav,.wav">
+ <small>PCM 16 位 WAV，单条不超过 4 秒。仅保存到本机，切换武器后可分别导入开火声。原版全套声音请用 Apex 靶场。</small></div>`,'settings',index);
+ $('.modal').classList.add('soundModal');
+ $('#personalCue').onchange=e=>{soundIndex=+e.target.value;bankPage(1)};
+ $('#personalFile').onchange=async e=>{
+  const file=e.target.files?.[0];if(!file)return;
+  if(file.size>1536*1024){toast('请选不超过 4 秒的 PCM 16 位 WAV');return}
+  try{
+   const bytes=await file.arrayBuffer();
+   if(!waveInfo(bytes)){toast('仅支持 16–96 kHz、单声道或双声道的 PCM 16 位 WAV。',3500);return}
+   await sound.changeLocal(cue,bytes);save('personalFiles',true);
+   sound.choosePersonal(true);save('trainingAudio',false);
+   if($('#personalCue'))bankPage(2);
+   toast('已保存 · '+title);
+  }catch{toast('未能保存音频，请检查本地存储空间。')}
+ };
+}
+function switchCue(n){
+ soundIndex=(soundIndex+n+localEvents().length)%localEvents().length;
+ bankPage(1);
+}
+function bankCommand(op){
+ if(op==='soundBank'){
+  bankPage(1);
+  const picker=$('#personalFile');
+  sound.loadLocal().then(()=>{if(picker===$('#personalFile')&&!picker.dataset.open&&sound.local.size)bankPage(1)}).catch(()=>toast('音频库暂时无法读取。'));
+  return;
+ }
+ if(!$('#personalCue'))return;
+ const [cue,bus]=localEvents()[soundIndex];
+ if(op==='soundToggle'){
+  sound.choosePersonal(!sound.personalOnly);save('trainingAudio',!sound.personalOnly);
+  bankPage();
+ }else if(op==='soundPick'){
+  const picker=$('#personalFile');picker.dataset.open='1';pickFile(picker,toast);
+ }
+ else if(op==='soundTry'){
+  if(!sound.previewLocal(cue,bus))toast('请检查该项音量和原声文件。');
+ }else if(op==='soundErase'){
+  dialog('移除这项原声？','仅从脉场删除本地副本，原文件保持不变。',[['soundBank','取消','B',true],['soundConfirm','移除']],'','settings');
+ }
+}
+
+
 function command(cmd){
+ if(cmd==='soundConfirm'){
+  sound.changeLocal(localEvents()[soundIndex][0],null).then(()=>{
+   save('personalFiles',sound.local.size>0);
+   if(view==='dialog')bankPage(1);
+  }).catch(()=>toast('未能移除原声。'));return;
+ }
+ if(cmd.startsWith('sound'))return bankCommand(cmd);
+ if(cmd==='native'){rangePage();return}
+ if(cmd.startsWith('range:')){station?.handle(cmd.slice(6));return}
  if(cmd.startsWith('bench:'))return workshop.handle(cmd.slice(6));
  const [op,value]=cmd.split(':'),i=Number(value);
  again=0;
  switch(op){
  case 'listen':{
   const audible=sound.audition(value,weaponFor(config));
+  if(sound.personalOnly){
+   toast(audible?'正在试听本机原声':'没有可播放的原声。请检查「离线声源」和音量。');break;
+  }
   toast(audible?(value==='foot'?config.mono?'五步 · 单声道':'脚步 · 从左到右':value==='gun'?'试听 · '+weaponFor(config).name:'护盾、破盾、身体、头部、击倒'):'请检查主音量和分项音量');
   break;
  }
@@ -930,6 +1026,11 @@ function navigate(k,boost=false){
  sound.open();if(!(k&(B.a|B.start)))sound.play({kind:'nav'});
  if(k&B.b){back();return}
  const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
+ if(view==='dialog'&&$('#personalCue')){
+  if(side||h){switchCue(side||h);return}
+  if(k&B.x){bankCommand('soundTry');return}
+ }
+ if(station){station.pad(axis,h,side,!!confirm);return}
  if(view==='armory'||view==='trace'){workshop.pad(k,axis,h,side,!!confirm,boost);return}
  if(view==='school'){
   if(k&B.back){progressPage();return}
@@ -964,6 +1065,7 @@ function navigate(k,boost=false){
   if(k&B.back){progressPage();return}
  }
  if(view==='home'){
+  if(k&B.lt){rangePage();return}
   if(k&B.rs){command('school');return}
   if(k&B.ls||(nav===1&&confirm)){command('armory');return}
   if(k&B.y){command('settings');return}
@@ -1041,7 +1143,7 @@ function lock(){
 function loseFocus(){
  sound.quiet();
  if(view==='film3'&&reviewCache.player.playing)reviewCache.player.togglePlay();
- film?.interrupt();stopRumble();vent();again=0;
+ film?.interrupt();station?.video.pause();stopRumble();vent();again=0;
  if(view==='binding'){settings();toast('录入中断，未改动原方案。')}
  if(center){settings();toast('窗口失焦，校准已取消。')}
  if(active())pause('窗口失焦，训练已暂停。');
@@ -1063,7 +1165,7 @@ function bindings(){
   const button=e.target.closest('button[data-cmd]');
   if(!button||button.disabled)return;
   const row=button.closest('[data-row]');if(row)selectRow(+row.dataset.row,false);
-  document.body.classList.add('mouse');
+  if(e.isTrusted&&e.detail>0)document.body.classList.add('mouse');
   sound.open();if(!button.dataset.cmd.startsWith('listen:'))sound.play({kind:'click'});command(button.dataset.cmd);
   if(!p.source)lock();
  });
@@ -1080,12 +1182,15 @@ function bindings(){
  window.addEventListener('blur',loseFocus);
  window.addEventListener('focus',()=>{resting=false;resize=true;prevNow=0;send(active()?'fast':'idle')});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus();else resize=true});
- window.addEventListener('pagehide',()=>{film?.close();commit()});
+ window.addEventListener('pagehide',()=>{station?.close();film?.close();commit()});
  window.addEventListener('keydown',e=>{
   if(e.code==='F11'){e.preventDefault();if(!e.repeat)send('full');return}
-  if(e.target.type==='number'&&e.code!=='Escape'&&e.code!=='Enter')return;
+  if(e.target.type==='number'&&e.code!=='Escape'&&(station||e.code!=='Enter'))return;
   if(view==='settings'&&e.code.startsWith('Arrow')&&e.target.type!=='range')resetPoint();
   if(e.altKey||e.metaKey)return;
+  if(view==='home'&&e.code==='F6'&&!e.repeat){e.preventDefault();rangePage();return}
+  if(e.target.id==='personalCue'&&e.code!=='Escape')return;
+  if(station&&e.target.closest?.('video')&&e.code!=='Escape')return;
   if(!active()){
    if(e.code==='Tab')return;
    if((e.code==='Enter'||e.code==='Space')&&document.activeElement?.matches('button:focus-visible'))return;
@@ -1119,8 +1224,9 @@ function bindings(){
   }else if(m.kind==='repair'&&view==='home'&&repairBank(incoming,config,m.values)){
    commit();home(nav);toast('已校正旧版导入的高级视角参数，普通档位保持不变。',3400);
   }
+  else if(m.kind==='rangeClient')station?.launched(!!m.ok);
   else if(m.kind==='profile')previewProfile(m.values);
-  else if(m.kind==='fullscreen'){$('header button span').textContent=m.value?'窗口':'全屏';resize=true}
+  else if(m.kind==='fullscreen'){$('header [data-cmd=full] span').textContent=m.value?'窗口':'全屏';resize=true}
  });
  send('ready');
 }
@@ -1165,7 +1271,7 @@ function frame(stamp){
   }
  }
  if(!active()){
-  if(film||view==='settings')return;
+  if(film||station||view==='settings')return;
   if(view==='film3'){reviewCache.player.tick(dt);return}
   if(view==='armory'||view==='trace'){workshop.refresh(p.rx,dt);return}
   if(now-background>=(view==='home'?1000/24:125)){
@@ -1219,6 +1325,7 @@ try{
  $('#sky').addEventListener('webglcontextrestored',()=>{resize=true;toast('显示已恢复')});
  workshop=new Workshop({config,get locker(){return locker},arena,toast,save,screen,home,settings,changed,get view(){return view}});
  bindings();home();device();changed('all');
+ if(read('pendingReview',false)===true)rangePage();
  arena.draw(null,0,.001);$('#boot').hidden=true;
  /* QA_ENTRY */
  requestAnimationFrame(tick);

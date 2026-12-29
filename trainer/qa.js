@@ -18,7 +18,61 @@
   ok(a.view()==='home'&&all('.tile').length===6,'six cards');
   await shot('home');
   {
+   const backUp=JSON.stringify(c),stationHistory=localStorage.getItem('pr1.history');
+   go(B.lt);
+   ok(a.view()==='range'&&all('.rCourse').length===6,'LT opens the native range without starting a program');
+   ok(q('.rPlan').scrollWidth<=q('.rPlan').clientWidth+2,'room for native plan');
+   cmd('range:plan-5');ok(q('.rPlan h3').textContent==='补偿对照','deliberate standard and ALC comparison');
+   cmd('range:plan-0');await shot('nativePlan');
+   cmd('range:launch-steam');ok(q('[data-cmd="range:open-steam"]')&&q('[data-cmd="range:cancel"]').classList.contains('navFocus'),'native game startup needs confirmation and defaults to cancel');
+   go(B.b);ok(!q('[data-cmd="range:open-steam"]'),'B cancels launcher');
+   cmd('range:launch-ea');cmd('range:open-ea');
+   ok(await waitFor(()=>q('.rLaunchText')?.textContent.includes('未能打开')),'check build never launches a client');
+   go(B.rb);ok(!q('.rVideo').hidden&&q('.rVideo video').muted,'review defaults to silent on local video');
+   const entered=(idx,values)=>{
+     const fields=all('[data-mark="'+idx+'"] input');
+     fields.forEach((v,j)=>{v.value=String(values[j]);v.dispatchEvent(new Event('input',{bubbles:true}))});
+   };
+   entered(0,[799,7109,31,25,30.54]);entered(1,[1062,9252,32,35,30.13]);
+   ok(q('.rScore').innerText.includes('28.90%')&&q('.rScore').textContent.includes('76 / 263'),'range accuracy comes from integer hit deltas');
+   await shot('nativeScore');
+   entered(1,[10,0,0,0,0]);ok(q('[data-cmd="range:save"]').disabled,'counter reset is rejected');
+   entered(1,[1062,9252,32,35,30.13]);cmd('range:save');
+   ok(q('.rHistory').innerText.includes('28.90%')&&all('.rEntry').length===1,'range record is saved as a separate summary');
+   const entry=JSON.parse(localStorage.getItem('pr1.rangeHistory'))[0];
+   ok(entry.manual&&entry.timed===false&&entry.from===null&&entry.to===null&&!JSON.stringify(entry).match(/file|blob|video|path|name/i),'no fictional times, filenames or media in saved manual result');
+   cmd('range:page-1');cmd('range:save');ok(all('.rEntry').length===1&&a.view()==='range','disallow duplicate save');
+   cmd('range:save');ok(all('.rEntry').length===2,'confirmed identical result is a separate set');
+   cmd('range:erase-0');cmd('range:delete-0');
+   q('#toast').classList.remove('show');await shot('nativeHistory');
+   cmd('range:erase-0');cmd('range:undo-0');ok(all('.rEntry').length===1,'cancel removal');
+   cmd('range:erase-0');cmd('range:delete-0');ok(!all('.rEntry').length,'confirmed removal only deletes selected summary');
+   go(B.b);go(B.b);
+   ok(a.view()==='home'&&!q('.rDesk')&&JSON.stringify(c)===backUp&&localStorage.getItem('pr1.history')===stationHistory,'leaving desk preserves offline training and key bindings');
+   send('compact');await wait(390);cmd('native');
+   const fits=target=>target.scrollWidth<=target.clientWidth+2&&target.getBoundingClientRect().right<=innerWidth+1;
+   ok(fits(q('.rDesk'))&&fits(q('.rPlan')),'compact plan fits');
+   await shot('nativeSmall');cmd('range:page-1');ok(fits(q('.rVideo')),'compact review fits');go(B.b);go(B.b);
+   send('wide');await wait(360);
+  }
+
+
+  {
    const before=JSON.stringify(c);
+   // Two-channel PCM impulse. No use of the system audio output or user library.
+   for(const mono of [false,true]){
+    const ac=new OfflineAudioContext(2,4800,48000),local=new a.sound.constructor(true);
+    const bytes=new ArrayBuffer(44+4800*4),v=new DataView(bytes);
+    for(const [p,s] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']]){
+     for(let i=0;i<s.length;i++)v.setUint8(p+i,s.charCodeAt(i));
+    }
+    for(const [p,n] of [[4,bytes.byteLength-8],[16,16],[24,48000],[28,192000],[40,bytes.byteLength-44]])v.setUint32(p,n,true);
+    for(const [p,n] of [[20,1],[22,2],[32,4],[34,16],[48,16384]])v.setUint16(p,n,true);
+    local.configure({...c,mono,volume:100,sfxGun:100});local.attach(ac);local.local.set('shot0',bytes);
+    local.directVoice('shot0','gun');const raw=await ac.startRendering();
+    const l=raw.getChannelData(0)[1],r=raw.getChannelData(1)[1];
+    ok(mono?l===.25&&r===.25:l===.5&&r===0,'local stereo PCM and mono downmix '+mono);
+   }
    const render=async(mono,mode,volume=100)=>{
     const ac=new OfflineAudioContext(2,48000*2,48000),mix=new a.sound.constructor();
     mix.configure({...c,mono,volume});mix.attach(ac);
@@ -43,6 +97,12 @@
     ok(!silent.peak&&!silent.error&&!silent.audible,mode+' zero master level is truly silent');
    }
    cmd('settings');cmd('tab:9');
+   ok(a.sound.personalOnly&&!a.sound.local.size,'new profile uses only local sources');
+   cmd('listen:gun');ok(!a.sound.voices.size,'an empty sound bank stays silent');
+   cmd('soundBank');await wait(110);
+   ok(q('#personalCue')?.options.length>20,'one local event selector for gun and common cues');
+   cmd('soundToggle');cmd('back');
+   ok(!a.sound.personalOnly,'training sound requires an explicit switch');
    ok(q('[data-setting="sfxGun"]')&&q('[data-setting="mono"]'),'audio tab opened');
    ok(q('#meter').dataset.mode==='mix','audio page uses stereo monitor instead of stick chart');
    cmd('listen:foot');await wait(50);
@@ -565,9 +625,10 @@
   ok(arena.r.info.programs.every(p=>p.diagnostics?.runnable!==false),'all active GPU programs compiled');
   const maps=new Set();for(const scene of [arena.s,arena.held])scene.traverse(n=>{
    if(n.material?.isMeshPhongMaterial&&n.material.map)maps.add(n.material.map);
+   if(n.material?.normalMap)maps.add(n.material.normalMap);
    for(const u of Object.values(n.material?.uniforms||{}))if(u.value?.isTexture)maps.add(u.value);
   });
-  ok(maps.size>=4&&Array.from(maps).every(x=>x.image?.width>0),'four embedded surface maps decode offline');
+  ok(maps.size>=6&&Array.from(maps).every(x=>x.image?.width>0),'six embedded surface maps decode offline');
   ok(q('#failure').hidden,'no uncaught render failure');
   log('PASS '+n);
  }catch(e){log('FAILED '+String(e)+' '+String(e.stack));try{await shot('error')}catch{}}
