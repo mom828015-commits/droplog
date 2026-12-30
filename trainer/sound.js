@@ -238,7 +238,7 @@ export class Sound{
     const cycle=e.interval||g?.weapon.interval||.1;
     const when=nextFire(this.prev,t,a.currentTime,gun,cycle);
     this.prev={gun,at:t,tick:when};
-    const pan=e.dual?(e.hand?.29:-.29):0;
+    const pan=e.dual?(e.hand?-.29:.29):0;
     const late=when-a.currentTime,ads=g?.zoom>.65,low=e.low?1.034:1;
     const speed=roundPitch[this.shots++&7]*low*(e.alt?1.035:1);
     const power=(cycle<.077?.73:cycle<.18?.83:.94)*(ads?.95:1)*(e.first?1.06:1);
@@ -263,9 +263,13 @@ export class Sound{
    case 'down':this.voice('down','hit',.62,0,1,.023);break;
    case 'jump':case 'land':case 'slide':this.voice(e.kind,'self',.32);break;
    case 'load':
-    this.racking=true;this.voice(e.shell?'insert':e.heat?'lower':'eject','gear',.48,.13);break;
-   case 'ready':this.voice(e.shell?'eject':'bolt','gear',e.shell?.21:.48,.04,e.shell?1.35:1);this.racking=false;break;
-   case 'swap':this.racking=false;this.voice('draw','gear',.46,.22);break;
+    this.racking=true;break;
+   case 'mechanism':{
+    const pan=e.dual?(e.hand?-.22:.22):-.12;
+    this.voice(e.cue,'gear',e.cue==='insert'?.51:.43,pan);break;
+   }
+   case 'ready':this.racking=false;break;
+   case 'swap':this.racking=false;this.voice(e.from!=null?'lower':'click','gear',.36,.12);break;
    case 'zoom':case 'punch':case 'dry':this.voice(e.kind,'gear',.45);break;
    case 'nav':case 'click':this.voice(e.kind,'menu',.22);break;
    case 'tick':case 'go':case 'end':this.voice(e.kind,'menu',.44);break;
@@ -288,10 +292,6 @@ export class Sound{
    this.ads=!this.ads;
    if(g.time>this.lastGear+.09&&!g.reload&&!g.swapping)this.voice(this.ads?'aim':'lower','gear',.28,.08);
    this.lastGear=g.time;
-  }
-  if(g.reload>0&&this.racking&&!g.weapon.shell&&g.reload<g.loadTotal*.43){
-   this.voice(g.overheat?'pre':'insert','gear',.54,.12);
-   this.racking=false;
   }
   if(g.charge>.05&&!this.prefire&&!g.reload){
    this.voice(g.weapon.action==='charge'?'charge':g.weapon.manual?'draw':'pre','gear',.28,.09);

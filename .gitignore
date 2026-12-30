@@ -84,7 +84,10 @@
 !/trainer/catalog.js
 !/trainer/contact.js
 !/trainer/controls.js
-!/trainer/figure.js
+!/trainer/actions.js
+!/trainer/dynamics.js
+!/trainer/handling.js
+!/trainer/proof.js
 !/trainer/hardware.js
 !/trainer/Host.cs
 !/trainer/hud.js

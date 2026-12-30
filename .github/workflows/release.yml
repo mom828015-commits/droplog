@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.12 -ValidateOnly -Version 5.4.12
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.13 -ValidateOnly -Version 5.4.13
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -117,15 +117,16 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.12 随附脉场 2.6.0。原有手柄按键与训练方案保留。
+          跃点 5.4.13 随附脉场 2.7.0，保留手柄按键与训练方案。
 
-          - 进入「手柄练枪」，按 LT 或 F6 选 Apex 靶场项目。确认启动后手动进靶场，脉场退出。按 A 仍可在离线场练习。
-          - 靶场打开动态统计，每组前重置一次，录像首尾各停 3 秒。退出游戏后选择本机录像，按稳定读数分段，慢放核对后保存整组或选段。
-          - 扩展 USB 手柄设备表，修正部分补偿档位的满效显示，更新三把武器、护甲和手套的离线外观。
-          - 默认只播放本机导入的单项原声。按 Y 进入「音频 → 离线声源」，可导入 WAV 或手动开启脉场训练音效。
-          - 更新五类离线轮换表，区分限时活动与当前队列排期。
+          - 脉场 2.7.0　首页按左杆进入武器库。选好武器后按右杆或 T 打开「射击校验」，LB / RB 翻页。
+          - 整匣弹着　逐发看落点、开火间隔和水平偏移。开启成绩记录，在「连射压枪」打完一组，可对照本次压枪和无随机偏差的中心走势。
+          - 飞行时间　按武器初速、估算阻力和重力计算到靶时间，显示下坠和目标横向位移。瞄具倍率不改变弹速。
+          - 动作回放　29 件离线武器重新建模。可逐帧查看空仓、保留余弹、收枪和拔枪，区分允许开火和动作结束时间。
+          - 变向对照　每轮 12 秒，同一条路线练两轮，比较目标补偿关闭和开启时的在靶时间、水平误差与反推时间。
+          - 控杆校准　近身补偿区域与指示圈共用投影，修正准星移向躯干中点时的纵向判断。保留按键、灵敏度、分镜和原生靶场复盘。
 
-          离线训练为独立模拟。使用说明见 trainer/README.md，资料与限制见 trainer/SOURCES.md。
+          离线训练采用独立模拟。原生手感与声音请用 LT 或 F6 打开 Apex 靶场计划。使用说明见 trainer/README.md，资料和限制见 trainer/SOURCES.md。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

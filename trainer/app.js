@@ -1,3 +1,4 @@
+import {resetImpulse} from './dynamics.js';
 import {waveInfo} from './sound.js';
 import {RangeDesk} from './native.js';
 import {B,options,optics,curves,bounds,defaults,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
@@ -13,6 +14,7 @@ import {matchResolution,groups,resolution,ratios,compatible,allowed,zoomRatio,fo
 import {weaponFor,loadPath,tunedPaths} from './armory.js';
 import {Locker,stepped,keep,carry,steady,signature} from './loadout.js';
 import {Workshop} from './workshop.js';
+import {CrossingTest} from './proof.js';
 import {clipView,ClipReview} from './calibration.js';
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const ui=$('#ui'),bridge=window.chrome?.webview,send=s=>bridge?.postMessage(s);
@@ -59,6 +61,7 @@ function commit(){
  save('config',value);save('equipment',locker.snapshot());
 }
 function changed(k){
+ if(!config.record&&(k==='record'||k==='all')){workshop?.book.clear();if(game)game.onLaunch=null}
  sound.configure(config);
  if(['quality','dynamic','fps','all','aspect','res','fit','body','outfit'].includes(k)){resize=true;dynamic=1}
  if(k==='device'||k==='all')send('slot'+(config.device===5?0:config.device));
@@ -132,7 +135,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.6.0</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.7.0</span></div>
  </section>`,f);
  choose(f);
 }
@@ -574,6 +577,7 @@ function startPractice(id=course,lev=tier,raw=manualOnly,replay=0,pass=0){
  }else{reviewCache=null;lastRound=null}
  const k=controlsKey();
  game=new Drill(run.c,run.seed,run);game.key=k;game.initial={...run.c};game.lesson.group=k;
+ if(!run.trial)arena.viewModel.prepare(game);
  if(pass){
   const attempts=reviewCache.tries,prior=attempts.at(-1);
   game.lesson.progress=pass+' / 3　'+(prior?'上次'+prior.label+' '+prior.value:'原速练这一段');
@@ -714,6 +718,7 @@ function finish(){
   if(game.lesson.slice){sliceDone();return}
   sound.play({kind:'end'});lessonReview();return;
  }
+ if(game.study){completeTest();return}
  if(game.trial||game.pace){pause();return}
  sound.play({kind:'end'});
  const r=game.result();r.primaryAlt=game.initial.alt;r.kind=game.customRun?game.key+'.changed':game.key;
@@ -725,11 +730,42 @@ function finish(){
  again=config.autoNext?performance.now()+7500:0;
  recap(r);
 }
+function matchTest(desk,index=0){
+ if(runSettings){toast('结束当前训练后可开始对照。');return}
+ if(!p.source){toast('连接手柄后，按 A 开始变向对照。');return}
+ if(!index)desk.pending=[];
+ const t=new CrossingTest(desk.cfg,desk.rangeIndex,desk.ads,desk.order!==index,index);
+ game=t.g;game.initial={...game.c};game.key=signature(game.initial);
+ wasPad=true;again=0;modal=null;runSettings=false;pausedMessage='';summary=null;count=index?1.9:2.9;
+ hud.reset();vent();sound.open();sound.play({kind:'tick'});screen('count');
+ $('#toast').classList.remove('show');
+}
+function leaveTest(msg){
+ game=null;count=again=0;
+ const desk=workshop.meter;
+ if(!desk){home();return}
+ desk.pending=null;desk.show();if(msg)toast(msg);
+}
+function completeTest(){
+ const t=game.study,desk=workshop.meter;
+ if(!desk||!desk.pending||!game.done||!p.source)return leaveTest('对照已中止，本轮不计。');
+ desk.pending[Number(t.withAssist)]=t.result();
+ if(!t.index)return matchTest(desk,1);
+ desk.studies.set(desk.studyKey,desk.pending);
+ desk.order=1-desk.order;
+ leaveTest('');
+}
 function begin(repeat=false,pace=false){
  if(!repeat)seed=crypto.getRandomValues(new Uint32Array(1))[0]||1;
  again=0;count=2.9;runSettings=false;pausedMessage='';summary=null;
  const run=pace?{...config,drill:1,stance:0,duration:3,distance:3,life:5,assistGuide:2}:config;
- game=new Drill(run,seed);game.initial={...run};game.key=signature(run);wasPad=!!p.source;modal=null;hud.reset();vent();
+ game=new Drill(run,seed);
+ if(game.kind===2&&run.record&&!pace){
+  const session=game;
+  session.onLaunch=(w,r,i)=>workshop.book.add(session,w,r,i);
+ }
+ game.initial={...run};game.key=signature(run);wasPad=!!p.source;modal=null;hud.reset();vent();
+ arena.viewModel.prepare(game);
  if(pace)game.pace=paceAt(0);
  sound.open();sound.play({kind:'tick'});screen('count');
  $('#toast').classList.remove('show');
@@ -737,6 +773,7 @@ function begin(repeat=false,pace=false){
 function pause(msg=''){
  if(!active()&&view!=='settings'&&view!=='pause'&&view!=='dialog')return;
  if(!game)return;
+ if(game.study){leaveTest(msg||'对照已中止，本轮不计。');return}
  if(game.lesson){lessonExit(msg);return}
  if(game.trial||game.pace){game=null;count=again=0;settings();if(msg)toast(msg);return}
  pausedMessage=msg;again=0;
@@ -764,8 +801,9 @@ function resetAngle(){
  if(game.lesson){
   if(game.lesson.trial)repeatLesson();else toast('专项训练期间无法重置视角。可在暂停菜单同轨重试。');return;
  }
+ if(game.study)return;
  if(game.trial){game.startTrial();return}
- game.yaw=0;game.pitch=-.018;game.hold=game.adsHold=game.recoilX=game.recoilY=0;
+ game.yaw=0;game.pitch=-.018;game.hold=game.adsHold=0;resetImpulse(game);
 }
 
 function back(){
@@ -1008,7 +1046,7 @@ function command(cmd){
  case 'dec':case 'inc':calculate(i,(op==='inc'?1:-1)*(i?10:1));break;
  case 'accepttime':if(turn?.valid){set(turn.key,turn.factor);settings();toast('整圈速度已校准')}else toast('圈数或总用时无效');break;
  case 'reset':dialog('恢复默认设置？','保留训练记录、个人方案、截图描点和摇杆中心，清除武器搭配记忆。',[['confirmreset','恢复默认','A',true],['back','取消','B']],'','settings');break;
- case 'confirmreset':Object.assign(config,defaults);locker=new Locker(config);changed('all');settings(0,0);toast('已恢复默认设置');break;
+ case 'confirmreset':workshop.book.clear();Object.assign(config,defaults);locker=new Locker(config);changed('all');settings(0,0);toast('已恢复默认设置');break;
  case 'history':recordPage();break;
  case 'review':if(history[i]){listIndex=i;recap(history[i],true)}break;
  case 'backlist':recordPage(listIndex);break;
@@ -1323,7 +1361,7 @@ try{
  arena=new Arena($('#sky'));
  $('#sky').addEventListener('webglcontextlost',e=>{e.preventDefault();loseFocus();toast('显示设备连接中断，等待恢复。',5500)});
  $('#sky').addEventListener('webglcontextrestored',()=>{resize=true;toast('显示已恢复')});
- workshop=new Workshop({config,get locker(){return locker},arena,toast,save,screen,home,settings,changed,get view(){return view}});
+ workshop=new Workshop({config,get locker(){return locker},arena,toast,save,screen,home,settings,changed,matchTest,get view(){return view}});
  bindings();home();device();changed('all');
  if(read('pendingReview',false)===true)rangePage();
  arena.draw(null,0,.001);$('#boot').hidden=true;

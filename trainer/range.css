@@ -801,3 +801,50 @@ body[data-view=range] #toast{bottom:auto;top:4vh;max-width:48vw;pointer-events:n
 .rFlow .rMinor button{font-size:.88em;padding:.27em .68em}
 .rFlow .rMinor .rTrim:enabled{color:#94efdb;border-color:#8ce0d355}
 .rFlow .rSegment{scroll-margin-top:2.7em}
+
+/* Range instrumentation. Numerical differences remain legible at 720p. */
+.openDesk,.proofNav,.prRuler,.prDist,.prFilters{display:flex;align-items:center;gap:.65em}
+.openDesk{justify-content:space-between;width:100%;padding:.77em .7em;background:#75f1ce0b;border:1px solid #75f1ce77;color:var(--teal);border-radius:.38em;margin:.76em 0}
+.openDesk span{font-size:.78em;color:var(--hint)}.openDesk .key,.proofNav .key{margin:0}
+.proofNav{justify-content:center;padding:.68em 1.6em;border-bottom:1px solid var(--line)}
+.prChoice,.prRuler button{display:block;text-align:center;border-radius:.36em;color:#c0d1d6;background:#283943;padding:.6em .83em;line-height:1.3;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.prChoice.on{background:#ff80551c;color:#ff986e;border-color:#ff8055aa}
+.proofNav button{width:13.2em;padding:.76em .4em}
+.proofGrid{display:grid;grid-template-columns:minmax(0,1fr) clamp(21em,29.7%,34em);min-height:0;flex:1;font-variant-numeric:tabular-nums}
+.proofGrid article{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);padding:.93em 1.38em .7em}
+.prTop{padding:.15em .12em 1em;line-height:1.3}.prTop b{font-size:1.15em}.prTop span{color:var(--teal)}
+#wallBoard{min-height:0;min-width:0;width:100%;height:100%;border-radius:.44em;cursor:pointer}
+.prRuler{padding:.97em .1em .25em}.prRuler input{accent-color:var(--hot);flex:1;min-width:0;margin:0 .5em;height:2.1em;cursor:pointer}.prRuler button{font:700 1.32em/1.4em "Segoe UI";padding:0 .68em .14em}
+#prClock{width:4.5em;text-align:right}
+.proofGrid aside{background:#0b171d61;border-left:1px solid var(--line);min-width:0;min-height:0;padding:1.26em;overflow:auto;scrollbar-width:thin}
+.prFilters{margin:.73em 0 .95em;flex-wrap:wrap;font-size:.87em}.prFilters button{flex:1}
+.prDist{padding:.5em 0 .98em}.prDist span{flex:1;color:var(--hint)}.prDist button{padding:.35em .73em}.prDist b{width:3.77em;text-align:center}
+.prStatGrid{display:grid;grid-template-columns:1fr 1fr;gap:.65em;margin:0 0 .56em}
+.prStat{padding:1em .8em;background:#b2eeff0a;border-radius:.38em;border:1px solid var(--line)}.prStat span{color:var(--hint);font-size:.85em}
+.prStat strong{display:block;font:bold 1.4em/1.3 Bahnschrift,"Microsoft YaHei UI",sans-serif;color:var(--teal);margin-top:.45em;white-space:nowrap}
+.prSmall{color:var(--hint);font-size:.94em;line-height:1.42}.prSmall b{color:var(--light)}
+#prData .prSmall{padding:.77em .16em;border-bottom:1px solid var(--line)}
+#prNotes{margin:1.1em 0 .15em;color:#a4bac4;font-size:.84em;line-height:1.78}
+#prTempo{background:#20343f;border-color:#4e666b;color:var(--light);min-width:7.4em}#prTempo .key{color:inherit;border-color:#899da5}#prTempo:hover{background:#314954}
+@media(max-height:785px),(max-width:1100px){
+ .openDesk{padding:.52em .57em;gap:.2em;margin:.44em 0}.proofGrid aside{padding:.9em}
+ .prStat{padding:.7em}.prStat strong{font-size:1.2em}.prTop{padding-bottom:.75em}.prRuler{padding-top:.58em}
+ #prData .prSmall{padding:.52em .13em}.prFilters{margin:.49em 0 .65em}.proofNav{padding:.48em}
+ .prDist{padding:.1em 0 .55em}#prNotes{margin-top:.79em;line-height:1.64}
+ .proofGrid article{padding:.73em 1em}.proofNav button{padding:.61em}
+}
+@media(max-width:900px){
+ .proofPage .equipped,.openDesk span:not(.key){display:none}
+ .proofPage .foot{gap:.56em}.proofPage .foot button{min-width:auto}
+ .proofGrid{grid-template-columns:minmax(0,1fr) 19em}
+}
+
+
+#wallBoard.crossing{cursor:default}
+.prRuler.prLegend{padding:.91em 0 .27em;min-height:3.19em;justify-content:center;font-size:.92em;gap:1.9em;color:var(--hint)}
+.prPair{display:grid;grid-template-columns:1.18fr 1fr 1fr;align-items:center;border-bottom:1px solid var(--line);padding:.68em 0;font-size:.9em;line-height:1.36}
+.prPair span{color:var(--hint)}
+.prPair b{text-align:right;white-space:nowrap}
+.prPair b:first-of-type,.prLegend b:first-child{color:#ff996d}.prPair b:last-of-type,.prLegend b:last-child{color:var(--teal)}
+@media(max-height:790px){.prPair{padding:.49em 0}}
+@media(max-height:620px){.prPair{padding:.34em 0}.prSmall{font-size:.88em}.proofGrid aside{padding:.56em .96em}}

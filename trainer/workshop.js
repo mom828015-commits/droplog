@@ -1,3 +1,4 @@
+import {BurstBook,CheckDesk} from './proof.js';
 import {B,clamp,syncConfig} from './controls.js';
 import {allowed,groups,scopeIndex,optics,resolution,zoomRatio,compatible} from './sights.js';
 import {weaponFor,weapons,families,projectPattern,trajectory,loadPath,tunedPaths,recoilKey,basis,damage} from './armory.js';
@@ -49,11 +50,13 @@ const tips={
 };
 export class Workshop{
  constructor(api){
+  this.book=new BurstBook();this.meter=null;
   this.a=api;this.distance=2;this.returnTo='home';this.angle=0;this.image=null;this.serial=0;
  }
  get family(){return this.pair?'PAIR':weapons[this.t.weapon].kind}
  get group(){return this.pair?paired.map(i=>weapons[i]):weapons.filter(w=>w.kind===this.family)}
  open(from){
+  this.meter=null;
   if(from!=='trace'){
    this.pair=false;this.returnTo=from;this.openedGun=this.a.config.weapon;this.t={...this.a.config};this.angle=0;
   }
@@ -99,7 +102,8 @@ export class Workshop{
       <div class="toolsLine"><span>${w.manual?'单箭初始偏移':'绿点起始 · 不含回正'}</span><button data-cmd="bench:trace">截图校准 ↗</button></div>
       <div class="split"><b>弹道参考</b><small>满速平射</small></div>
       <div class="distances"><div><span>距离</span><span>飞行</span><span>下坠</span></div>${places.map(d=>{const {time,fall}=trajectory(w,d);return `<div><b>${d} m</b><span>${Math.round(time*1000)} ms</span><span>${fall<1?(fall*100).toFixed(1)+' cm':fall.toFixed(2)+' m'}</span></div>`}).join('')}</div>
-      <small class="source">参考 EA 更新公告、TTKDB　/　${source}<br>训练估算，含练习变体。附件等级对两把适用武器生效。</small>
+      <button class="openDesk" data-cmd="bench:meter"><b>射击校验</b><span>弹着 · 飞行 · 动作</span>${key('RS / T')}</button>
+      <small class="source">EA / TTKDB　·　${source}<br>训练估算。附件等级对主副武器均生效。</small>
     </aside></div>
     <div class="foot"><span>${key('↑ ↓')}选枪</span><span>${key('← →')}瞄具</span>${w.alt?'<span>'+key('Y',true)+'模式</span>':''}<span class="spacer"></span>${button('bench:secondary','设为副武器','X')}${button('bench:primary','装为主武器','A',true)}</div></section>`);
   const cv=$('#turntable');this.needs=true;
@@ -109,6 +113,7 @@ export class Workshop{
   $('.models .active')?.scrollIntoView({block:'nearest'});
  }
  refresh(x=0,dt=0){
+  if(this.meter&&this.a.view==='armory'){this.meter.refresh(dt);return}
   if(this.a.view==='armory'){
    // Hardware drift must not keep the inspection scene rendering at rest.
    if(!this.origin&&Math.abs(x)>.21){
@@ -136,6 +141,7 @@ export class Workshop{
   toast((second?'副武器':'主武器')+'已装备　'+weaponFor(t).label+'　·　'+optics[t.optic]);
  }
  back(){
+  if(this.meter){this.meter=null;this.show();return}
   if(this.a.view==='trace'){
    this.clearBitmap();
    if(this.traceFrom==='armory'){this.t.optic=this.savedLens;this.open('trace');return}
@@ -144,6 +150,8 @@ export class Workshop{
   if(this.returnTo==='settings')this.a.settings();else this.a.home(1);
  }
  pad(k,axis,h,side,confirm,boost){
+  if(this.meter)return this.meter.pad(k,axis,h,side,confirm);
+  if(this.a.view==='armory'&&k&B.rs)return this.handle('meter');
   if(this.a.view==='trace'){
    if(k&B.x)this.handle('undo');
    else if(k&B.y)this.handle('aim');
@@ -169,6 +177,11 @@ export class Workshop{
   const [op,n]=cmd.split(':'),v=Number(n),c=this.t,a=this.a;
   const editing=a.view==='trace';
   if(!c||(!editing&&a.view!=='armory'))return;
+  if(this.meter){if(cmd.startsWith('meter:'))this.meter.handle(cmd.slice(6));return}
+  if(!editing&&cmd==='meter'){
+   a.arena.releaseInspect();
+   this.meter=new CheckDesk(this,this.book);return;
+  }
   if(editing){
    if(op==='choose')$('#filePicker')?.click();
    else if(op==='undo'){this.points.pop();this.confirm='';this.updateTrace()}

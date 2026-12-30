@@ -192,13 +192,13 @@ test('all guns and variants hit, fire in the right mode, empty reload, cool or l
   assert.equal(g.stats.shots,1,w.label);assert.equal(g.stats.hits,0,w.label);
   assert.ok(g.shots.length>0,w.label);
   const q=g.shots[0],flight=trajectory(w,32,q.power);
-  close(Math.hypot(q.vx,q.vy+(w.manual?0:q.gravity*q.age),q.vz),flight.v,.001);
+  close(Math.hypot(q.vx,q.vy,q.vz),flight.v,.001);
   play(g,.3,make(c,{buttons:B.lt}));
   assert.ok(g.stats.hits>0&&g.stats.hits<=g.stats.shots,w.label);
   if(w.burst>1)assert.equal(g.stats.shots,w.burst,w.label);
   assert.ok(g.stats.damage>0&&g.stats.bullets>=g.stats.shots);
   g.rounds[g.gun]=0;g.reload=0;g.startReload();
-  assert.ok(g.reload>0,w.label);close(g.reload,w.manual?.16:g.overheat?2.2:w.empty);
+  assert.ok(g.reload>0,w.label);close(g.reload,w.empty);
   play(g,g.reload+(w.shell?(w.capacity-1)*w.load:0)+.18);
   assert.equal(g.ammo,w.capacity,w.label);
   g.swap();assert.equal(g.gun,c.backup);assert.ok(g.swapping>0);
@@ -362,7 +362,7 @@ test('ballistics at 10–200 m and partial draw use time from launch, not the le
  console.log('flat trajectory sweep',total);
 });
 test('all guns have independent and finite recoil/spread at every attachment tier and after loop rollover',()=>{
- assert.equal(weapons.filter(w=>w.model).length,16);
+ assert.equal(weapons.filter(w=>w.model).length,17);
  let ticks=0;
  for(const c of variants())for(let barrel=0;barrel<=3;barrel++)for(let level=0;level<=3;level++){
   const t={...c,magLevel:level,barrel,kick:100,spread:100},w=weaponFor(t),g=new Drill(t,7770);
@@ -1199,6 +1199,18 @@ test('time statistics and completed leg counts always use the same sample',()=>{
   assert.ok(item.lesson.times.every(n=>Number.isFinite(n)&&n>=0));
  }
 });
+test('a held trigger can miss at t=0 and the replay cue stays on the first shot',()=>{
+ for(const hz of [30,59,144,240,500]){
+  const g=lesson(3,0,false,21739721,defaults);
+  play(g,1,i=>hand(g,.155,0,0,{rt:+!i,buttons:i?0:B.rt}),hz);
+  const l=g.lesson;
+  assert.deepEqual(l.trace.bullets,[{t:0,leg:0,hit:false}]);
+  assert.deepEqual([l.notes[0].fire,l.notes[0].hits,g.stats.shots,sessionResult(g).shots],[1,0,1,1]);
+  const cue=segments(l)[0];
+  assert.equal(cue.pivot,0);assert.equal(cue.at,0);
+  assert.equal(readFrame(l.trace,Math.floor(cue.at*traceHz)).i,0);
+ }
+});
 test('finer trace is memory-only, bounded, hand flagged and absent from normal practice and orbit',()=>{
  assert.ok(!new Drill(defaults).lesson);
  assert.equal(lesson(labStart).lesson.trace,undefined);
@@ -1776,4 +1788,386 @@ test('local audio | exact PCM, rate 1, no extrapolation, no channel bleed, no re
  assert.ok(e.directVoice('break','hit'));assert.equal(e.voices.size,24);
  assert.equal([...e.voices].filter(v=>v.bus==='hit').length,1);
  assert.equal(e.drops,1);
+});
+
+test('amber acceleration points into the displayed ellipse, scoring remains chest-centred',()=>{
+ for(const body of [0,1,2,4])for(const stance of [0,1])for(const invert of [0,1])for(const distance of [1.5,2.8,3,7,20]){
+  const c=sanitize({...ref42(9),drill:2,distance:7,stance,body,invert,zoneNear:10});
+  const g=new Drill(c),b=g.targets[0];
+  b.z=-distance;place(b,0,0);
+  g.pitch=Math.atan2((b.center+b.mid)/2-g.eye,distance);
+  const ct=g.getContact();
+  assert.ok(ct.ay>0&&ct.signedY<0);
+  const push=y=>assistStep(g,hand(g,0,y*(invert?-1:1)),ct,1/240).y;
+  close(push(.35),0);assert.ok(push(-.35)<0);
+  g.pitch=Math.atan2(b.mid-g.eye,distance);
+  const centred=g.getContact();
+  close(centred.signedY,0);assert.ok(centred.ay>0);
+ }
+});
+test('three-zone guide and contact share pinhole projection at close range',async()=>{
+ const {PerspectiveCamera,Vector3}=await import('./three.module.min.js');
+ for(const stance of [0,1])for(const body of [0,1,2])for(const distance of [1.5,2.8,3,7,20]){
+  const c=sanitize({...ref42(9),body,stance,drill:2,distance:7});
+  const g=new Drill(c),b=g.targets[0];
+  b.z=-distance;b.vx=2.6;place(b,0,0);
+  const cam=new PerspectiveCamera(78,16/9,.01,1000);
+  cam.position.set(g.mx,g.eye,g.mz);
+  for(const lateral of [-.85,0,.55])for(const vertical of [-.48,.2,.72]){
+   g.yaw=Math.atan2(lateral,distance);g.pitch=Math.atan2(b.mid-g.eye+vertical,distance);
+   cam.rotation.set(g.pitch,-g.yaw,0,'YXZ');cam.updateMatrixWorld();
+   const ct=g.getContact(),a=Math.atan2(b.lean*.68,distance);
+   const v=new Vector3(distance*Math.sin(a),b.mid,-distance*Math.cos(a)).project(cam);
+   close(ct.side,v.x*distance/(ct.env.sx*cam.projectionMatrix.elements[0]),1e-8);
+   close(ct.signedY,v.y*distance/(ct.env.sy*cam.projectionMatrix.elements[5]),1e-8);
+  }
+  g.yaw=Math.PI;g.pitch=0;
+  const ct=g.getContact();assert.ok(Number.isFinite(ct.err)&&ct.err>3.55);
+ }
+});
+
+import {cycleTrace,resetImpulse,impulse as applyImpulse,impulseStep,steer,effectivePan} from './dynamics.js';
+import {trackingRelief,projectileRadius,sprayCone,spreadStep,arrowDrop,travelFactor} from './armory.js';
+import {handlingFor,swapTiming,reloadTiming,feedEvents,markers} from './handling.js';
+import {readAction} from './actions.js';
+import {reference,wall,demo,poseDemo,BurstBook} from './proof.js';
+const states=weapons.flatMap(w=>(w.alt?[0,1]:[0]).map(alt=>({
+ ...defaults,drill:2,weapon:w.gun,alt,magLevel:3,barrel:0,kick:100,scatter:1,spread:100,
+ assist:0,adhere:0,targetComp:0,smoothing:0,autoReload:0,calibrated:0,toggle:0,duration:3
+})));
+test('the buzzer locks fire and equipment while the last projectile can still score',()=>{
+ for(const hz of [30,60,144,240,500])for(const miss of [false,true]){
+  const g=new Drill({...defaults,weapon:0,drill:2,backup:1,kick:0,spread:0,assist:0,distance:7},42);
+  g.duration=g.left=.001;
+  if(miss)g.yaw=.12;
+  const trigger=hand(g,0,0,0,{buttons:B.rt,rt:1});
+  g.advance(.001,trigger);
+  assert.ok(!g.done&&g.shots.length&&g.left===0);
+  const ammo=g.ammo,heading=g.yaw;
+  const jam={...trigger,tap:true,melee:true,swap:true,reload:true,switchMode:true,adsTap:true,pointer:{x:51,y:17}};
+  for(let i=0;!g.done&&i<2*hz;i++)g.advance(1/hz,i%2?trigger:jam);
+  assert.ok(g.done&&!g.shots.length);
+  assert.deepEqual([g.stats.shots,g.stats.hits,g.gun,g.ammo,g.stats.melee,g.yaw,g.reload],[1,+!miss,0,ammo,0,heading,0]);
+  const p=new Drill({...defaults,weapon:0,drill:2,spread:0,kick:0},17);
+  p.duration=p.left=p.weapon.interval;
+  play(p,1,hand(p,0,0,0,{buttons:B.rt,rt:1}),hz);
+  assert.ok(p.done);assert.equal(p.stats.shots,1);
+ }
+});
+test('launch impulse has no pre-shot displacement and integrates independently of the render interval',()=>{
+ const w=weapons.find(w=>w.id==='havoc');
+ for(const hz of [30,60,120,144,240,500]){
+  const g={time:0,yaw:0,pitch:0};
+  resetImpulse(g);applyImpulse(g,w,w.interval,{x:-.5,y:1},0);
+  close(g.pitch,0);close(g.yaw,0);close(g.riseTime,.028);
+  const dt=1/hz;
+  g.time=dt;impulseStep(g,dt);
+  close(g.pitch*deg,1-Math.exp(-dt/.028),1e-8);
+  close(g.yaw,g.pitch*-.5,1e-8);
+  for(let k=1;k<hz*2;k++){g.time+=dt;impulseStep(g,dt)}
+  close(g.pitch,0,1e-7);close(g.yaw,0,1e-7);
+ }
+});
+test('input which already offset the displayed kick is not followed by a second correction',()=>{
+ const g={time:0,yaw:0,pitch:0};resetImpulse(g);
+ applyImpulse(g,weapons[0],.08,{x:.35,y:.52},0);
+ for(let i=0;i<120;i++){
+  g.time+=.005;impulseStep(g,.005);
+  if(i<35){steer(g,-g.yaw,-g.pitch);g.pitch=g.yaw=0}
+ }
+ close(g.yaw,0,1e-6);close(g.pitch,0,1e-6);
+ g.recoilY=.04;steer(g,0,.02);close(g.recoilY,.04);
+ steer(g,0,-.064);close(g.recoilY,0);
+ resetImpulse(g);g.pitch=1.49;
+ applyImpulse(g,weapons[4],.08,{x:0,y:1.5},0);
+ for(let i=0;i<300;i++){g.time+=.005;impulseStep(g,.005)}
+ close(g.pitch,1.49,1e-8);
+});
+test('manual camera turn relief transitions smoothly and has no credit after reversal',()=>{
+ const g={pan:0};
+ close(trackingRelief(0),0);close(trackingRelief(-3.75),.5);close(trackingRelief(5.75),1);
+ for(let i=0;i<30;i++)effectivePan(g,12,.004);
+ assert.ok(g.pan>10);
+ assert.ok(effectivePan(g,-1,.004)<0);
+ const c={...defaults,kick:100,smoothing:1};
+ for(const cfg of states){
+  const w=weaponFor(cfg),a=recoilStep(w,0,c),b=recoilStep(w,0,c,null,7);
+  if(w.semi||w.manual)assert.deepEqual(a,b);
+  else {close(b.x,a.x*.12);close(b.y,a.y*.24)}
+ }
+});
+test('all configured projectile widths interpolate continuously and the arrow falls through three phases',()=>{
+ let staged=0;
+ for(const c of states){
+  const w=weaponFor(c);
+  for(const d of [3,7,15,50,100,150,200]){
+   const t=trajectory(w,d);
+   assert.ok(t.time+1e-12>=d/t.v&&t.arrival<=t.v);
+   close(t.v*travelFactor(t.time,t.rate),d,1e-9);
+   assert.ok(Number.isFinite(t.fall)&&t.fall>=0);
+   if(w.manual)close(t.fall,arrowDrop(t.time,1),1e-9);
+   else if(!w.drag)close(t.fall,.5*t.gravity*t.time**2,1e-9);
+   else {
+    assert.ok(t.arrival<t.v&&t.fall<.5*t.gravity*t.time**2);
+    // Independent midpoint quadrature of the downward velocity.
+    const n=120,h=t.time/n;let sum=0;
+    for(let f=0;f<n;f++){
+     const stamp=(f+.5)*h;
+     sum+=t.gravity*stamp*(1+t.rate*stamp/2)/(1+t.rate*stamp)*h;
+    }
+    close(t.fall,sum,.00002);
+   }
+  }
+  if(!w.profile){close(projectileRadius(w,1),0);continue}
+  staged++;
+  let prev=0,v=w.profile[0];close(projectileRadius(w,0),v*.0254);
+  for(let i=1;i<w.profile.length;i+=2){
+   const t=w.profile[i]*.001,next=w.profile[i+1];
+   assert.ok(t>prev&&next>=0,w.id);
+   close(projectileRadius(w,(prev+t)/2),(next+v)*.0127,1e-9);
+   close(projectileRadius(w,t),next*.0254,1e-9);
+   prev=t;v=next;
+  }
+ }
+ assert.ok(staged>=20);
+ for(const p of [0,.5,1]){
+  const h=.00001;
+  for(const t of [.05+.05*p,.15+.05*p])
+   close((arrowDrop(t+h,p)-arrowDrop(t,p))/h,(arrowDrop(t,p)-arrowDrop(t-h,p))/h,.001);
+ }
+});
+test('each view shows the same horizontal line of fire, pellet count, drop and trigger times as the drill',()=>{
+ let count=0;
+ for(const c of states)for(let level=0;level<4;level++){
+  const cfg={...c,magLevel:level},b=reference(cfg),w=b.weapon,rows=b.rows;
+  assert.equal(rows.length,Math.ceil(w.capacity/w.consume),w.label);
+  const line=cycleTrace(w,cfg);
+  for(const [i,row]of rows.entries()){
+   close(row.at,line[i].time,.00002);
+   assert.ok(row.points.length>0&&row.points.length<=16);
+  }
+  for(const d of [3,32,200]){
+   const a=wall(b,d);
+   assert.equal(a.omitted,0);
+   assert.equal(a.nodes.length,rows.reduce((s,r)=>s+r.points.length,0));
+   const f=a.nodes[0];
+   if(rows[0].points.length===1){
+    const ref=trajectory(w,d);
+    close(f.x,0,1e-7);close(-f.y,ref.fall,1e-5);close(f.flight,ref.time,1e-6);
+   }
+  }
+  if(!level){
+   const a=reference(cfg,true),b=reference(cfg,true);
+   assert.deepEqual(a.rows,b.rows);
+  }
+  count++;
+ }
+ assert.equal(count,164);
+});
+test('39 full magazine sequences match the analytical timing and recoil at nine display rates',()=>{
+ let groups=0;
+ for(const c of states){
+  if(weaponFor(c).manual)continue;
+  for(const hz of [30,60,72,120,144,165,240,360,500]){
+   const g=new Drill(c),w=g.weapon;
+   g.targets=[];g.kind=1;g.pitch=g.yaw=0;g.zoom=g.accuracy=1;
+   const path=cycleTrace(w,c);let base=null,n=0;
+   g.onLaunch=(weapon,round,start)=>{
+    base??=g.time;
+    assert.ok(g.shots[start]?.round===round&&weapon===g.weapon);
+    close(g.time-base,path[n].time,1e-6);
+    close(g.yaw*deg,path[n].x,1e-6);close(g.pitch*deg,path[n].y,1e-6);
+    n++;
+   };
+   const u={...make(c),tap:true,shoot:true,aim:true};
+   for(let i=0;i<hz*35&&n<path.length;i++){
+    u.tap=i===0||w.semi&&g.nextShot-g.time<.07;g.advance(1/hz,u);g.fx.length=0;
+   }
+   assert.equal(n,path.length,w.label+'/'+hz);groups++;
+  }
+ }
+ assert.equal(groups,351);
+});
+
+
+test('handling clocks cover both directions, public full draw and separate ready times for every configuration',()=>{
+ for(const c of states){
+  const a=weaponFor(c),h=handlingFor(a);
+  assert.equal(h.id,a.id);assert.ok(a.ready<=a.deploy&&a.ready>0);
+  for(const d of states){
+   const b=weaponFor(d),q=swapTiming(a,b);
+   close(q.readyAt,a.holster+b.ready,1e-8);close(q.total,a.holster+b.deploy,1e-8);
+   assert.ok(q.total>=q.readyAt);
+   if(d.weapon===c.weapon)continue;
+   const g=new Drill({...c,backup:d.weapon,backupAlt:d.alt});g.swap();
+   close(g.swapping,q.readyAt);
+   g.time=q.holster-.0001;assert.equal(readAction(g).gun,a.gun);
+   g.time=q.holster;assert.equal(readAction(g).gun,b.gun);
+   assert.equal(g.weapon.variant,b.variant);
+   g.time=q.readyAt;close(readAction(g).raise,0);
+  }
+ }
+ close(swapTiming(1,0).readyAt,.72);close(swapTiming(0,1).readyAt,.59);
+});
+test('unlock and animation completion are separate even when a button remains down during a swap',()=>{
+ for(const hz of [30,60,144,240,360,500]){
+  const g=new Drill({...states[0],weapon:1,backup:0,alt:0,backupAlt:0});
+  g.swap();const u={...make(g.c),shoot:true};
+  let fired=null;
+  g.onLaunch=()=>{fired??=g.time};
+  for(let i=0;i<hz;i++)g.advance(1/hz,u);
+  close(fired,.72,.000001);
+  assert.equal(g.swapping,0);assert.ok(!g.swapView);
+ }
+});
+test('reloading, cooling and staged insertions preserve reserves, hand events and slot state',()=>{
+ for(const c of states){
+  const g=new Drill(c),w=g.weapon;
+  assert.equal(reloadTiming(w,w.capacity).add,0);
+  for(const ammo of new Set([0,1,Math.floor(w.capacity*.66),w.capacity-1])){
+   const timing=reloadTiming(w,ammo);
+   if(w.action==='heat'&&ammo||ammo>=w.capacity){assert.equal(timing.add,0);continue}
+   assert.ok(timing.duration>0&&timing.add>0&&ammo+timing.add<=w.capacity);
+   const load={empty:ammo===0,continued:false};load.beats=markers(w,load);
+   const cues=feedEvents(w,load);
+   for(const [i,[at,name,side]]of cues.entries()){
+    assert.ok(at>=0&&at<=1&&name&&side<=Number(w.dual));
+    if(i)assert.ok(at>=cues[i-1][0]);
+   }
+  }
+  g.rounds[g.gun]=0;g.startReload();
+  const events=g.loadState.cues.slice();g.prepare(g.loadTotal,make(g.c),false);
+  assert.ok(g.ammo>0&&g.ammo<=w.capacity);
+  assert.deepEqual(g.fx.filter(e=>e.kind==='mechanism').map(e=>[e.cue,e.hand]),events.map(e=>e.slice(1)));
+  if(w.shell){
+   const first=g.ammo;assert.ok(g.reload>0&&g.loadState.continued);
+   close(g.loadTotal,w.handling.step);
+   g.prepare(.003,{...make(g.c),tap:true},false);
+   assert.equal(g.reload,0);assert.equal(g.ammo,first);assert.equal(g.loadState,null);
+  }else assert.equal(g.ammo,w.capacity);
+  if(g.overheat){
+   g.rounds[g.gun]=1;g.lastShot=g.time;g.startReload();close(g.reload,0);
+   g.swap();g.time+=5;g.prepare(5,make(g.c),false);g.swap();assert.equal(g.ammo,w.capacity);
+  }
+ }
+});
+test('live sample book is bounded, contains only local launch values and handles interrupted strings',()=>{
+ const b=new BurstBook();
+ const cfg={...states[0],duration:3,magLevel:3},g=new Drill(cfg),w=g.weapon;
+ g.onLaunch=(v,r,s)=>b.add(g,v,r,s);
+ const held={...make(cfg),shoot:true};
+ play(g,.37,held);const previous=b.get(w);
+ assert.ok(previous.rows.length>=5);
+ const initial=structuredClone(previous.rows);
+ play(g,.5);play(g,.01,held);
+ assert.strictEqual(previous,b.get(w));assert.deepEqual(initial,previous.rows);
+ play(g,.08,held);assert.notEqual(previous,b.get(w));assert.deepEqual(initial,previous.rows);
+ for(const r of previous.rows)for(const p of r.points){
+  assert.ok(Object.values(p).every(Number.isFinite));
+  assert.ok(!('target' in p)&&!('round' in p));
+ }
+ b.clear();assert.equal(b.get(w),undefined);assert.equal(b.live,null);
+});
+test('preloaded equipment survives both directions, articulated replay is seekable and finite in each state',()=>{
+ const scene=new Scene(),vm=new Viewmodel(scene);
+ const finite=v=>[v.x,v.y,v.z].every(Number.isFinite);
+ for(const c of states){
+  const cfg={...c,backup:c.weapon===27?3:27,backupAlt:1,backupOptic:16},g=new Drill(cfg);
+  vm.prepare(g);const cached=new Set(vm.cache.values());
+  for(let i=0;i<2;i++){
+   g.swap();g.time+=g.swapView.total;g.prepare(g.swapView.total,make(g.c),false);vm.draw(g,g.time);
+   assert.ok(vm.current.every(m=>cached.has(m)));
+  }
+  for(const mode of [0,1,2,3]){
+   const r=demo(cfg,mode);
+   assert.ok(r.total>0&&r.ready>0&&r.total>=r.ready);
+   for(let n=0;n<=30;n++){
+    const time=r.total*n/30;
+    const phase=poseDemo(r,time);
+    vm.draw(r.g,r.g.time);
+    assert.ok(phase&&vm.cache.size<=5&&scene.children.length<=5);
+    for(const m of vm.current){
+     const {r:parts,o,pose,hand,support}=m;
+     assert.ok(finite(o.position)&&finite(o.rotation)&&finite(pose.grip)&&finite(pose.support));
+     assert.ok(finite(hand.palm.position)&&finite(support.sleeve.position));
+     assert.ok(finite(parts.bolt.position)&&finite(parts.magazine.position));
+     if(!parts.bow&&vm.current.length===1)close(support.palm.position.distanceTo(pose.support),0);
+    }
+   }
+   const stamp=r.total*.29;
+   const go=()=>{poseDemo(r,stamp);vm.draw(r.g,stamp);const m=vm.current[0];return [...m.o.position,...m.pose.grip,...m.pose.support,...m.r.magazine.position]};
+   const initial=go();
+   poseDemo(r,.57*r.total);vm.draw(r.g,r.g.time);
+   assert.deepEqual(initial,go());
+  }
+ }
+});
+
+
+import {crossing as turnRoute,CrossingTest} from './proof.js';
+test('paired course uses the identical timed path, suppresses fire, and never changes the player configuration',()=>{
+ const c={...defaults,layout:1,targetComp:0,autoSprint:1,weapon:0,optic:0};
+ const initial=JSON.stringify(c);
+ const v=make(c,{source:'XInput',rx:.22,lx:.93,rt:1,buttons:B.lt|B.rb|B.y});
+ for(const enabled of [0,1])for(const i of [0,1,2,3])for(const ads of [0,1]){
+  const t=new CrossingTest(c,i,ads,enabled,0),g=t.g;
+  assert.equal(g.c.targetComp,enabled);
+  close(g.base,[5,7,10,15][i]);
+  play(g,12.1,v,120);
+  close(g.zoom,ads);close(g.time,12);close(g.mx,0);close(g.mz,0);
+  assert.equal(g.gun,0);assert.equal(g.stats.shots,0);assert.ok(g.done);
+  const r=t.result();
+  assert.ok(r.valid&&r.track.length===360&&Number.isFinite(r.mae));
+  assert.equal(r.lag,null);assert.equal(r.turns,0);assert.equal(r.early,0);
+  if(!enabled)close(r.coverage,0);
+ }
+ assert.equal(JSON.stringify(c),initial);
+ const idle=new CrossingTest(c,1,0,0,0);play(idle.g,12.1);assert.equal(idle.result().valid,false);
+});
+test('reversal clock reports actual opposing input onset, separating anticipation, misses and steady pressure',()=>{
+ const c={...defaults,targetComp:1},dt=1/500;
+ const trial=(delay,duration=.5)=>{
+  const t=new CrossingTest(c,0,0,0,1);
+  const g=t.g,u=make(c,{source:'XInput',rx:.55});
+  for(let n=0;n<6050;n++){
+   const p=turnRoute(n*dt-delay);
+   u.st.x=p.sign*(p.turn>=0&&n*dt-delay-p.t0>duration&&duration<.024?0:.4);
+   g.advance(dt,u);
+  }
+  return t.result();
+ };
+ const r=trial(.155);assert.equal(r.turns,12);close(r.lag,.155,.003);assert.equal(r.early,0);
+ const early=trial(-.075);assert.equal(early.early,12);assert.equal(early.lag,null);
+ const late=trial(.492);assert.equal(late.turns,0);
+ const spike=trial(.113,.007);assert.equal(spike.turns,0);
+ for(const c of [0,1,2,6,8,11,12]){
+  const p=turnRoute(c);assert.ok(Math.abs(p.vx)<=5.36&&Math.abs(p.x)<=3.5);
+  if(!c||c===12)close(p.x,0);
+ }
+});
+test('spread transition uses measured timing, smooth movement, and a delay before bloom recovery',()=>{
+ for(const c of states){
+  const g=new Drill(c),w=g.weapon;
+  g.bloom=w.maximum[0];g.lastShot=0;g.time=w.settle;
+  const start=g.bloom;
+  spreadStep(g,.002);close(g.bloom,start);
+  g.time+=.001;spreadStep(g,.002);
+  close(g.bloom,Math.max(0,start-.001*w.recovery));
+  g.speedNow=5.36;g.zoom=1;spreadStep(g,.01);
+  assert.ok(Number.isFinite(sprayCone(w,g))&&g.walkBloom>=0&&g.walkBloom<=1);
+  g.zoom=0;spreadStep(g,.015);assert.ok(g.accuracy>0&&g.accuracy<1);
+ }
+});
+test('projection handles non-level sightlines, strafe, yaw wrapping and a projectile going behind the board',()=>{
+ const b=reference({...states[0],toggle:1});
+ assert.ok(b.rows.every(row=>row.zoom>.99));
+ const g=structuredClone(b);
+ g.yaw=Math.PI;g.pitch=.125;
+ const p=g.rows[0].points[0],v=trajectory(g.weapon,32/Math.cos(g.pitch));
+ p.vx=0;p.vy=v.v*Math.sin(g.pitch);p.vz=v.v*Math.cos(g.pitch);
+ const node=wall(g,32);close(node.nodes[0].x,0);
+ close(node.nodes[0].y,-v.fall);close(node.nodes[0].flight,v.time);
+ assert.equal(node.omitted,b.rows.length-1);
+ g.rows=[{...g.rows[0],x:.4}];
+ close(wall(g,32).nodes[0].x,-.4);
 });

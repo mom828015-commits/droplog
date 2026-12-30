@@ -1,4 +1,5 @@
-import {cladding,hardwareDetail,tooling} from './foundry.js';
+import {readAction,poseParts,poseState} from './actions.js';
+import {assembly} from './foundry.js';
 // Original range hardware. The display names are training references only.
 // No commercial model, texture, sound, animation or silhouette is embedded.
 import * as T from './three.module.min.js';
@@ -6,6 +7,7 @@ import {add,mat,geo,group,block,ball,hoop,cylinder,panel,rod,bake as merge,pipe,
 import {clamp,mix} from './controls.js';
 import {isLong,mag} from './sights.js';
 import {catalog} from './catalog.js';
+import {weaponFor} from './armory.js';
 const bake=o=>merge(o,'alloy');
 const silver=0x80989c,deep=0x13212c,steel=0x455665,chalk=0xe6e7d8,orange=0xff673c;
 const parts=[
@@ -19,7 +21,7 @@ const parts=[
  [.434,.054,.172,0xf4b943,1,5],[.516,.073,.153,0xea6947,4,0],[.25,.05,.081,0xc57046,4,1],[.229,.036,.044,0x77a9bc,1,1],[.262,.04,.056,0x7b9bc3,7,1]
 ];
 export const chassis=parts;
-const white=0xebe8d5;
+
 function tube(o,c,x,y,z,r,len,n=16,lit=false){
  return cylinder(o,c,x,y,z,r,r,len,n,Math.PI/2,0,0,lit);
 }
@@ -28,150 +30,8 @@ function limb(p,c,x,y,z,X,Y,Z,r,R){
  const q=cylinder(p,c,(x+X)/2,(y+Y)/2,(z+Z)/2,R,r,v.length(),12);
  q.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());return q;
 }
-function gauntlet(parent,x,y,z,forward=false,off=false,gun=-1){
- const p=group(parent,x,y,z),s=off?-1:1;
- const v=forward?-1:s;
- limb(p,0x1c2a34,v*.137,-.296,.204,v*.019,-.023,0,.098,.058);
- limb(p,0x36383f,v*.101,-.17,.116,v*.056,-.061,.039,.081,.062);
- limb(p,deep,v*.092,-.14,.094,v*.085,-.128,.087,.084,.081);
- limb(p,0x92745a,v*.075,-.085,.055,v*.064,-.071,.043,.071,.069);
- for(let n=0;n<5;n++){
-  const k=n*.011;
-  limb(p,n===1?0xa69f93:0x252832,v*(.076+k*.58),-.092-k,.065+k*.53,v*(.079+k*.58),-.096-k,.067+k*.53,.073+k*.16,.073+k*.16);
- }
- if(forward){
-  const glove=gun===5||gun===0?0x3c6073:0xb0a89f,patch=gun===5||gun===0?0x1a789c:0x67544f;
-  if(gun===5||gun===0){
-   for(let i=0;i<4;i++)panel(p,i===2?0x378fcc:0x284561,-.098,-.082+i*.014,.065,.022,.017,.084,.004,.42,.17,-.33);
-   limb(p,0x37474e,-.119,-.104,.081,-.104,-.093,.075,.064,.062);
-   limb(p,0xa2aab3,-.106,-.099,.079,-.105,-.09,.07,.065,.064);
-  }
-  // Curved cuff, knuckle guards and tapered thumb on the support hand.
-  limb(p,glove,-.132,-.116,.083,-.098,-.059,.051,.05,.041);
-  limb(p,glove,-.098,-.059,.051,-.074,.031,.018,.041,.033);
-  limb(p,0x5f5650,-.093,-.046,.046,-.089,-.029,.039,.043,.042);
-  panel(p,0x584f44,-.088,-.012,.060,.053,.078,.026,.008,.38,-.076,-.24);
-  for(let j=0;j<3;j++)panel(p,j===0?0xc78554:0x847463,-.087,-.001-.013*j,.073,.041,.007,.009,.002,.31,0,-.25);
-  limb(p,patch,-.074,.03,.017,-.062,.068,-.013,.031,.02);
-  ball(p,glove,-.072,.035,.014,.033,.034,.031);
-  for(let j=0;j<3;j++)panel(p,j?glove:patch,-.122-j*.008,-.076-j*.023,.077+j*.017,.038,.022,.049,.006,-.34,.055,-.26);
-  pipe(p,0xdac7ab,[[-.121,-.052,.061],[-.144,-.105,.113],[-.17,-.152,.146]],.0022);
- }
- ball(p,dark,0,0,0,.056,.067,.055);
- panel(p,0x354957,-.035*v,.011,-.013,.077,.073,.084,.014,-.3,.07,.49*v);
- for(let i=0;i<4;i++){
-  const dx=forward?.008:-.029*s;
-  panel(p,deep,dx,forward?.043:.039-i*.021,forward?-.043+i*.025:-.054,.088,.017+Number(forward)*.042,.02+Number(!forward)*.011,.006,0,0,forward?.13:0);
-  panel(p,steel,forward?-.039:.015,forward?.042:.039-i*.02,forward?-.041+i*.025:-.07,.021,.015,.019,.004);
- }
- panel(p,coal,forward?-.042:.027,.044,.031,.037,.046,.099,.011,-.32,-.17,-.19);
- if(forward){
-  panel(p,gun===5?0x328fca:0xb5a393,-.084,-.047,.042,.019,.085,.112,.006,.31,.14,-.52);
-  panel(p,gun===5?0x7cd9fb:0x9b504b,-.094,-.037,.061,.006,.009,.07,.001,.31,.14,-.52,true);
- }
- return merge(p,'suit');
-}
-function receiver(holder,i){
- const [len,r,tip,c,style,clip]=parts[i],w=catalog[i];
- const small=w.kind==='HG'||w.id==='mozambique',long=w.kind==='SR',double=[8,13,17,25,26].includes(i);
- const chassis=group(holder),front=-len-.148,muzzle=front-tip,back=-.061;
- const core=group(chassis),top=-.071,bottom=small?-.155:-.189,base=(top+bottom)*.5;
- const energy=style===6||style===7;
- const tint=energy?0x63ecd1:0xff8856;
- if(i===19){
-  // Flexible split bow. String is driven by the draw phase.
-  const handle=group(chassis),nock=group(chassis),strings=[];
-  panel(handle,deep,.034,-.053,-.294,.142,.031,.064,.007);
-  rod(handle,metal,[0,-.103,-.393],[.083,-.056,-.284],.02,.031);
-  rod(handle,metal,[0,-.019,-.399],[.016,-.053,-.293],.015,.022);
-  panel(handle,steel,.078,-.048,-.246,.088,.014,.095,.003);
-  panel(handle,metal,0,-.067,-.394,.047,.286,.063,.013);
-  for(const s of [-1,1]){
-   rod(handle,coal,[0,.05*s,-.39],[.031,.204*s,-.431],.055,.076);
-   rod(handle,c,[.031,.193*s,-.441],[.014,.394*s,-.314],.043,.075);
-   rod(handle,silver,[.008,.392*s,-.319],[0,.502*s,-.178],.024,.032);
-   cylinder(handle,coal,0,.499*s,-.178,.056,.056,.048,16,0,0,Math.PI/2);
-   cylinder(handle,c,.025,.499*s,-.178,.034,.034,.015,16,0,0,Math.PI/2);
-   const tip=new T.Vector3(.018,.499*s,-.172),end=new T.Vector3(.039,-.016,-.123);
-   const string=rod(chassis,0xd9d1b3,tip.toArray(),end.toArray(),.0032,.0032);
-   string.userData={tip,end};strings.push(string);
-   for(const n of [-1,1]){
-    cylinder(handle,metal,n*.024,.499*s,-.178,.045,.045,.012,20,0,0,Math.PI/2);
-    cylinder(handle,0xd3a75d,n*.031,.499*s,-.178,.031,.031,.009,16,0,0,Math.PI/2);
-    cylinder(handle,coal,n*.037,.499*s,-.178,.023,.023,.005,12,0,0,Math.PI/2);
-    cylinder(handle,silver,n*.041,.499*s,-.178,.009,.009,.006,6,0,0,Math.PI/2);
-   }
-   for(let j=0;j<5;j++)panel(handle,j===0?c:steel,.028,(.215+j*.036)*s,-.42+j*.021,.088,.015,.072,.004,.42*s);
-   pipe(handle,0x172b35,[[-.023,.086*s,-.386],[-.021,.215*s,-.388],[-.011,.361*s,-.28],[0,.494*s,-.155]],.006);
-   rod(handle,0x91c9c0,[-.02,.498*s,-.182],[-.018,-.175*s,-.33],.0028);
-   if(s===1)panel(nock,0x5a8e7c,.035,-.011,-.155,.007,.027,.061,.003,.026);
-   if(s===1)panel(nock,0xd19453,.035,-.011,-.155,.024,.006,.062,.002);
+function receiver(holder,i){return assembly(holder,i,parts[i])}
 
-  }
-  tube(nock,metal,.036,-.011,-.418,.004,.626,9);
-  cylinder(nock,c,.036,-.011,-.735,.018,.002,.078,8,-Math.PI/2);
-  bake(handle);bake(nock);return {chassis,nock,strings,up:new T.Vector3(0,1,0),dir:new T.Vector3(),front:-.397,muzzle:-.736,small:false,bow:true,len:.375,r,base:-.093,clip:0};
- }
- const bolt=group(chassis,0,top-.003,-.172);
- cladding(core,bolt,i,r,base,front,small);
- hardwareDetail(core,i,r,base,bottom,front,muzzle,double,small);
- // Grip, trigger guard, magazine well, and moving bolt housing.
- panel(core,dark,0,bottom-.054,-.188,.058,.157,.087,.012,-.27);
- panel(core,coal,0,bottom-.044,-.229,.041,.017,.095,.004);
- panel(core,steel,0,bottom-.019,-.265,.044,.07,.019,.005,.253);
- cylinder(core,hot,-r-.013,base-.029,-.163,.013,.012,.016,12,0,0,Math.PI/2);
- if(clip===3&&small){
-  cylinder(core,gunmetal(),0,base-.005,-.23,.083,.083,.121,12,Math.PI/2);
-  for(let n=0;n<6;n++)tube(core,0xa48657,.059*Math.sin(n*Math.PI/3),base-.005+.059*Math.cos(n*Math.PI/3),-.22,.014,.111);
- }
- const bull=i===4||i===10;
- const clipZ=small?-.193:bull?-.056:i===18?-.126:i===14?-.308:style===5?-.125:-.334;
- const magazine=group(chassis,0,bottom,clipZ);
- tooling(core,magazine,i,r,base,front,muzzle,clip===5&&i!==14&&i!==15?5:0);
- if(i===14||i===15){
-  panel(magazine,deep,0,-.073,0,.171,.192,.177,.017,-.057);
-  panel(magazine,c,0,-.156,0,.182,.038,.186,.008);
-  for(const k of [-1,1]){
-   panel(magazine,metal,.085*k,-.083,0,.011,.113,.143,.003);
-   for(let j=-2;j<=2;j++)panel(magazine,j?dark:c,.092*k,-.086,j*.024,.007,.084,.012,.002,.14);
-  }
- }else if(clip===5){
-  cylinder(magazine,dark,0,-.067,0,.11,.113,.179,16,0,0,Math.PI/2);
-  cylinder(magazine,c,0,-.067,.092,.088,.088,.018,16,0,0,Math.PI/2);
-  tube(magazine,steel,0,-.067,.105,.066,.023);
- }else if(i!==13&&clip&&(!small||clip===1)){
-  const bend=bull?-.211:clip===2?.245:-.082;
-  panel(magazine,steel,0,-.089,0,.071,.221,.109,.01,bend);
-  panel(magazine,c,0,-.193,-.188*bend,.078,.03,.124,.006,bend);
-  for(const s of [-1,1]){
-   for(let j=0;j<3;j++)panel(magazine,clip===4?mint:dark,s*.037,-.094,.026*(j-1)-bend*.08,.007,.128,.014,.002,bend,0,0,clip===4);
-  }
- }
- if(!small&&clip&&clip!==5&&i!==13){
-  panel(core,steel,0,bottom+.006,clipZ,.101,.067,.132,.011);
-  for(const k of [-1,1]){
-   panel(magazine,gunBlue,.037*k,-.143,-.143*(bull?-.211:clip===2?.245:-.082),.008,.033,.107,.003,.18);
-   panel(magazine,c,.041*k,-.139,-.144*(bull?-.211:clip===2?.245:-.082),.003,.009,.067,.001,.18);
-  }
- }
- if(i===2||i===25){
-  tube(core,metal,0,bottom,front+.111,.039,.347);
-  for(let j=0;j<6;j++)tube(core,j===2?c:deep,0,bottom,front+.142+j*.022,.051,.017);
- }
- const width=double?.024:0;
- for(const x of double?[-width,width]:[0]){
-  const rr=double?.022:long?.031:.028;
-  tube(core,metal,x,base,front-tip*.44,rr,tip+.092);
-  for(let n=0;n<3;n++)tube(core,n===2?c:coal,x,base,front-n*tip*.18,rr*1.16,.023);
-  tube(core,coal,x,base,muzzle,rr*1.26,long?.138:.073);
-  tube(core,steel,x,base,muzzle-.042,rr*1.28,.008);
- }
- if(i===17)tube(core,tint,0,base-.048,muzzle+.012,.022,.115);
- if(long||style===7)for(let j=0;j<4;j++)tube(core,c,0,base,muzzle+.066+j*.019,.039,.009);
- bake(core);bake(magazine);bake(bolt);
- return {chassis,front,muzzle,small,bow:false,len,r,base,clip,magazine,bolt};
-}
-function gunmetal(){return 0x404b55}
 
 
 // All visible parts are procedural. A depth-only pane keeps the forward rail
@@ -226,18 +86,33 @@ function sight(o,op,gun){
    panel(mount,steel,k*.042,-.019,-.166,.014,.031,.019,.003,0,0,k*-.26);
    pin(k*.031,-.023,.105,.0027);
   }
+  panel(mount,gunBlue,0,-.058,-.166,.093,.065,.037,.004);
   panel(mount,coal,0,-.052,.064,.098,.069,.086,.005);
   for(let j=0;j<3;j++)panel(mount,graphite,0,-.027-j*.011,.109,.082,.009,.011,.002);
   panel(mount,0x71817e,0,-.018,.107,.076,.003,.007,.001);
   windowPane([[-.022,.015],[.022,.015],[.022,-.015],[-.022,-.015]],.086);
  }else if(i===7){
-  // Rear notch and a separate forward blade.
+  // Receiver-specific rear notch, sight rib and dovetailed forward blade.
+  const compact=[3,26,27,28].includes(gun);
+  const wide=[2,13,24,25].includes(gun),post=compact?-.078:gun===19?-.09:gun===0?-.23:-.194;
+  const gap=compact?.016:wide?.031:.022;
+  const tone=[1,4,6,10,17,20,22].includes(gun)?mint:orange;
+  panel(mount,graphite,0,-.046,.075,.074,.042,.034,.004);
+  panel(mount,metal,0,-.029,.082,gap*2+.023,.011,.028,.002);
   for(const s of [-1,1]){
-   panel(mount,steel,s*(gun===3?.018:.024),-.018,.08,.015,.061,.022,.004,0,0,s*-.17);
-   panel(mount,mint,s*(gun===3?.016:.022),-.001,.093,.009,.006,.003,.001,0,0,0,true);
+   slab(mount,gunBlue,[[gap-.001,-.026],[gap-.003,.004],[gap+.002,.010],[gap+.010,.009],[gap+.016,-.03]].map(([x,y])=>[s*x,y]),.078,.025,.0015);
+   panel(mount,steel,s*(gap+.007),-.011,.09,.011,.034,.005,.001,0,0,s*-.145);
+   panel(mount,tone,s*(gap+.002),.001,.094,.0065,.0048,.003,.001,0,0,0,true);
+   pin(s*(gap+.006),-.026,.098,.0027);
+   if(wide||gun===7||gun===17)rod(mount,metal,[s*(gap+.014),-.023,.073],[s*(gap+.026),-.004,.074],.006,.01);
   }
-  panel(mount,metal,0,-.023,-.135,.012,.045,.018,.003);
-  panel(mount,orange,0,-.004,-.124,.008,.014,.002,.001,0,0,0,true);
+  if(gun===2||gun===17||gun===23||gun===6||gun===10){
+   hoop(mount,graphite,0,-.003,.079,gap+.005,.004,0,0,false,Math.PI);
+  }
+  panel(mount,gunBlue,0,-.067,post,.023,.093,.03,.003);
+  panel(mount,metal,0,-.018,post,.011,.036,.018,.002);
+  panel(mount,tone,0,-.004,post+.011,.006,.012,.002,.0007,0,0,0,true);
+  panel(mount,steel,0,-.081,post,.047,.026,.055,.003);
  }else if(i===0){
   // Narrow posts, low pedestal and a completely open upper field.
   for(const side of [-1,1]){
@@ -349,6 +224,11 @@ function sight(o,op,gun){
   panel(mount,metal,0,-.085,.012,.103,.034,.175,.007);
   circle(.083,.141);
  }
+ if(i!==7&&i!==0){
+  const top=i===9?.135:i===2?.114:i===1?.099:i===8?.104:i===14?.078:isLong(op)?.092:.065;
+  const bottom=.105+riser(op);
+  if(bottom>top)panel(mount,gunBlue,0,-(top+bottom)/2,0,.057,bottom-top,.112,.004);
+ }
  const foot=i===9?.135:i===2?.112:i===1?.10:i===8?.103:i===14?.084:.059;
  const drop=.085+riser(op);
  if(foot<drop+.012){
@@ -377,7 +257,7 @@ function ammunition(o){
  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
  const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
- const mesh=add(o,geo('ammunition',()=>new T.PlaneGeometry(.037,.052)),new T.MeshBasicMaterial({map}),0,-.0482,.038,1,1,1,-Math.PI/2+.262);
+ const mesh=add(o,geo('ammunition',()=>new T.PlaneGeometry(.037,.052)),new T.MeshBasicMaterial({map}),0,-.037,-.072,1,1,1,-Math.PI/2+.24);
  let current=-1,limit=0;
  return {mesh,dispose(){mesh.material.dispose();map.dispose()},set(n,max){
   if(n===current&&max===limit)return;
@@ -392,16 +272,108 @@ function ammunition(o){
 }
 
 
+// Palm, thumb, finger joints, cuff and forearm are separate local pieces.
+// Two cached axes keep each sleeve fixed to the wrist through reload arcs.
+const oxide=0x344752,rubber=0x272932;
+const jointY=new T.Vector3(0,1,0),armVector=new T.Vector3();
+function gauntlet(parent,forward,side,gun){
+ const dir=forward?-1:side;
+ const palm=group(parent),fingers=group(palm),sleeve=group(parent);
+ const ref=[0,5,20].includes(gun),cloth=ref?0x174876:0x233441,armor=ref?0x298fc3:0x677887;
+ const thumb=ref?0x426d94:0x394751,band=ref?0x64dbdd:0xc39264;
+ const thread=ref?0x89c7d2:0x9e947f;
+ const wrist=new T.Vector3(dir*.043,-.043,.041),anchor=new T.Vector3();
+ const seam=(p,pts,color=thread,w=.0012)=>pipe(p,color,pts,w,false,5);
+ // Short gauntlet, fitted knuckle cup, stitched panels and rubber palm.
+ limb(palm,deep,dir*.055,-.048,.054,dir*.012,-.008,.005,.042,.05);
+ ball(palm,cloth,dir*.018,-.001,.008,.049,.055,.043);
+ panel(palm,armor,dir*.044,.002,.007,.023,.081,.071,.009,-.18,.29*dir,.11*dir);
+ for(let i=0;i<3;i++){
+  panel(palm,i===1?steel:thumb,dir*.049,.029-i*.022,-.017,.026,.017,.044,.005,-.16,.32*dir,-.12*dir);
+ }
+ seam(palm,[[dir*.051,.043,-.014],[dir*.057,.014,.027],[dir*.058,-.027,.033]]);
+ // Thumb lies along the handguard or the top edge of a pistol grip.
+ const ht=forward?.065:.049;
+ limb(palm,cloth,dir*.047,.003,.014,dir*.055,ht*.57,-.013,.022,.019);
+ limb(palm,thumb,dir*.055,ht*.57,-.013,dir*.043,ht,-.043,.020,.012);
+ ball(palm,thumb,dir*.044,ht,-.043,.013,.014,.016);
+ panel(palm,band,dir*.058,ht*.80,-.028,.007,.021,.012,.002,-.57,-.06,.24*dir);
+ for(let i=0;i<4;i++){
+  const len=[.056,.064,.060,.048][i],h=.0115-i*.0006;
+  if(forward){
+   const z=-.039+i*.023;
+   // Finger pads turn up on the far side of the fore-end.
+   limb(fingers,cloth,-.012,.003,z,.043,.008,z-.009,h+.003,h);
+   limb(fingers,thumb,.043,.008,z-.009,.061,len*.53,z-.009,h,h*.9);
+   limb(fingers,rubber,.061,len*.53,z-.009,.047,len*.86,z-.007,h,h*.91);
+   ball(fingers,thumb,.047,len*.86,z-.007,h*.91,h*.96,h*.92);
+   ball(fingers,cloth,.061,len*.53,z-.009,h*1.07,h,h*.95);
+   panel(fingers,armor,.057,len*.755,z-.008,.009,.016,.012,.003,0,0,.31);
+   ball(fingers,armor,.042,.006,z-.008,h*1.18,h*1.21,h*1.11);
+   panel(fingers,thread,.059,len*.5,z-.008,.004,.009,.016,.001,0,0,-.25);
+  }else{
+   const y=.038-i*.022;
+   limb(fingers,cloth,.024*dir,y,-.012,.013*dir,y,-len+.007,h+.002,h);
+   limb(fingers,thumb,.013*dir,y,-len+.007,-.013*dir,y-.002,-len,h,h);
+   limb(fingers,rubber,-.013*dir,y-.002,-len,-.031*dir,y-.006,-len+.026,h,h*.91);
+   panel(fingers,i===0?steel:deep,.021*dir,y,-.044,.027,.018,.024,.004,0,.27*dir);
+  }
+ }
+ merge(palm,'suit');merge(fingers,'suit');
+ // Cuff is measured from y=0 at the wrist to y=1 at the screen edge.
+ // Bake in physical units once. Only the long axis scales during play.
+ const length=.347;
+ cylinder(sleeve,deep,0,.172,0,.082,.048,.347,14);
+ cylinder(sleeve,cloth,0,.167,0,.082,.061,.227,14);
+ cylinder(sleeve,rubber,0,.043,0,.065,.052,.084,16);
+ cylinder(sleeve,steel,0,.075,0,.067,.066,.012,16);
+ cylinder(sleeve,band,0,.084,0,.068,.068,.004,16);
+ for(let j=0;j<3;j++)cylinder(sleeve,j===0?metal:deep,0,.012+j*.015,0,.059+j*.002,.057+j*.002,.009,16);
+ for(let j=0;j<5;j++){
+  const z=.064+j*.0033;
+  panel(sleeve,j===0?armor:cloth,0,.113+.035*j,z,.089,.045,.021,.006,.075,0,.17*dir);
+  for(const a of [-1,1])panel(sleeve,a===1?armor:steel,.041*a,.123+.035*j,z,.011,.039,.018,.003,.13,0,.19*dir);
+ }
+ panel(sleeve,deep,0,.133,.078,.068,.079,.013,.006,.07);
+ panel(sleeve,steel,0,.129,.088,.054,.056,.01,.004,.06);
+ panel(sleeve,band,0,.129,.094,.042,.033,.004,.001,.08,0,0,true);
+ for(let j=0;j<3;j++)panel(sleeve,deep,(j-1)*.009,.128,.097,.004,.019,.002,0,.09,0,-.25);
+ cylinder(sleeve,oxide,0,.303,0,.087,.086,.033,12);
+ merge(sleeve,'suit');
+ return {palm,sleeve,fingers,forward,dir,wrist,anchor,length};
+}
+function grasp(o,glove,point,curl,wrist,palm,pose,dual=false){
+ const {dir,forward,sleeve}=glove;
+ const hand=glove.palm;hand.position.copy(point);
+ if(!forward)hand.position.x+=dir*.019;
+ hand.rotation.set(forward?-.22+curl*.54:-.13-palm*.09,(forward?.065+wrist*.14:.10)*dir,
+  forward?-.09+curl*.70:.23*dir,'YXZ');
+ glove.fingers.rotation.set(-.068*palm,0,forward?.29*curl-.10*palm:0);
+ const a=glove.anchor.copy(glove.wrist).applyQuaternion(hand.quaternion).add(hand.position);
+ sleeve.position.copy(a);
+ // Elbows stay in camera space. Solve a non-uniformly stretched sleeve
+ // instead of rotating the forearm around the receiver like a rigid socket.
+ const s=forward?-1:dir;
+ const e=pose.elbow.set(s*(forward?.266:dual?.42:.37),forward?-.507:-.497,forward?-.277:-.105);
+ e.sub(o.position).applyQuaternion(pose.inv);
+ armVector.subVectors(e,a);
+ const dist=armVector.length();
+ if(dist<1e-6)armVector.set(0,1,0);
+ sleeve.scale.y=Math.max(.015,dist)/glove.length;
+ sleeve.quaternion.setFromUnitVectors(jointY,armVector.normalize());
+ sleeve.rotateY(s*(forward?2.45:1.91));
+}
 function playerHand(root,i,side){
  const o=group(root),r=receiver(o,i);
- const hand=gauntlet(o,0,-.237,-.175,false,side<0);
- const support=gauntlet(o,-.035,-.205,r.front*.75,true,false,i);support.visible=!r.small;
+ const hand=gauntlet(o,false,side,i);
+ const support=gauntlet(o,true,-1,i);
  const flash=makeFlash(o,r);flash.visible=false;
- return {o,r,hand,support,flash,side,optic:-1,sight:null,instrument:i===5||i===13?ammunition(o):null};
+ return {o,r,hand,support,flash,side,optic:-1,sight:null,pose:poseState(),instrument:i===5||i===13?ammunition(o):null};
 }
+
 export class Viewmodel{
  constructor(scene){
-  this.scene=scene;this.cache=new Map();this.current=[];this.aim=null;this.id=-1;this.readout=new T.Vector3();this.axis=new T.Vector3();
+  this.frame={};this.scene=scene;this.cache=new Map();this.current=[];this.aim=null;this.id=-1;this.readout=new T.Vector3();this.axis=new T.Vector3();
  }
  model(i,dual=false){
   if(this.id===i&&this.current.length===1+Number(dual))return;
@@ -421,6 +393,16 @@ export class Viewmodel{
   };
   this.current=dual?[get(1),get(-1)]:[get(1)];
  }
+ prepare(g){
+  // Build only the two equipped models during the countdown. Secondary
+  // first, so the primary is ready for the next frame. The same bounded
+  // cache covers dual wield and the normal view.
+  for(const slot of [1,0]){
+   const id=g.slots[slot],other=weaponFor(g.c,id,g.slotAlt[slot]);
+   this.model(id,other.dual);
+   for(const m of this.current)this.change(m,g.slotOptics[slot]);
+  }
+ }
  change(m,op){
   if(ringKey(m.optic)===ringKey(op)){m.optic=op;return}
   if(m.sight){
@@ -431,64 +413,64 @@ export class Viewmodel{
   if(m.r.bow)m.sight.position.x=.079;
  }
  draw(g,time){
-  const w=g.weapon,op=g.optic;
-  this.model(g.gun,w.dual);
-  const z=g.zoom,s=z*z*(3-2*z),hip=1-s,long=isLong(op);
+  const frame=readAction(g,this.frame),w=frame.weapon,op=frame.optic;
+  this.model(frame.gun,w.dual);
+  const z=frame.zoom,s=z*z*(3-2*z),hip=1-s,long=isLong(op);
   this.hasCounter=false;
-  const reload=clamp(1-g.reload/Math.max(.001,g.loadTotal),0,1),load=g.reload?Math.sin(Math.PI*reload):0;
-  const swap=g.swapping?Math.sin(Math.PI*g.swapping/g.swapTotal):0;
-  const bob=clamp(g.speedNow/6,0,1)*hip,punch=g.meleeTime?Math.sin(Math.PI*g.meleeTime/.52):0;
+  const bob=clamp(g.speedNow/6,0,1)*hip;
   for(const m of this.current){
-   const {o,r,side}=m;
+   const {o,r,side,pose}=m;
    this.change(m,op);
    if(m.instrument){
     m.instrument.mesh.visible=!m.sight.userData.counter||s<.8;
-    if(m.instrument.mesh.visible)m.instrument.set(g.ammo,w.capacity);
+    if(m.instrument.mesh.visible)m.instrument.set(frame.ammo,w.capacity);
    }
-   const firing=!w.dual||side===(g.stats.shots%2===0?-1:1);
-   const recoil=g.punch*(firing?1:.045);
    const reach=clamp((r.len-.405)*3.55,0,1);
-   // Frame calibration is separate from the world FOV and sensitivity.
-   // Extra relief applies to hip fire only, tapering out before the final zoom.
    const relief=r.bow||w.dual?0:r.small?.028:.086-reach*.025;
    const lift=r.bow?.079:r.small?.05:w.gun===0?.031:.034+reach*.015;
    const y=w.dual?.098:.014+(lift+Math.min(.071,riser(op))*.72)*hip+riser(op)*s;
-   const shake=recoil*(w.kind==='SG'||w.kind==='SR'||w.id==='wingman'?1.46:.82);
    const lower=w.dual?.071:0,near=mag[op]>=2&&op!==16||op===8;
-   const offsetX=w.dual?.17+.046*hip:r.bow?-.079+.268*hip:(r.small?.169:(w.gun===0?.158:.160)+.017*reach)*hip;
+   const x=w.dual?.17+.046*hip:r.bow?-.079+.268*hip:(r.small?.169:(w.gun===0?.158:.160)+.017*reach)*hip;
    const distance=w.dual?.31:.168+.082*hip+relief*hip*hip+(near?.044:0)-(long?.194*s*s:0);
    const sway=(long?.0015:.0045)*s*(1-clamp((g.speedNow-5)/2,0,1));
-   const lean=clamp(g.vx/6,-1,1);
-   const driftX=sway*(Math.sin(g.walk)*Math.min(1,g.speedNow*.34)-lean*.45);
-   const driftY=sway*Math.sin(g.walk*2)*Math.min(.42,g.speedNow*.14);
-   const bobX=.013*Math.sin(g.walk)*bob,bobY=.008*Math.sin(g.walk*2)*bob;
-   o.position.set(side*offsetX+bobX+driftX-.061*load,-y+shake*(.006-.012*s)+bobY+driftY-load*.106-swap*.5-.19*punch-lower,-distance+shake*(.021-.012*s)+load*.081-.128*punch);
-   o.rotation.set(.041*hip+shake*(.066-.021*s)-load*.53+.21*punch,(w.dual?.13:r.bow?.12:.129-.035*reach)*hip*side+load*.34*side,(-.118*hip-load*.62+.031*Math.sin(g.walk)*bob)*side);
+   const lean=clamp(g.vx/6,-1,1),walk=g.walk;
+   const driftX=sway*(Math.sin(walk)*Math.min(1,g.speedNow*.34)-lean*.45);
+   const driftY=sway*Math.sin(walk*2)*Math.min(.42,g.speedNow*.14);
+   const bobY=.008*Math.sin(walk*2)*bob;
+   poseParts(r,g,frame,pose,side);
+   const rx=.041*hip,ry=((w.dual?.13:r.bow?.12:.129-.035*reach)*hip+(w.dual?.095:0))*side;
+   const rz=(-.118*hip+.031*Math.sin(walk)*bob-(w.dual?.067:0))*side;
+   // Rotate at the trigger hand while handling. Pivot about the sight on ADS
+   // shots so visual cycling does not nudge the ballistic point a second time.
+   const pivot=pose.anchor.set(0,.014+riser(op),op===9||op===3?-.157:long?-.105:-.185);
+   pivot.lerp(r.hold,hip);
+   o.rotation.set(rx,ry,rz,'YXZ');
+   pose.rest.copy(pivot).applyQuaternion(o.quaternion);
+   o.rotation.set(rx+pose.ax,ry+pose.ay,rz+pose.az,'YXZ');
+   pose.rest.sub(pivot.applyQuaternion(o.quaternion));
+   o.position.set(side*x+driftX+pose.tx,-y+bobY+driftY-lower+pose.ty,-distance+pose.tz).add(pose.rest);
    o.scale.set(1,1,1);
-   if(w.dual){o.rotation.y+=.095*side;o.rotation.z-=.067*side}
    if(r.bow){
     r.chassis.rotation.z=.112+.152*hip;
     r.chassis.position.x=-.009*s;
-    r.nock.position.z=g.charge*.187;
-    m.hand.position.set(.041,-.125-.034*g.charge,-.139+r.nock.position.z);
-    for(const l of r.strings){
-     const {tip,end}=l.userData;
-     end.z=-.123+r.nock.position.z;
-     l.position.addVectors(tip,end).multiplyScalar(.5);
-     l.scale.y=tip.distanceTo(end);
-     l.quaternion.setFromUnitVectors(r.up,r.dir.subVectors(tip,end).normalize());
-    }
+    pose.grip.applyQuaternion(r.chassis.quaternion).add(r.chassis.position);
+    pose.support.applyQuaternion(r.chassis.quaternion).add(r.chassis.position);
    }
-   if(r.bolt)r.bolt.position.z=-.172+shake*.074+.036*Math.sin(2*Math.PI*reload)*load;
-   if(r.magazine)r.magazine.position.y=-.192-Math.max(0,Math.sin((reload-.1)*Math.PI*1.36))*.346*load*(r.clip!==0);
-   m.support.position.y=-.205-.19*load;
-   m.support.position.z=(r.bow?-.395:Math.max(-.432,r.front*.69))+.12*load;
-   m.support.visible=!r.small;
-   m.flash.visible=!r.bow&&firing&&g.time-g.lastShot<.032;
-   if(m.flash.visible){m.flash.rotation.z=time*179;m.flash.scale.setScalar((near?.57:.76)+recoil*.36)}
+   pose.inv.copy(o.quaternion).invert();
+   grasp(o,m.hand,pose.grip,0,0,pose.palm,pose,w.dual);
+   const visible=!w.dual;
+   m.support.palm.visible=m.support.sleeve.visible=visible;
+   if(visible){
+    grasp(o,m.support,pose.support,pose.curl,pose.wrist,pose.palm,pose);
+   }
+   const fired=!w.dual||frame.hand===Number(side===-1);
+   m.flash.visible=!r.bow&&fired&&frame.age>=0&&frame.age<.032;
+   if(m.flash.visible){
+    m.flash.rotation.z=time*179;
+    m.flash.scale.setScalar(((near?.53:.84)+pose.pulse*.22)*(.44+.63*(1-frame.age/.032)));
+   }
    o.visible=true;
-   m.sight.position.y=.014+riser(op);
-   m.sight.visible=!w.dual;
+   m.sight.position.y=.014+riser(op);m.sight.visible=!w.dual;
    const {counter,pane}=m.sight.userData;
    if(pane){
     pane.visible=!w.dual&&z>.27;
@@ -496,17 +478,16 @@ export class Viewmodel{
     pane.scale.setScalar(k*(long?1.06:1));
    }
    if(!w.dual){
-    // Reproject the sight display from the same camera as the receiver.
-    const project=(dest,local)=>{
-     dest.copy(local).add(m.sight.position).applyQuaternion(o.quaternion).add(o.position);
-     const k=.8660254037844386/Math.max(.04,-dest.z);
-     dest.set(dest.x*k,-dest.y*k,k);
-    };
-    project(this.axis,this.axis.set(0,0,op===9||op===3?.089:long?.141:.061));
-    if(counter){project(this.readout,counter);this.hasCounter=true}
+    projectOnHand(this.axis,this.axis.set(0,0,op===9||op===3?.089:long?.141:.061),m);
+    if(counter){projectOnHand(this.readout,counter,m);this.hasCounter=true}
    }
   }
  }
+}
+function projectOnHand(dest,local,m){
+ dest.copy(local).add(m.sight.position).applyQuaternion(m.o.quaternion).add(m.o.position);
+ const k=.8660254037844386/Math.max(.04,-dest.z);
+ dest.set(dest.x*k,-dest.y*k,k);
 }
 
 

@@ -1,8 +1,10 @@
+import {shown} from './actions.js';
 import {clamp,mag,optics,layoutFor,labelKey} from './controls.js';
 import {drills} from './simulation.js';
 import {gainText,zones} from './contact.js';
 import {isLong,zoomSwap} from './sights.js';
-import {projectPattern,sprayCone} from './armory.js';
+import {sprayCone,trajectory} from './armory.js';
+import {cycleTrace} from './dynamics.js';
 import {deg,rad} from './controls.js';
 
 export const clock=s=>Math.floor(s/60).toString().padStart(2,'0')+' : '+Math.floor(s%60).toString().padStart(2,'0');
@@ -293,10 +295,16 @@ export class Hud {
    rect(x-u*46,y+u*73,92*u,29*u,coal);
    text('击破  +1',x,y+u*88,14,hot,'center');
   }
-  if(g.reload>0){
+  if(g.swapping>0&&g.swapView){
+   const change=g.swapView,old=shown(g)!==g;
+   const f=clamp(1-g.swapping/g.swapTotal,0,1);
+   const step=change.mode?(g.weapon.handling.prime?'充能':'切换模式'):old?'收枪':'拔枪';
+   rect(x-61*u,y+105*u,122*u,23*u);rect(x-57*u,y+125*u,114*u*f,3*u,teal,1);
+   text(step+'  '+g.swapping.toFixed(2)+' s',x,y+116*u,12,white,'center');
+  }else if(g.reload>0){
    const f=clamp(1-g.reload/g.loadTotal,0,1);
    rect(x-58*u,y+105*u,116*u,23*u);rect(x-55*u,y+125*u,110*u*f,3*u,teal,1);
-   text((g.overheat?'散热  ':g.weapon.manual?'上箭  ':'换弹  ')+g.reload.toFixed(1)+'s',x,y+116*u,12,white,'center');
+   text((g.overheat?'换镜片  ':g.weapon.manual?'上箭  ':g.weapon.shell?'装填  ':'换弹  ')+g.reload.toFixed(1)+'s',x,y+116*u,12,white,'center');
   }
   const pad=24*u;
   if(g.trial){
@@ -355,6 +363,14 @@ export class Hud {
     rect(x-half,ty-18*u,half*2,36*u);
     text(tip,x,ty,14,white,'center');
    }
+  }else if(g.study){
+   const a=g.study;
+   rect(x-161*u,pad,322*u,60*u);
+   text('第 '+(a.index+1)+' / 2 轮　·　补偿'+(a.withAssist?'开启':'关闭'),x,pad+17*u,16,a.withAssist?teal:hot,'center');
+   text((a.ads?'开镜':'腰射')+'　·　'+g.base+' m　·　'+Math.ceil(g.left)+' s',x,pad+42*u,14,white,'center');
+   rect(x-156*u,pad+58*u,312*u*g.left/g.duration,3*u,a.withAssist?teal:hot,2);
+   rect(x-161*u,h-pad-44*u,322*u,44*u);
+   text('只用右摇杆，跟住胸部中线',x,h-pad-22*u,15,white,'center');
   }else if(g.pace){
    const p=g.pace;
    rect(x-173*u,pad,346*u,60*u);
@@ -377,38 +393,38 @@ export class Hud {
    text(lab.trial?lab.distance+' m':'Lv.'+(lab.level+1)+'  '+(lab.raw?'无补偿':'实练'),pad+221*u,pad+19*u,13,teal,'right');
   }else{
   rect(pad,pad,176*u,37*u);
-  text(g.pace?'横移试跟':drills[g.kind][0],pad+14*u,pad+19*u,15);
-  text(g.distance+' m',pad+161*u,pad+19*u,14,teal,'right');
+  text(g.study?'变向对照':g.pace?'横移试跟':drills[g.kind][0],pad+14*u,pad+19*u,15);
+  text((g.study?g.base:g.distance)+' m',pad+161*u,pad+19*u,14,teal,'right');
   }
   const t=h-pad;
-  const wep=g.weapon;
+  const shownGun=shown(g),wep=shownGun.weapon;
   const mode=wep.variant?wep.alt:wep.mode;
-  const canZoom=!lab&&zoomSwap[g.optic]!=null;
+  const canZoom=!lab&&zoomSwap[shownGun.optic]!=null;
   if(lab&&!lab.liveFire){
    rect(w-pad-189*u,t-62*u,189*u,62*u);
-   text(lab.trial?'腰射 · 不开火':(g.zoom>.5?optics[g.optic]:'腰射')+' · 不开火',w-pad-175*u,t-42*u,14);
+   text(lab.trial?'腰射 · 不开火':(g.zoom>.5?optics[shownGun.optic]:'腰射')+' · 不开火',w-pad-175*u,t-42*u,14);
    text(lab.trial?'查看 / V  重新起步':'仅跟踪，不计分',w-pad-175*u,t-19*u,13,teal);
   }else{
   rect(w-pad-277*u,t-94*u,277*u,94*u);
   text(wep.name,w-pad-262*u,t-73*u,15);
   text(mode+(wep.alt&&!lab?'　'+labelKey(layout.switchMode)+' 切模式':''),w-pad-262*u,t-50*u,12.5,teal);
-  text(optics[g.optic]+(canZoom?'　'+labelKey(layout.sprint)+' 切倍率':wep.manual?'　松开射击':g.overheat?'　停火散热':'　'+labelKey(layout.reload)+' '+(g.c.modeTap?'长按':'')+'换弹'),w-pad-262*u,t-27*u,12.5,'#c4d4d5');
-  text(g.ammo,w-pad-54*u,t-54*u,35,g.ammo<wep.capacity*.27?hot:white,'right');
+  text(optics[shownGun.optic]+(canZoom?'　'+labelKey(layout.sprint)+' 切倍率':wep.manual?'　松开射击':shownGun.overheat?'　停火散热':'　'+labelKey(layout.reload)+' '+(g.c.modeTap?'长按':'')+'换弹'),w-pad-262*u,t-27*u,12.5,'#c4d4d5');
+  text(shownGun.ammo,w-pad-54*u,t-54*u,35,shownGun.ammo<wep.capacity*.27?hot:white,'right');
   text('/ '+wep.capacity,w-pad-48*u,t-46*u,14,'#b4c8cc');
   const ax=w-pad-262*u;
   for(let i=0;i<wep.capacity;i++){
    const each=247/wep.capacity;
-   rect(ax+i*each*u,t-10*u,(each-1.4)*u,3*u,i<g.ammo?teal:'#344653',1);
+   rect(ax+i*each*u,t-10*u,(each-1.4)*u,3*u,i<shownGun.ammo?teal:'#344653',1);
   }
-  const meter=wep.id==='nemesis'?['加速',g.savedEnergy]:g.overheat?['热量',1-g.ammo/wep.capacity]:
-    wep.action==='wind'?['转速',g.wind]:wep.manual?['拉弓',g.charge]:
+  const meter=wep.id==='nemesis'?['加速',shownGun.savedEnergy]:shownGun.overheat?['热量',1-shownGun.ammo/wep.capacity]:
+    wep.action==='wind'?['转速',shownGun.wind]:wep.manual?['拉弓',g.charge]:
     wep.action==='spin'||wep.action==='charge'||wep.id==='re-45'&&wep.charge?['蓄能',g.charge]:g.power>0?[wep.id==='30-30'?'蓄力':'收束',g.power]:null;
-  if(meter&&meter[1]>.005&&!g.reload){
+  if(meter&&meter[1]>.005&&!g.reload&&!g.swapping){
    const left=w-pad-165*u,m=clamp(meter[1],0,1);
    rect(left,t-128*u,165*u,28*u);
    text(meter[0]+' '+Math.round(m*100)+'%',left+9*u,t-113*u,12,white);
    rect(left+80*u,t-116*u,73*u,5*u,'#42525a',1);
-   rect(left+80*u,t-116*u,73*u*m,5*u,g.overheat?hot:teal,1);
+   rect(left+80*u,t-116*u,73*u*m,5*u,shownGun.overheat?hot:teal,1);
   }
   }
   if(g.c.assistGuide===2&&g.c.zoneModel){
@@ -467,17 +483,27 @@ export class Hud {
    const X=pad+79*u,Y=t-164*u;
    rect(pad,Y-78*u,158*u,158*u);
    for(const r of [12,30,48])circle(X,Y, r*u,'#b9d0d54d');
+   let scale=34;
    if(g.c.drawTrace){
-    if(this.traced!==g.weapon){
-     this.trace=projectPattern(g.weapon,g.c);this.traced=g.weapon;
+    if(this.traced!==g.weapon||this.range!==g.base){
+     // Match the range calibration: show the point at launch, including
+     // return between shots. Fit the entire path at a constant scale.
+     this.range=g.base;this.traced=g.weapon;
+     this.trace=cycleTrace(g.weapon,g.c).map(p=>{
+      const z=g.base/Math.cos(p.x*rad),travel=z/Math.cos(p.y*rad);
+      return {x:Math.tan(p.x*rad)*g.base,y:Math.tan(p.y*rad)*z-trajectory(g.weapon,travel).fall};
+     });
+     this.scale=34;
+     for(const p of this.trace)this.scale=Math.min(this.scale,68/(Math.abs(p.x)+.001),51/(Math.abs(p.y)+.001));
     }
+    scale=this.scale;
     c.save();c.beginPath();c.rect(pad+4*u,Y-65*u,150*u,118*u);c.clip();
     c.beginPath();c.strokeStyle='#f4f1d977';c.lineWidth=1.1*u;
-    for(const p of this.trace)c.lineTo(X+Math.tan(p.x*rad)*g.base*34*u,Y-Math.tan(p.y*rad)*g.base*34*u);
+    for(const p of this.trace)c.lineTo(X+p.x*scale*u,Y-p.y*scale*u);
     c.stroke();c.restore();
    }
    for(const m of g.impacts){
-    const l=clamp(m.x*34,-71,71),j=clamp(-m.y*34,-61,61);
+    const l=clamp(m.x*scale,-71,71),j=clamp(-m.y*scale,-61,61);
     c.globalAlpha=clamp(1-(g.time-m.t)*.095,.22,1);
     rect(X+(l-2)*u,Y+(j-2)*u,4.1*u,4.1*u,m.hit?teal:hot,3);
    }

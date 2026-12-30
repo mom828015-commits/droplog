@@ -38,9 +38,21 @@ export function findContact(g){
   const env=envelope(c,b,d,g.zoom),ax=angle(Math.atan2(x,z)-g.yaw);
   const axTarget=angle(Math.atan2(x,z)+Math.atan2(b.lean*.68,d)-g.yaw);
   const ay=Math.atan2(b.center-g.eye,d)-g.pitch;
-  const maxX=Math.atan2(env.sx,d),vertical=d*Math.tan(g.pitch)-y;
-  const side=c.zoneModel?(Math.abs(axTarget)>1.50?99*Math.sign(axTarget):Math.tan(axTarget)*d/env.sx):axTarget/maxX,high=Math.max(0,Math.abs(vertical)-env.cap)/env.sy;
-  const signedY=(y-d*Math.tan(g.pitch))/env.sy;
+  let side,high,signedY;
+  if(c.zoneModel){
+   // Project the same mid-body point that the guide draws. The focal
+   // length cancels against the guide radii. Ignore cosmetic camera roll.
+   const forward=d*Math.cos(axTarget),depth=forward*cp+y*dy;
+   const ratio=depth>.001&&Math.abs(axTarget)<1.50?d/depth:0;
+   side=ratio?d*Math.sin(axTarget)*ratio/env.sx:99*(Math.sign(axTarget)||1);
+   signedY=(y*cp-forward*dy)*ratio/env.sy;
+   high=Math.abs(signedY);
+  }else{
+   const vertical=d*Math.tan(g.pitch)-y;
+   side=axTarget/Math.atan2(env.sx,d);
+   high=Math.max(0,Math.abs(vertical)-env.cap)/env.sy;
+   signedY=-vertical/env.sy;
+  }
   const err=Math.sqrt(side*side+high*high);
   // Short hysteresis removes flicker for targets crossing at similar depth.
   const level=err-(g.current===b?.082:0)+Math.min(.05,d*.00021);
@@ -134,7 +146,9 @@ function zoneStep(g,u,ct,dt){
  let x=0,y=0,boost=0;
  if(w>0&&z.gold>0&&c.adhere&&s.r>0){
   const r=turnRate(c,s,g.lens.response(g.zoom),0,0,0,0,g.lens.active);
-  const verticalOffset=ct.ay*ct.d/env.sy;
+  // The scoring mark (ct.ay) is higher than the amber zone centre.
+  // Use the same signed offset for both eligibility and inward motion.
+  const verticalOffset=ct.signedY;
   const intoX=r.x*ct.side>0,intoY=r.y*verticalOffset>0;
   // Below the velocity setting, blend the stationary sweep into the
   // moving-target response. The default limit is 30% of the reference

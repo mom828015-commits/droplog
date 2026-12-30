@@ -130,7 +130,7 @@ export function spans(l){
   const a=l.notes[pivot],leg=plan[pivot];
   const middle=leg.t+Math.min(leg.hold,a.span)*.5;
   const shot=l.trace?.bullets.find(b=>b.leg===pivot&&!b.hit);
-  const at=shot?.t||a.at||(l.cover||l.switching?middle:a.worst?Math.max(leg.t,a.worst-Math.min(a.longest*.45,.5)):middle);
+  const at=shot?.t??(a.at||(l.cover||l.switching?middle:a.worst?Math.max(leg.t,a.worst-Math.min(a.longest*.45,.5)):middle));
   return {from,to,start,end,pivot,at:clamp(at,start,end),rank:n?.62*sum/n+.38*high:-1};
  });
 }

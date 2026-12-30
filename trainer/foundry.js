@@ -1,575 +1,977 @@
-// Sculpted trainer shells. All dimensions are local to the view model.
-// The shot origin, collision surfaces and controller response are independent.
-import {block,panel,ball,hoop,cylinder,rod,sweep,pipe,dark,metal,coal,cream} from './art.js';
-const gun=0x20282d,ink=0x0e161b,black=0x19191e,trim=0x69747b,rim=0xb3b8b3,slate=0x394657,
- gold=0xd39c50,gilt=0xf4d389,bronze=0x79532f,indigo=0x493887,amethyst=0xad8cff,blue=0x1d4573;
-const axis=Math.PI/2,sides=[-1,1];
-const barrel=(o,c,x,y,z,r,d,n=14,glow=false)=>cylinder(o,c,x,y,z,r,r,d,n,axis,0,0,glow);
-function fastener(o,x,y,z,r=.004,k=1){
- cylinder(o,ink,x,y,z,r*1.4,r*1.4,r*.36,10,0,0,axis);
- cylinder(o,trim,x+k*r*.18,y,z,r,r,r*.44,8,0,0,axis);
- cylinder(o,black,x+k*r*.4,y,z,r*.48,r*.48,r*.24,6,0,0,axis);
+// Original workshop assemblies. Distances here are local drawing units:
+// +u goes forward along -Z, +v down; camera and input are always independent.
+import * as T from './three.module.min.js';
+import {add,mat,group,block,ball,rod,pipe,sweep,cylinder,bake,panel} from './art.js';
+import {catalog} from './catalog.js';
+const ink=0x101721,rubber=0x252c35,oxide=0x334353,blue=0x374d5b,steel=0x5e747c,edge=0x9aacac,
+ brass=0xc79c52,gold=0xf1c369,ivory=0xe3e4d5,flame=0xff6942,glow=0x79f4e4,azure=0x45b8f7,
+ plum=0x4c3163,indigo=0x262c58,leather=0x754331,grain=0xb06534;
+const both=[-1,1],half=Math.PI*.5;
+const v3=(u,y,x=0)=>[x*.001,-y*.001,-u*.001];
+const put=(p,u,y,x=0)=>p.position.set(x*.001,-y*.001,-u*.001);
+const box=(p,c,u,y,x,d,h,w,e=2,angle=0,g=false)=>
+ panel(p,c,x*.001,-y*.001,-u*.001,w*.001,h*.001,d*.001,e*.001,angle,0,0,g);
+function shell(p,c,rows,bevel=.37,hot=false){
+ return sweep(p,c,rows.slice().reverse().map(([u,y,w,h,x=0])=>[-u*.001,-y*.001,w*.001,h*.001,x*.001]),bevel,hot);
 }
-// It is the edge where a head meets the shaft which makes the pin visible at ADS.
-function pin(o,x,y,z,r=.004){
- barrel(o,ink,x,y,z,r*1.26,.002,12);
- barrel(o,rim,x,y,z+.0013,r,.0015,10);
- barrel(o,gun,x,y,z+.0023,r*.64,.001,6);
+function plate(p,c,x,w,pts,e=1,lit=false){
+ const s=new T.Shape(pts.map(([u,v])=>new T.Vector2(u*.001,-v*.001)));
+ const r=Math.min(w*.4,e)*.001;
+ const mesh=new T.ExtrudeGeometry(s,{depth:w*.001-2*r,steps:1,bevelEnabled:r>0,bevelThickness:r,bevelSize:r,bevelSegments:1});
+ mesh.translate(0,0,-w*.0005+r);mesh.rotateY(half);
+ return add(p,mesh,mat(c,lit),x*.001,0,0);
 }
-function collar(o,x,y,z,r,c,k){
- cylinder(o,c,x,y,z,r,r,.014,18,0,0,axis);
- for(let i=0;i<7;i++){
-  const a=i*Math.PI*.25;
-  block(o,i?ink:cream,x+k*.0072,y+Math.cos(a)*r*.77,z+Math.sin(a)*r*.77,.0024,.005,.0025,a);
- }
- cylinder(o,ink,x+k*.009,y,z,r*.57,r*.57,.005,14,0,0,axis);
- cylinder(o,trim,x+k*.012,y,z,r*.28,r*.28,.003,6,0,0,axis);
+function cheeks(p,c,x,w,pts,e=1,lit=false){for(const k of both)plate(p,c,k*x,w,pts,e,lit)}
+function wire(p,c,line,r,hot=false,n=9){return pipe(p,c,line.map(a=>v3(...a)),r*.001,hot,n)}
+function strut(p,c,a,b,w,h=w,hot=false){return rod(p,c,v3(...a),v3(...b),w*.001,h*.001,hot)}
+function tube(p,c,u,y,x,r,len,n=14,lit=false,tip=r){
+ return cylinder(p,c,x*.001,-y*.001,-u*.001,r*.001,tip*.001,len*.001,n,half,0,0,lit);
 }
-// Architecture, stock offset, cheek extension, vent count, charging side, top trim, emitter
-// Profiles are deliberately different at the shoulder and along the hand guard.
-export const profiles=[
- ['crest',0,1.14,6,-1,gold,amethyst],['relay',0,.94,6,1,0x39697a,0x88eee8],
- ['lever',.03,1.07,4,-1,0xbb7e3a,0xff7952],['wheel',-.055,.67,3,-1,0xb47949,0xffb65e],
- ['bull',.019,1.17,8,-1,0xbd7934,0xff914a],['arc',.001,1.15,6,-1,0xb9d944,0xe4ff70],
- ['ridge',.009,1.12,7,1,0x718486,0xb6dfc3],['prism',.015,1.24,4,-1,0x4660bb,0x7be9ff],
- ['twin',-.034,.92,3,-1,0xc89646,0xff983e],['relay',-.026,.96,5,1,0xba463a,0xffc484],
- ['bull',-.018,1.28,4,1,0x9daa73,0xd8ed76],['prism',-.023,.87,5,-1,0x38b8b4,0x84ffed],
- ['drive',.031,1.17,6,1,0x7db39e,0xb8fcce],['arc',.04,1.24,5,-1,0xc65336,0xff8446],
- ['box',.024,1.3,9,1,0xb78544,0xff9d48],['box',.04,1.17,5,-1,0xa6aeaa,0xff9943],
- ['ridge',.034,.91,7,-1,0x678090,0x6cd7fa],['drive',.046,1.26,4,1,0x399e99,0x9aeafe],
- ['lever',.043,.85,5,1,0xa55432,0xe3b47a],['bow',0,1,0,0,0x47b5c6,0xa4f5ff],
- ['spine',.041,.93,8,1,0xb6bfce,0x355bea],['spine',.062,1.03,6,1,0x777cc3,0x7ac9ff],
- ['drive',.051,1.18,7,-1,0x4ba6a0,0x73fcf2],['box',.085,1.33,8,1,0xb95a41,0xffaf60],
- ['ridge',.009,1.22,6,1,0xd59839,0xff993e],['twin',.001,1.37,5,-1,0xc05c39,0xffa43b],
- ['slide',-.09,1.04,4,-1,0xc17d58,0xe98a65],['slide',-.094,.91,5,1,0x528c9d,0xb8dee1],
- ['slide',-.079,.98,7,1,0x7898bd,0x82ecff]
-];
-
-// Geometry measured against three views supplied by the player. The shroud
-// has closed ends, separate vent throats, bright bevels and inset panels.
-// All parts join the existing material batches before the first draw.
-function crestFin(o,k){
- const sapphire=0x282261,amber=0x986022,edge=0xffda84,light=0xff9bc9;
- const outer=(x,y,z,w,h,d,c,angle=0)=>panel(o,c,k*x,y,z,w,h,d,.0018,0,0,k*angle);
- sweep(o,sapphire,[[-.162,-.064,.004,.006,k*.052],[-.124,-.055,.012,.014,k*.056],[-.061,-.051,.013,.017,k*.063],[-.027,-.054,.014,.019,k*.066]],.38);
- outer(.061,-.036,-.075,.017,.004,.083,0x5748a4,-.15);
- // The side shoulder joins the vent rail and continues under the fore grip.
- sweep(o,bronze,[[-.416,-.109,.016,.019,k*.072],[-.33,-.121,.026,.041,k*.073],[-.238,-.108,.026,.044,k*.072],[-.148,-.093,.022,.045,k*.057],[-.113,-.071,.012,.023,k*.056]],.73);
- sweep(o,0x1b4378,[[-.431,-.122,.012,.01,k*.084],[-.331,-.126,.022,.033,k*.087],[-.225,-.124,.023,.028,k*.082],[-.184,-.126,.016,.023,k*.073]],.77);
- for(let j=0;j<8;j++){
-  const z=-.394+j*.026;
-  const x=.111-.0014*j;
-  pipe(o,j%4===1?edge:0x265488,[[k*(x-.011),-.093,z],[k*x,-.11,z+.005],[k*x,-.131,z],[k*(x-.013),-.154,z-.016]],.0018,false,5);
- }
- // Three recessed rectangular outlets facing the camera.
- outer(.066,-.055,-.024,.031,.044,.006,edge,.24);
- outer(.066,-.055,-.020,.028,.041,.004,amber,.24);
- for(let i=0;i<3;i++){
-  const y=-.041-i*.013,x=.0627+i*.0034;
-  outer(x,y,-.017,.0215,.0112,.003,0x160f19,.24);
-  outer(x+.0004,y-.0025,-.015,.017,.002,.001,0x3f3435,.24);
- }
- const move=(v,n)=>v.map(([x,y,z])=>[x*k,y+n,z]);
- const spline=[[.073,-.051,-.318],[.083,-.063,-.267],[.069,-.052,-.22],[.057,-.045,-.147],[.06,-.045,-.115]];
- pipe(o,amber,move(spline,-.003),.0056,false,12);
- pipe(o,edge,move(spline,.0003),.003,false,12);
- pipe(o,light,move(spline,.002),.00125,true,12);
- // Folded cheek with a cutout at the fore end and a blue inset.
- sweep(o,gold,[[-.52,-.063,.019,.012,k*.073],[-.497,-.059,.026,.018,k*.076],[-.459,-.084,.02,.043,k*.078],[-.425,-.125,.012,.023,k*.078],[-.374,-.141,.012,.011,k*.078]],.36);
- sweep(o,blue,[[-.449,-.124,.008,.014,k*.085],[-.417,-.121,.017,.031,k*.083],[-.375,-.122,.019,.034,k*.082],[-.285,-.125,.018,.032,k*.08],[-.236,-.124,.007,.018,k*.077]],.73);
- for(let i=0;i<9;i++){
-  const z=-.424+.021*i;
-  pipe(o,i%3===0?gold:0x173456,[[k*.08,-.09,z],[k*.098,-.106,z-.008],[k*.1,-.133,z-.006],[k*.086,-.15,z+.004]],.0016,false,5);
- }
- const path=[[.091,-.067,-.506],[.102,-.089,-.485],[.103,-.136,-.452],[.095,-.159,-.417],[.097,-.158,-.32],[.097,-.157,-.25]];
- pipe(o,amber,move(path,0),.007,false,13);
- pipe(o,edge,move(path,.002),.0022,false,13);
- const accents=[[.091,-.148,-.26],[.094,-.143,-.236],[.091,-.124,-.213],[.075,-.097,-.17],[.067,-.065,-.128]];
- pipe(o,amber,move(accents,0),.0048,false,12);
- pipe(o,gilt,move(accents,.003),.0023,false,12);
- pipe(o,light,move(accents,.004),.0012,true,12);
- // Polished layers across the upper surface.
- for(let j=0;j<4;j++){
-  const z=-.113+.009*j;
-  pipe(o,j===0?bronze:gold,[[.047*k,-.049,z],[.054*k,-.051,z+.006],[.055*k,-.068,z+.008]],.0026,false,5);
- }
- for(let j=0;j<3;j++){
-  const x=.039+j*.008;
-  const line=[[x,-.049,-.47],[x+.014,-.037,-.423],[x+.011,-.046,-.335],[x,-.045,-.235],[x-.009,-.045,-.157]];
-  pipe(o,j===1?0x553497:gold,move(line,.0008),.004,false,11);
-  pipe(o,j===1?amethyst:gilt,move(line,.0039),.0012,true,11);
- }
- // Nested bevels around the facet leave a dark seat visible.
- for(let j=0;j<3;j++){
-  const z=-.328+j*.023;
-  rod(o,j===1?bronze:gilt,[.049*k,-.049,z],[.098*k,-.085,z+.009],.0045,.006);
-  rod(o,j===1?light:0xffdf79,[.05*k,-.045,z],[.1*k,-.082,z+.009],.0015,.002,true);
- }
- sweep(o,0x54306a,[[-.375,-.085,.003,.004,k*.094],[-.324,-.079,.014,.027,k*.095],[-.252,-.062,.003,.006,k*.086]],.73);
- sweep(o,0x61bce7,[[-.37,-.086,.002,.004,k*.099],[-.325,-.077,.017,.023,k*.098],[-.266,-.061,.003,.005,k*.09]],.9);
- pipe(o,0xbbf4ff,[[k*.106,-.083,-.347],[k*.112,-.072,-.322],[k*.098,-.072,-.284]],.002,true,5);
- for(let j=0;j<3;j++){
-  const z=-.474+j*.009;
-  pipe(o,j===1?amber:0x80512a,[[k*.098,-.077,z],[k*.094,-.056,z-.001],[k*.074,-.046,z+.001]],.0013,false,5);
+function disk(p,c,u,y,x,r,h,n=14,lit=false){
+ return cylinder(p,c,x*.001,-y*.001,-u*.001,r*.001,r*.001,h*.001,n,0,0,half,lit);
+}
+function pins(p,w,coords,r=5,col=steel){
+ for(const k of both)for(const [u,y]of coords){
+  disk(p,ink,u,y,k*w,r+1.8,3,10);disk(p,col,u,y,k*(w+2),r,2,8);
+  disk(p,rubber,u,y,k*(w+3.3),r*.49,1,6);
  }
 }
-function ionHousing(o){
- const skin=0xc4e23a,bez=0xe8f97c,graphite=0x212125,ice=0x45b9e2;
- for(const k of sides){
-  sweep(o,skin,[[-.716,-.118,.01,.014,k*.047],[-.645,-.095,.026,.036,k*.065],[-.51,-.096,.031,.047,k*.068],[-.49,-.099,.027,.033,k*.067],[-.461,-.107,.003,.02,k*.065]],.52);
-  sweep(o,graphite,[[-.513,-.136,.016,.053,k*.078],[-.482,-.132,.027,.059,k*.079],[-.448,-.127,.023,.048,k*.081]],.46);
-  sweep(o,skin,[[-.458,-.112,.012,.028,k*.071],[-.414,-.088,.026,.043,k*.078],[-.249,-.083,.029,.043,k*.076],[-.184,-.093,.027,.032,k*.076],[-.167,-.102,.009,.021,k*.069]],.52);
-  sweep(o,skin,[[-.54,-.173,.009,.014,k*.071],[-.435,-.161,.027,.03,k*.084],[-.343,-.183,.021,.027,k*.085],[-.267,-.199,.008,.013,k*.065]],.55);
-  for(const x of [[.083,-.469,.075],[.096,-.186,.052]]){
-   panel(o,graphite,k*x[0],-.125,x[1],.026,x[2],.022,.004,.2,0,-k*.56);
-  }
-  pipe(o,bez,[[k*.067,-.053,-.434],[k*.084,-.042,-.387],[k*.083,-.041,-.267],[k*.081,-.052,-.219]],.0021,false,8);
-  pipe(o,0x394149,[[k*.074,-.14,-.614],[k*.101,-.131,-.439],[k*.106,-.133,-.315],[k*.106,-.172,-.227]],.006,false,9);
-  pipe(o,0x8bbbd6,[[k*.077,-.165,-.576],[k*.104,-.156,-.452],[k*.106,-.183,-.36],[k*.083,-.193,-.303]],.002,false,7);
-  for(const z of [-.582,-.293])fastener(o,k*.102,-.091,z,.006,k);
-  panel(o,ice,.083*k,-.117,-.657,.02,.024,.071,.004,-.1,.2*k);
- }
- // Enamel bird and split ring on the left clamp.
- cylinder(o,slate,-.098,-.063,-.22,.034,.034,.012,24,0,0,axis);
- cylinder(o,0x302e29,-.106,-.063,-.22,.026,.026,.011,20,0,0,axis);
- hoop(o,bronze,-.114,-.071,-.216,.012,.0024,0,.59);
- pipe(o,gilt,[[-.106,-.056,-.219],[-.118,-.066,-.203],[-.121,-.083,-.208]],.0024,false,6);
- const shell=0xfff0c9,leaf=0x78a628;
- ball(o,shell,-.124,-.102,-.208,.013,.024,.013);
- ball(o,leaf,-.123,-.085,-.207,.013,.012,.013);
- ball(o,leaf,-.129,-.106,-.2,.008,.015,.008);
- ball(o,0x24221a,-.129,-.083,-.196,.0021,.0021,.0022);
- rod(o,0xed6816,[-.132,-.086,-.209],[-.142,-.087,-.209],.005,.001);
- rod(o,0xfb9662,[-.146,-.103,-.212],[-.113,-.098,-.197],.0024,.0035);
- // Recessed rear accumulator, metal clamp and broken lime arc.
- barrel(o,0x191d24,-.054,-.116,-.035,.063,.125,24);
- for(let i=0;i<4;i++)barrel(o,i===2?0x47464b:0x282832,-.054,-.116,-.094+i*.028,.066,.011,22);
- barrel(o,0x0d1419,-.054,-.116,.03,.063,.018,24);
- barrel(o,0x363239,-.054,-.116,.042,.059,.008,24);
- barrel(o,0x161921,-.054,-.116,.048,.048,.008,24);
- hoop(o,skin,-.054,-.116,.054,.054,.004,0,0,false,4.65);
- barrel(o,0x64d7fb,-.054,-.116,.052,.019,.006,18,true);
-}
-function longRail(o,front){
- const pearl=0xceced1,blue=0x264dca,titan=0x43434e,rail=0x262127;
- const end=front+.009;
- for(const k of sides){
-  sweep(o,pearl,[[end-.041,-.113,.007,.029,k*.026],[end+.037,-.103,.019,.063,k*.041],[-.384,-.101,.023,.065,k*.053],[-.251,-.103,.021,.069,k*.052],[-.198,-.115,.013,.058,k*.045],[-.165,-.137,.006,.019,k*.038]],.59);
-  pipe(o,blue,[[k*.041,-.094,end-.028],[k*.063,-.069,end+.079],[k*.076,-.068,-.321],[k*.069,-.081,-.237],[k*.055,-.128,-.196]],.004,false,12);
-  for(const z of [-.31,-.57]){
-   cylinder(o,titan,k*.071,-.091,z,.016,.016,.043,12,0,0,axis);
-   cylinder(o,blue,k*.096,-.091,z,.014,.014,.012,12,0,0,axis);
-   fastener(o,k*.101,-.091,z,.006,k);
-  }
-  panel(o,0x65737f,k*.063,-.122,-.41,.009,.056,.245,.003);
-  for(let j=0;j<4;j++)panel(o,0x162631,k*.069,-.123,-.479+j*.036,.006,.029,.016,.002,.27);
- }
- panel(o,rail,0,-.048,(front-.278)*.5,.054,.018,-front-.253,.003);
- for(let i=0;i<14;i++){
-  const z=front+.025+.038*i;
-  panel(o,rail,0,-.033,z,.052,.013,.027,.003);
-  panel(o,0x524846,0,-.026,z-.011,.049,.002,.003,.0006);
-  if(i%4===1){
-   cylinder(o,0x775e55,0,-.026,z,.009,.009,.002,10);
-   cylinder(o,0x272329,0,-.024,z,.004,.004,.002,6);
-  }
+function gills(p,w,u,v,n,space=16,h=26,skew=-.36,color=steel,light=false){
+ for(const k of both)for(let i=0;i<n;i++){
+  const a=u+i*space;
+  box(p,ink,a,v,k*w,space*.59,h,4,1,skew);
+  box(p,color,a+2,v-h*.15,k*(w+2),space*.23,h*.63,1,0,skew,light);
  }
 }
-
-function crest(o){
- // Swept split cheeks, a gilded rim and an inset ribbed spine.
- const ice=0x87d9fb;
- sweep(o,bronze,[[-.25,-.097,.045,.036],[-.19,-.095,.062,.042],[-.075,-.089,.059,.039],[.036,-.083,.044,.03],[.084,-.118,.042,.037]],.54);
- sweep(o,gold,[[-.198,-.094,.052,.026],[-.143,-.083,.059,.035],[-.087,-.081,.056,.034],[.016,-.080,.047,.029],[.074,-.109,.045,.035]],.79);
- sweep(o,black,[[-.166,-.052,.035,.006],[-.102,-.05,.032,.007],[-.042,-.052,.034,.006],[.044,-.067,.035,.009]],.59);
- for(let j=0;j<5;j++){
-  const z=-.137+j*.010;
-  pipe(o,j===0?0xd5e4ff:0x946bff,[[-.029,-.043,z],[0,-.039,z+.004],[.029,-.043,z]],.0017,true,5);
-  panel(o,indigo,0,-.045,z,.06-j*.0025,.007,.009,.002);
-  panel(o,j===1?ice:amethyst,0,-.041,z+.001,.052-j*.0025,.001,.0016,0,0,0,0,true);
- }
- sweep(o,gilt,[[-.045,-.056,.031,.006],[-.029,-.054,.033,.008],[.012,-.057,.029,.01],[.063,-.081,.026,.01]],.65);
- sweep(o,blue,[[-.032,-.049,.027,.004],[.01,-.054,.024,.008],[.055,-.075,.023,.008]],.54);
- for(let j=0;j<7;j++)panel(o,j%2?0x85b6eb:ice,0,-.045-j*.00065-Math.max(j-3,0)*.0031,-.022+j*.011,.048-.003*j,.002,.0018,.0004,.15,0,0,j%2===0);
- for(const k of sides){
-  // Narrow relief along the shoulder.
-  for(let i=0;i<4;i++){
-   const x=.032+i*.004;
-   pipe(o,i===0?gilt:0xf6bc67,[[x*k,-.053,-.051],[(x-.003)*k,-.051,-.035],[(x-.005)*k,-.055,.001],[(x-.006)*k,-.062,.027]],.0012,false,7);
-  }
-  sweep(o,0x956830,[[-.038,-.083,.01,.012,k*.039],[.014,-.078,.021,.023,k*.04],[.08,-.102,.023,.032,k*.04],[.112,-.129,.013,.024,k*.037]],.52);
-  // Embossed trim on the rear cheeks.
-  pipe(o,bronze,[[.066*k,-.057,-.149],[.07*k,-.05,-.108],[.067*k,-.05,-.045],[.059*k,-.057,-.002]],.003,false,13);
-  pipe(o,gilt,[[.062*k,-.054,-.159],[.068*k,-.048,-.106],[.064*k,-.049,-.047],[.056*k,-.056,.002]],.0018,false,12);
-  for(let n=0;n<8;n++){
-   const z=-.082+n*.014;
-   panel(o,n%4===0?gilt:bronze,k*(.045-n*.0007),-.055+Math.min(n*.0008,.002),z,.01,.002,.002,.0004,0,.4*k);
-  }
-  const edge=(c,r,offset,up,glow=false)=>pipe(o,c,[[-.24,.041,-.082],[-.143,.054,-.063],[-.099,.047,-.055],[-.075,.042,-.052],[-.05,.036,-.052]].map(([z,x,y])=>[k*(x+offset),y+up,z]),r,glow,13);
-  edge(gilt,.004,.002,0);edge(bronze,.002,.006,-.003);edge(amethyst,.0013,.001,.004,true);
-  crestFin(o,k);
-  sweep(o,gold,[[-.545,-.104,.006,.038,k*.044],[-.512,-.097,.025,.057,k*.057],[-.461,-.103,.018,.063,k*.058],[-.397,-.126,.011,.051,k*.058],[-.289,-.13,.019,.041,k*.056],[-.205,-.127,.012,.053,k*.056]],.5);
-  sweep(o,blue,[[-.49,-.121,.01,.033,k*.069],[-.444,-.127,.017,.038,k*.069],[-.328,-.128,.014,.031,k*.066],[-.246,-.135,.006,.026,k*.069]],.62);
-  for(let j=0;j<4;j++){
-   pipe(o,j===0?gilt:bronze,[[k*(.072-j*.004),-.05-j*.007,-.512],[k*(.073-j*.004),-.052-j*.007,-.486],[k*(.066-j*.004),-.072-j*.007,-.449],[k*(.056-j*.004),-.088-j*.007,-.401]],.0015,false,8);
-  }
-  for(let i=0;i<8;i++)panel(o,i===0||i===7?gold:0x385f83,k*(.086-.0007*i),-.128,-.445+.023*i,.004,.061,.005,.001,.35,0,-.1*k);
-  for(const offset of [0,.011]){
-   pipe(o,offset?bronze:gilt,[[.045*k,-.049-offset,-.54],[.073*k,-.051-offset,-.508],[.082*k,-.076-offset,-.485],[.084*k,-.145-offset,-.47],[.086*k,-.167-offset,-.434],[.082*k,-.165-offset,-.339],[.078*k,-.149-offset,-.271]],offset?.002:.004,false,23);
-  }
-  pipe(o,gilt,[[k*.044,-.078,-.411],[k*.063,-.083,-.346],[k*.077,-.09,-.302],[k*.073,-.077,-.23],[k*.058,-.073,-.184]],.003);
-  cylinder(o,bronze,.077*k,-.075,-.504,.015,.015,.005,12,0,0,axis);
-  fastener(o,.081*k,-.075,-.504,.0065,k);
-  // Cut crystal in the side shield.
-  sweep(o,indigo,[[-.312,-.103,.003,.002,k*.073],[-.269,-.098,.012,.023,k*.076],[-.214,-.094,.003,.002,k*.067]],.82);
-  sweep(o,ice,[[-.296,-.104,.002,.001,k*.079],[-.269,-.097,.012,.014,k*.081],[-.226,-.095,.004,.001,k*.071]],.86,true);
-  pin(o,.043*k,-.073,-.04);
- }
+function ribs(p,u,v,x,n,len,width,height,angle=0,c=rubber){
+ for(let i=0;i<n;i++)box(p,c,u+i*len,v,x,len*.59,height,width,1,angle);
 }
-function arc(o,paint,signal,main){
- const x=main?.048:.063,h=main?.052:.063;
- // Asymmetric accumulator and the shoulder of the induction chamber.
- barrel(o,gun,-x,-.110,-.221,h,.482,24);
- barrel(o,paint,.015,-.126,-.044,h*1.12,.196,26);
- barrel(o,paint,-.003,-.126,-.074,h*1.12,.213,26);
- for(let j=0;j<6;j++)barrel(o,j===4?signal:j%2?slate:ink,-x,-.110,-.136+j*.026,h+.001,.012,20,j===4);
- barrel(o,black,-x,-.11,.016,h*.98,.018,20);
- barrel(o,trim,-x,-.11,.024,h*.82,.007,20);
- barrel(o,ink,-x,-.11,.03,h*.64,.008,20);
- barrel(o,signal,-x,-.11,.035,h*.55,.005,18,true);
- sweep(o,paint,[[-.188,-.108,.036,.037],[-.148,-.088,.052,.043],[-.081,-.094,.059,.046],[-.034,-.108,.059,.056],[.032,-.123,.052,.056],[.063,-.138,.045,.058]],.59);
- for(const k of sides){
-  const edge=[[k*.044,-.043,-.243],[k*.067,-.049,-.211],[k*.099,-.085,-.171],[k*.112,-.12,-.143]];
-  pipe(o,ink,edge,.009,false,10);
-  pipe(o,rim,edge.map(([a,b,d])=>[a,b+.004,d+.005]),.004,false,10);
-  panel(o,black,k*.066,-.058,-.196,.027,.01,.103,.003,-.019,0,-k*.58);
-  panel(o,rim,k*.069,-.056,-.197,.022,.002,.095,.001,-.019,0,-k*.58);
-  for(let j=0;j<5;j++)panel(o,j===1?signal:gun,k*.08,-.105,-.50+j*.035,.02,.077,.02,.003,.24,0,-k*.21,j===1);
-  pipe(o,black,[[.073*k,-.142,-.423],[.098*k,-.134,-.392],[.114*k,-.13,-.196],[.083*k,-.162,-.047]],.006);
- }
- // Flush, inclined ammunition display. Its projected coordinates drive the HUD.
- panel(o,slate,0,-.064,.036,.057,.019,.074,.006,.262);
- panel(o,rim,0,-.055,.037,.048,.006,.065,.002,.262);
- panel(o,ink,0,-.052,.037,.043,.005,.061,.002,.262);
- for(let j=0;j<4;j++)panel(o,signal,.027,-.058+j*.0028,.051-j*.011,.003,.003,.008,0,.26,0,0,true);
- pipe(o,0xd8eb83,[[.001,-.045,-.151],[.001,-.044,-.094],[.001,-.045,-.064]],.0013,false,5);
+function rail(r,u,to,y=63,wide=41,c=oxide,slots=8){
+ const p=r.core;
+ shell(p,c,[[u-12,y+9,wide*.39,6],[u,y+5,wide*.5,10],[to,y+5,wide*.5,10],[to+17,y+10,wide*.38,5]]);
+ ribs(p,u+7,y-4,0,slots,(to-u)/slots,wide+1.5,9,0,rubber);
+ for(const k of both)box(p,steel,(u+to)*.5,y+2,k*wide*.49,to-u,3,2,0);
 }
-
-function stock(o,profile,r,base,small){
- const [kind,back,s,,side,c,tint]=profile;
- const heavy=kind==='box'||kind==='drive',marks=kind==='lever'||kind==='spine';
- const end=back+.128;
- if(small){
-  sweep(o,gun,[[-.163,base,r,.05],[-.12,base+.004,r*1.18,.049],[-.058,base+.002,r,.045],[-.025,base+.002,r*.77,.04]],.52);
-  sweep(o,slate,[[-.236,-.075,r*.92,.027],[-.108,-.067,r,.029],[-.032,-.067,r*.95,.028],[-.017,-.072,r*.8,.021]],.46);
-  for(const k of sides){
-   for(let j=0;j<6;j++)panel(o,ink,k*r,-.085,-.137+j*.014,.007,.048,.006,0,.36);
-   panel(o,c,k*r*.72,-.047,-.091,.015,.01,.10,.003);
-   panel(o,tint,k*r*.68,-.061,-.021,.006,.006,.003,.001,0,0,0,true);
-   pin(o,k*r*.62,-.086,-.018,.003);
-  }
-  panel(o,ink,0,-.064,-.014,r,.028,.011,.003);
-  panel(o,trim,0,-.062,-.008,r*.8,.017,.002,.001);
-  for(let j=-1;j<=1;j++)block(o,j?ink:tint,j*.008,-.064,-.005,.004,.01,.002,0,0,0,!j);
-  if(kind==='wheel'){
-   barrel(o,bronze,0,base-.005,-.16,.08,.015,20);
-   for(let j=0;j<6;j++)barrel(o,brassTrim(j),.061*Math.sin(j*Math.PI/3),base-.005+.061*Math.cos(j*Math.PI/3),-.148,.012,.01);
-   panel(o,gun,0,-.047,-.033,.024,.03,.042,.005,-.36);
-  }
-  return;
+function seat(r,mode,u,v,x=0){
+ const m=r.magazine;
+ put(m,u,v,x);r.feed=mode;r.seat=m.position.clone();
+ return m;
+}
+function bolt(r,mode,u,v,x=0){
+ put(r.bolt,u,v,x);r.cycle=mode;r.rail=r.bolt.position.clone();return r.bolt;
+}
+function grip(r,u=194,v=157,slant=46,length=137,w=48,c=rubber){
+ const p=r.core,t=u-slant,b=v+length;
+ plate(p,ink,0,w+6,[[u-39,v+2],[u+28,v],[u+38,v+27],[t+29,b-22],[t+37,b-5],[t+31,b+3],[t-31,b+3],[t-39,b-9],[u-31,v+41]],4);
+ cheeks(p,c,w*.5+2,8,[[u-28,v+23],[u+24,v+23],[t+23,b-12],[t-26,b-12]],3);
+ for(let j=0;j<6;j++)for(const k of both){
+  const f=(j+2)/9;
+  box(p,j===5?steel:ink,u-f*slant,v+length*f+8,k*(w*.5+6),44,5,2,0,-.19);
  }
- function brassTrim(j){return j%2?gilt:trim}
- const h=heavy?.062:.05;
- if(kind==='lever'||kind==='bull'||heavy){
-  sweep(o,kind==='lever'?0x654232:slate,[[-.147,base,r,h],[-.057,base-.017,r*.87,h],[.032,base-.031,r*.78,h*.97],[end,base-.046,r*.94,h*1.55]],.6);
-  for(const k of sides){
-   panel(o,c,r*k*.87,base-.016,end-.078,.014,.049,.147,.006,.14,.028*k);
-   for(let j=0;j<3;j++)panel(o,ink,r*k*.98,base-.019,end-.102+.019*j,.005,.029,.006,.001,.38);
-  }
+ pins(p,w*.5+4,[[t-11,b-19],[u-18,v+34]],3.2);
+ box(p,oxide,t,b,0,82,10,w+12,3);
+ wire(p,ink,[[u+54,v+6],[u+103,v+14],[u+98,v+58],[u+21,v+55]],7);
+ wire(p,edge,[[u+54,v+12],[u+50,v+27],[u+59,v+42]],3,false,5);
+ r.hold=v3(u-slant*.47,v+length*.5);
+}
+function tail(r,type,end,u,v,w,c){
+ const p=r.core;
+ // A compact telescopic or a split shoulder brace. Clearance between
+ // the heel and the action is a real opening, not a dark decal.
+ if(type===0){
+  shell(p,rubber,[[end,v+8,w,35],[end+50,v,w,29],[u,v,w*.78,27]]);
+  cheeks(p,c,w-3,10,[[end+6,v-28],[u,v-26],[u-18,v-8],[end+61,v+26],[end+15,v+24]]);
  }else{
-  for(const k of sides){
-   barrel(o,trim,k*r*.52,base-.005,.018+back*.5,.016,.236+back);
-   for(let j=0;j<3;j++)barrel(o,j===1?c:gun,k*r*.52,base-.005,end-.062+.011*j,.018,.008);
-   rod(o,dark,[k*r*.49,base-.054,-.056],[k*r*.55,base-.094,end-.012],.028,.022);
+  for(const k of both){
+   tube(p,steel,(end+u)/2,v-17,k*w*.68,8,u-end,10);
+   strut(p,oxide,[end+15,v+42,k*w*.7],[u-2,v+9,k*w*.7],12,9);
   }
-  sweep(o,gun,[[-.073,base,r*.96,h],[-.024,base,r*.82,h*.86],[.028,base,r*.67,h*.72],[end-.011,base-.006,r*.69,h*.73]],.58);
+  shell(p,c,[[end+3,v-10,w-3,23],[end+34,v-19,w,18],[end+(u-end)*.56,v-22,w*.8,12]]);
  }
- sweep(o,ink,[[end-.029,base-.042,r*.91,.084],[end-.014,base-.042,r*.96,.094],[end+.014,base-.042,r*.82,.093],[end+.024,base-.042,r*.76,.081]],.38);
- for(let j=0;j<6;j++)panel(o,gun,0,base-.095+j*.021,end+.025,r*1.36,.011,.007,.003);
- if(kind==='crest'){crest(o);return}
- if(kind==='arc'){arc(o,c,tint,profile===profiles[5]);if(profile===profiles[5])ionHousing(o);return}
- const wide=r*s,slim=kind==='prism',twin=kind==='twin'||kind==='drive';
- const z0=marks?-.065:-.103;
- const dz=kind==='bull'?.048:heavy?.023:0;
- sweep(o,ink,[[-.285,base,r,.055],[-.19,base,wide,.072],[-.115,base,wide*1.11,.069],[z0+.086,base-.002,wide,.062],[.071+dz,base-.008,wide*.88,.051]],.54);
- sweep(o,kind==='lever'?bronze:kind==='spine'?slate:gun,[[-.18,-.083,wide*.76,.023],[-.14,-.072,wide*.94,.025],[-.07,-.079,wide,.029],[.005+dz,-.076,wide*.98,.023],[.069+dz,-.089,wide*.94,.024]],.72);
- for(const k of sides){
-  const edge=k*wide;
-  if(twin||slim||kind==='bull'){
-   const x=edge*1.13,H=twin?.026:slim?.019:.022;
-   barrel(o,ink,x,-.094,z0+.025,H+.003,.248,16);
-   barrel(o,kind==='bull'?trim:c,x,-.094,z0+.038,H,.246,18);
-   for(let j=0;j<6;j++)barrel(o,j===4?tint:ink,x,-.094,-.042+j*.017,H+.004,.009,16,j===4);
-   barrel(o,gun,x,-.094,.062,H*.75,.018);
-   pin(o,x,-.094,.072,.006);
-   pipe(o,slim?tint:rim,[[x*.47,-.054,-.111],[x*.79,-.054,-.067],[x,-.068,-.022],[x,-.068,.05]],.002,slim);
+ box(p,ink,end,v+19,0,19,127,w*2+8,6,.09);
+ box(p,oxide,end+11,v+8,0,12,95,w*2+10,3,.09);
+ for(let i=0;i<6;i++)box(p,rubber,end-11+i*.97,v-20+15*i,0,6,8,w*1.74,1);
+}
+// Rear service panel. The outline, ports and status bars are visible in
+// the first-person pass, including when the user lowers the optic.
+function cap(r,u,v,w,h,c,kind=0){
+ const p=r.core;
+ shell(p,rubber,[[u-6,v,w-6,h-5],[u,v,w+1,h],[u+21,v,w,h],[u+24,v,w-4,h-4]],.57);
+ for(const k of both){
+  box(p,c,u-5,v+1,k*(w-9),10,h*1.23,8,2);
+  for(const h0 of [-1,1])tube(p,edge,u-8,v+h*.46*h0,k*(w-9),2.35,5,6);
+ }
+ if(kind===1){
+  tube(p,steel,u-7,v,0,w*.52,9,12);tube(p,ink,u-13,v,0,w*.4,5,12);
+  tube(p,c,u-16,v,0,w*.24,3,8,true);
+ }else{
+  box(p,ink,u-8,v,0,7,h*.91,w*1.12,2);
+  for(let j=0;j<3;j++)box(p,j===0?c:oxide,u-12,v+(j-1)*h*.24,0,3,3,w*(.93-j*.14),.5,0,j===0);
+ }
+}
+// The moving piece includes a handle and the internal carriage, independent
+// of the scope mount. Unlock and return can be posed separately.
+function slider(r,u,v,x,len=81,c=steel,mode='slide'){
+ const b=bolt(r,mode,u,v);
+ box(b,c,0,0,0,len,27,Math.abs(x)*2+5,4);
+ for(const k of both){
+  box(b,ink,1,0,k*(Math.abs(x)+4),len*.79,18,4,1);
+  box(b,edge,-4,-4,k*(Math.abs(x)+7),len*.62,3,2,0);
+ }
+ const dir=Math.sign(x)||1;
+ disk(b,steel,0,0,x+dir*10,8,25,10);box(b,rubber,-4,0,x+dir*23,39,16,15,3,-.1);
+}
+function barrel(r,u,v,to,width=22,mode=0,x=0,c=steel){
+ const p=r.core,d=to-u,tip=Math.min(d*.49,mode===2?126:69);
+ tube(p,mode===3?oxide:steel,(to+u)*.5,v,x,width,d+2,18);
+ tube(p,ink,u+11,v,x,width+6,29,12);
+ for(let j=0;j<3;j++)tube(p,j===0?c:rubber,u+26+j*7,v,x,width+4.5,3.8,14);
+ tube(p,rubber,to-tip/2,v,x,width*1.36,tip,mode===1?8:16);
+ tube(p,c,to-tip*.87,v,x,width*1.39,tip*.14,16);
+ tube(p,edge,to-3,v,x,width*1.39,6,16);
+ tube(p,ink,to+.5,v,x,width*.96,2,16);
+ tube(p,mode===3?glow:rubber,to+1.7,v,x,width*.54,1.8,14,mode===3);
+ if(mode===1||mode===2){
+  for(let j=0;j<(mode===2?4:2);j++){
+   const f=to-tip*(.2+j*(mode===2?.139:.27));
+   for(const k of both)box(p,ink,f,v,k*(width*1.35)+x,tip*.092,width*.93,4,1,.17);
+   box(p,ink,f,v-width*1.32,x,tip*.096,5,width*.84,1);
+  }
+ }else if(mode===3){
+  for(let j=0;j<3;j++)tube(p,j?c:glow,to-tip*(.34+.16*j),v,x,width*1.42,4,16,j===0);
+ }
+ r.muzzle=-to*.001;r.base=-v*.001;
+}
+
+function magazine(r,u,y,h,depth,width,bend,c,trim=steel){
+ const p=seat(r,Math.abs(bend)>27?'rock':'box',u,y);
+ const f=depth*.5,w=width*.5,d=bend;
+ plate(p,rubber,0,width,[[-f,-16],[f,-16],[f+1,h*.32],[f+d*.35,h*.65],[f+d,h],[d-f,h+4],[d*.32-f,h*.63],[-f,h*.33]],4);
+ cheeks(p,c,w,6,[[-f+7,11],[f-7,11],[f-7+d*.32,h*.65],[f-8+d,h-14],[-f+7+d,h-12],[-f+7+d*.29,h*.6]],1.6);
+ for(const k of both)for(let i=0;i<3;i++){
+  const z=(i-1)*depth*.22;
+  wire(p,i===1?trim:ink,[[z,28,k*(w+3)],[z+d*.32,h*.6,k*(w+4)],[z+d*.83,h-24,k*(w+3)]],2,false,4);
+ }
+ box(p,ink,d,h,0,depth+11,16,width+10,4,d*.002);
+ box(p,trim,d,h+6,0,depth-4,6,width+5,1,d*.002);
+ box(p,steel,0,-5,0,depth+2,15,width+1);
+ if(r.small||r.gun===8){
+  box(r.core,oxide,u,y-4,0,depth+8,17,width+14,4);
+  box(p,rubber,0,h*.46,0,depth+1,h*.91,width+6,3);
+ }else box(r.core,oxide,u,y-3,0,depth+19,29,width+23,5);
+ r.reach=h*.72;
+}
+function cell(r,u,v,w,h,c,accent,side=0){
+ const m=seat(r,side?'cassette':'cell',u,v,side);
+ shell(m,ink,[[-w*.5,12,27,40],[-w*.41,17,39,52],[w*.37,17,39,52],[w*.51,8,28,40]]);
+ for(let j=0;j<3;j++){
+  const x=side?Math.sign(side)*36:0;
+  if(!side){
+   if(j===0)box(m,oxide,0,h*.6,0,w*.84,h*.79,68,8);
+   box(m,accent,(j-1)*w*.234,h*.6,0,w*.112,h*.44,72,2,0,true);
   }else{
-   const angle=k*(marks?.08:heavy?-.37:-.24);
-   sweep(o,c,[[-.226,-.086,.008,.012,edge*.91],[-.131,-.083,.019,.027,edge*1.14],[-.066,-.08,.016,.028,edge*1.11],[.006+dz,-.088,.016,.033,edge*1.08],[.074+dz,-.109,.009,.024,edge*.89]],.61);
-   panel(o,ink,edge*1.24,-.091,-.078,.017,.041,.126,.003,.053,0,angle);
-   for(let j=0;j<(marks?3:5);j++)panel(o,j===1?tint:slate,edge*1.34,-.086,-.11+.018*j,.007,.034,.009,.002,.22,0,angle,j===1);
-   if(heavy){
-    panel(o,slate,edge*1.43,-.127,-.088,.035,.095,.193,.012,.07,.076*k,-k*.22);
-    panel(o,c,edge*1.49,-.090,-.065,.024,.044,.096,.006,.07,.076*k,-k*.22);
-    for(let j=0;j<4;j++)barrel(o,j?ink:bronze,edge*1.47,-.078,-.092+.014*j,.011,.013,8);
-   }
-  }
-  const x=edge*(slim?.52:.79);
-  sweep(o,marks?trim:c,[[-.159,-.054,.008,.009,x*.75],[-.109,-.053,.009,.008,x],[-.063,-.053,.009,.009,x],[.002+dz,-.053,.01,.007,x*1.04],[.068+dz,-.072,.009,.006,x*.93]],.63);
-  pipe(o,marks?rim:tint,[[.84*x,-.045,-.139],[x,-.044,-.091],[x,-.044,-.054],[x,-.045,dz],[x*.94,-.054,dz+.042]],.0014,!marks);
-  if(marks||kind==='ridge'){
-   barrel(o,k===side?gun:trim,edge*1.32,-.108,-.109,.019,.136);
-   barrel(o,ink,edge*1.32,-.108,-.037,.018,.018);
-   pin(o,edge*1.32,-.108,-.027,.008);
-  }
-  pin(o,x,-.074,.068+dz,.0035);
- }
- const width=wide*(slim?.69:marks?1.27:1.16);
- panel(o,ink,0,-.057,-.042+dz,width,.016,.178,.004);
- if(slim||kind==='drive'){
-  barrel(o,slate,0,-.065,-.04,.022,.168,12);
-  for(let j=-1;j<=1;j++)barrel(o,tint,j*.008,-.044+Math.abs(j)*.003,-.033,.002,.135,8,true);
- }else{
-  const teeth=kind==='lever'?4:heavy?6:7;
-  for(let j=0;j<teeth;j++){
-   const z=-.105+j*.125/(teeth-1)+dz;
-   panel(o,j===teeth-2?(marks?bronze:c):kind==='bull'?trim:metal,0,-.049,z,width*.92,.006,.092/teeth,.001);
+   tube(m,j===1?accent:c,0,17+(j-1)*23,x,8,w*.68,10,j===1);
   }
  }
- panel(o,gun,0,-.063,.032+dz,width*1.14,.029,.026,.006,.16);
- for(let j=-1;j<=1;j++)panel(o,j?tint:rim,j*width*.266,-.056,.046+dz,width*.18,.003,.002,.0004,0,0,0,true);
+ for(const k of both){
+  box(m,c,k*w*.39,side?14:h*.41,0,16,side?81:h*.94,81,4,k*.07);
+  box(m,steel,k*w*.37,30,0,8,31,84);
+ }
+ box(m,rubber,0,side?63:h,0,w*.94,18,80,4);
+ r.reach=side?25:h*.7;
+}
+function drum(r,u,v,rad,d,c){
+ const m=seat(r,'drum',u,v);
+ tube(m,ink,0,0,0,rad,d,24);tube(m,c,0,0,0,rad+1,d*.7,24);
+ for(const k of both){
+  tube(m,steel,k*d*.45,0,0,rad+3,11,24);
+  tube(m,rubber,k*(d*.49+2),0,0,rad*.83,12,24);
+  tube(m,c,k*(d*.49+7),0,0,rad*.62,8,18);
+  tube(m,ink,k*(d*.49+10),0,0,rad*.33,11,12);
+  tube(m,edge,k*(d*.49+17),0,0,rad*.18,5,8);
+ }
+ for(let j=0;j<10;j++){
+  const a=j*Math.PI/5;
+  tube(m,rubber,0,rad*Math.cos(a),rad*Math.sin(a),4,d*.86,6);
+  tube(m,steel,-d/2-7,rad*.71*Math.cos(a),rad*.71*Math.sin(a),3,5,6);
+ }
+ r.reach=rad*.42;
+}
+function shellGate(r,u,v,n=1){
+ const p=seat(r,'shell',u,v);
+ tube(p,flame,0,0,0,12,71);tube(p,brass,-29,0,0,13,17);tube(p,gold,-35,0,0,14,3);
+ tube(p,ink,-37,0,0,5,3);r.reach=8;
+ for(let j=0;j<n;j++)tube(r.core,ink,u+(j-1)*26,v-14,-28,11,29);
+}
+function ventCover(r,u,to,w,v,c,n){
+ shell(r.core,c,[[u,v,w*.74,31],[u+24,v,w,49],[to-20,v-3,w,42],[to,v-6,w*.82,33]]);
+ gills(r.core,w,u+43,v-2,n,(to-u-61)/n,35,-.41,steel);
+ pins(r.core,w,[[u+28,v+22],[to-24,v+19]],3.4);
+}
+function flex(r,u,v,x,count,sep,radius,c,edgeTone){
+ const p=r.core;
+ for(let i=0;i<count;i++)tube(p,i%3===0?c:edgeTone,u+i*sep,v,x,radius,sep*.62,14,i%3===0);
+}
+// Each profile constructs its own sections, feed, action and support point.
+// The first, sixth and twenty-first use the supplied first-person footage.
+function comet(r){
+ const p=r.core,a=0xe0a141,b=0x8350cf;
+ tail(r,1,-93,70,134,29,brass);
+ grip(r,183,152,40,128,42,indigo);
+ shell(p,indigo,[[38,127,35,38],[85,123,51,64],[149,127,56,67],[278,121,51,53],[337,135,43,59],[495,126,38,49],[541,126,27,36]],.56);
+ cap(r,45,126,38,42,gold);
+ shell(p,plum,[[65,83,22,16],[129,75,46,20],[265,79,45,18],[355,95,38,16]],.64);
+ rail(r,147,329,58,43,brass,10);
+ cheeks(p,brass,48,12,[[61,107],[111,71],[207,69],[303,99],[341,158],[307,154],[266,115],[134,116],[102,149],[76,153]],2.6);
+ cheeks(p,indigo,55,4,[[86,112],[133,82],[211,82],[280,106],[254,111],[130,108],[104,137]],.8);
+ cheeks(p,b,54,8,[[116,126],[256,125],[293,167],[232,181],[182,163],[129,171]],2);
+ for(const k of both){
+  wire(p,gold,[[62,121,42*k],[117,65,51*k],[288,84,47*k],[368,132,53*k],[502,95,46*k],[540,65,38*k]],4.1);
+  wire(p,0xffa3db,[[133,149,59*k],[200,151,59*k],[304,124,54*k],[408,106,54*k]],2.1,true);
+  wire(p,gold,[[59,105,32*k],[104,73,47*k],[196,54,45*k],[262,63,42*k]],2.6);
+  for(let j=0;j<5;j++)box(p,j===4?gold:brass,128+j*21,110,k*58,5,27,4,1,-.55);
+  disk(p,a,331,133,k*53,18,10);disk(p,ink,331,133,k*59,11,5);disk(p,0xff7edb,331,133,k*63,6,5,6,true);
+ }
+ shell(p,b,[[332,124,40,44],[371,115,51,56],[474,118,50,52],[521,128,43,46]],.62);
+ cheeks(p,brass,48,12,[[354,151],[367,120],[468,94],[523,53],[550,57],[511,104],[489,112],[530,126],[513,144],[450,124],[385,137]],2);
+ cheeks(p,indigo,53,6,[[395,119],[466,105],[512,75],[488,105],[456,114]],1.4);
+ gills(p,51,385,150,6,17,24,.44,gold);
+ for(const k of both){
+  wire(p,gold,[[146,64,39*k],[113,55,44*k],[94,54,19*k],[64,90,17*k]],3);
+  wire(p,brass,[[349,163,51*k],[438,159,53*k],[501,186,46*k]],3);
+ }
+ pins(p,56,[[97,111],[233,95],[291,140],[456,130]],4,ivory);
+ magazine(r,315,184,139,66,52,-7,plum,gold);
+ slider(r,254,115,52,73,brass);
+ barrel(r,491,124,655,19,1,0,brass);r.rest=v3(435,194,-24);
+}
+function patrol(r){
+ const p=r.core,a=0x357887,lime=0x89b9b3;
+ grip(r,192,156,48,142,46,rubber);tail(r,1,-196,68,121,35,oxide);
+ shell(p,oxide,[[45,129,33,43],[91,121,43,54],[286,123,50,56],[382,129,47,59],[453,123,39,44],[630,123,34,31]]);
+ shell(p,a,[[57,95,31,17],[89,87,41,26],[317,91,49,29],[409,103,40,36],[479,115,35,27]]);
+ cheeks(p,lime,48,7,[[133,133],[184,105],[279,106],[316,122],[378,117],[391,141],[249,162],[198,154],[145,174]],1.6);
+ cheeks(p,rubber,53,4,[[231,134],[267,117],[352,126],[354,136],[277,144]],1);
+ rail(r,109,439,61,48,steel,15);cap(r,56,122,39,45,flame);
+ ventCover(r,414,664,41,122,a,8);
+ shell(p,ink,[[389,164,35,14],[431,178,43,21],[622,166,38,23],[665,144,31,12]]);
+ ribs(p,437,196,0,11,14,77,10,.14);
+ pins(p,51,[[151,141],[198,124],[296,155],[366,133]],4);
+ for(const k of both){
+  box(p,flame,200,100,k*46,85,6,5,1);
+  box(p,steel,571,81,k*31,158,9,8,2);
+  disk(p,steel,409,149,k*45,14,8);
+ }
+ slider(r,267,100,-45,91);magazine(r,327,187,170,83,55,32,steel,ink);
+ barrel(r,647,119,826,21,1,0,steel);r.rest=v3(489,215,-23);
+}
+function frontier(r){
+ const p=r.core,c=0x27657b,a=0xd1a075;
+ tail(r,0,-237,86,125,34,leather);grip(r,178,155,54,130,49,leather);
+ shell(p,oxide,[[54,127,36,47],[104,123,55,59],[319,125,53,61],[457,132,47,53],[630,133,37,37]]);
+ cap(r,62,125,43,52,brass,1);
+ cheeks(p,c,53,9,[[70,97],[208,68],[374,78],[432,106],[410,159],[304,161],[276,116],[103,137]],2);
+ cheeks(p,a,57,6,[[101,104],[212,82],[343,85],[366,94],[201,97],[125,123]],1);
+ for(const k of both){
+  wire(p,azure,[[141,148,k*53],[302,150,k*56],[384,117,k*60],[447,134,k*47]],3,true);
+  disk(p,brass,278,131,59*k,24,8,16);
+  disk(p,ink,278,131,66*k,15,8,12);
+  disk(p,glow,278,131,71*k,8,5,6,true);
+ }
+ rail(r,158,312,60,50,oxide,7);
+ tube(p,steel,610,113,0,35,419,20);
+ tube(p,c,617,172,0,27,371);
+ flex(r,492,150,0,8,18,51,brass,oxide);
+ shell(p,leather,[[409,181,29,22],[441,186,53,34],[609,180,49,29],[667,171,42,21]]);
+ gills(p,49,473,185,7,18,34,.53,grain);
+ const b=bolt(r,'lever',204,168);
+ wire(b,steel,[[48,4,0],[70,57,0],[19,90,0],[-54,101,0],[-68,64,0],[-37,34,0]],10);
+ disk(b,a,0,0,0,17,101,12);
+ cell(r,357,182,111,82,c,azure);pins(p,58,[[108,116],[189,101],[398,115]],4);
+ barrel(r,666,114,883,33,3,0,brass);r.rest=v3(515,228,-25);
 }
 
-export function cladding(o,bolt,i,r,base,front,small){
- const profile=profiles[i], [kind,back,s,slots,side,c,tint]=profile;
- const electric=['drive','arc','prism'].includes(kind);
- const h=small?.034:.058,mid=front*.56;
- sweep(o,gun,[[front-.012,base,r*.74,h*.74],[front+.022,base,r*.91,h*.82],[mid-.015,base,r*.96,h],[mid+.021,base,r,h*1.03],[-.14,base,r,h],[-.061,base,r*.88,h*.76]],.48);
- sweep(o,slate,[[front+.006,-.089,r*.67,.016],[front+.045,-.075,r*.84,.014],[-.159,-.067,r*.84,.017],[-.129,-.072,r*.72,.012]],.51);
- panel(o,ink,0,-.052,-.226,r*1.82,.019,.181,.006);
- for(let j=0;j<Math.floor((-front-.296)/.021);j++)
-  panel(o,j%2===0?gun:slate,0,-.055,-.307-j*.021,r*1.46,.014,.013,.002);
- const last=small?-.164:-.239;
- for(const k of sides){
-  if(i!==0){
-   const x=r*k;
-   const fore=front+.013;
-   sweep(o,c,[[fore,base,.009,h*.46,x*.89],[fore+.036,base,.016,h*.85,x*.96],[last-.049,base+.006,.016,h*.8,x],[last,base+.005,.009,h*.37,x]],.68);
-   const width=last-fore-.074,step=width/slots;
-   panel(o,ink,x+k*.014,base+.004,(fore+last)*.5,.008,h*1.13,width+.024,.002);
-   for(let j=0;j<slots;j++){
-    const z=fore+.037+step*(j+.5);
-    panel(o,j===0?tint:trim,x+k*.019,base+.003,z,.004,h*.87,step*.45,.001,k*side*.32,0,0,j===0&&electric);
-   }
-   if(electric){
-    barrel(o,slate,x*1.24,base-.021,mid-.095,.024,.213);
-    barrel(o,tint,x*1.25,base-.021,mid-.095,.025,.156,14,true);
-    for(let j=0;j<4;j++)barrel(o,gun,x*1.25,base-.021,mid-.15+.036*j,.028,.015);
-   }else if(!small){
-    pipe(o,trim,[[x,-.123,fore],[x*1.29,-.082,fore+.051],[x*1.26,-.077,last-.071],[x*1.14,-.096,last]],.003);
-    if(kind==='spine'||kind==='lever')barrel(o,gun,x*1.14,base-.057,front*.8,.012,-front*.37,12);
-   }
-   fastener(o,x+k*.014,base+.01,fore+.016,.004,k);
-   fastener(o,x+k*.014,base-.011,last-.019,.004,k);
-  }
-  if(!small){
-   panel(o,kind==='crest'?bronze:slate,k*(r+.013),base-.014,-.209,.027,.062,.119,.006,.05,0,-.14*k);
-   fastener(o,k*(r+.029),base-.011,-.236,.006,k);
-   collar(o,k*(r+.031),base-.015,-.19,.022,kind==='crest'?gold:c,k);
-   for(let j=0;j<3;j++)panel(o,j?rim:tint,k*(r+.03),base+.006,-.218-.009*j,.005,.008,.004,0,.26);
-  }
+function spindle(r){
+ const p=r.core,c=ivory,t=0xa5542f;
+ grip(r,139,132,41,149,53,leather);
+ shell(p,oxide,[[56,116,25,36],[92,112,37,44],[177,117,39,50],[310,114,39,44],[381,111,34,38]]);
+ cap(r,64,115,28,35,brass);
+ shell(p,c,[[66,94,28,19],[92,77,43,18],[271,78,48,19],[298,92,41,25],[387,99,37,21]],.31);
+ shell(p,c,[[256,148,47,33],[305,141,45,49],[373,135,37,39],[406,135,31,36]]);
+ const b=bolt(r,'cylinder',192,126);
+ tube(b,steel,0,0,0,49,114,24);
+ tube(b,ink,0,0,0,50,71,18);
+ for(let i=0;i<6;i++){
+  const a=(i+.5)*Math.PI/3,dy=36*Math.cos(a),x=36*Math.sin(a);
+  tube(b,oxide,0,dy,x,16,93,10);
+  tube(b,brass,-57,dy*.86,x*.86,10,5,12);
+  tube(b,ink,-61,dy*.86,x*.86,4,3,8);
  }
- stock(o,profile,r,base,small);
- if(i===20)longRail(o,front);
- // Reciprocating carrier. Short strokes for sidearms, side lugs for precision frames.
- if(kind==='spine'||i===23){
-  barrel(bolt,slate,r*1.43,-.028,0,.017,.16);
-  rod(bolt,trim,[r*1.42,-.028,.041],[r*1.89,-.053,.071],.014,.013);
-  ball(bolt,gun,r*1.95,-.056,.078,.018,.018,.021);
-  pin(bolt,r*1.95,-.056,.097,.006);
- }else{
-  const x=side*r*(small?.84:1.12);
-  panel(bolt,small?black:trim,x,small?-.04:-.031,.001,.022,.025,small?.068:.109,.004);
-  if(!small){
-   panel(bolt,ink,x*1.19,-.033,.041,.04,.018,.028,.003,0,.22*side);
-   for(let j=0;j<4;j++)panel(bolt,j===3?c:slate,x*1.19+side*(j-1.5)*.008,-.026,.041,.006,.008,.031,.001,0,side*.225);
-  }
+ tube(b,t,0,0,0,53,9,24);
+ const m=seat(r,'loader',191,126);
+ tube(m,rubber,0,0,0,32,54);tube(m,brass,-30,0,0,19,18);
+ for(let j=0;j<6;j++){
+  const a=(j+.5)*Math.PI/3;
+  tube(m,gold,23,30*Math.cos(a),30*Math.sin(a),8,61,10);
  }
+ m.visible=false;
+ rail(r,104,299,54,34,steel,6);barrel(r,344,113,472,25,1,0,t);
+ cheeks(p,t,40,10,[[274,112],[372,123],[386,149],[302,150]],1.8);
+ gills(p,45,294,132,4,21,18,.4,ink);pins(p,43,[[107,99],[333,102]],4);
+ box(p,ink,93,70,0,46,25,21,4,.45);
+ r.rest=v3(171,222,-29);
 }
-export function hardwareDetail(o,i,r,base,bottom,front,muzzle,dual,small){
- const [kind,,,,,c,tint]=profiles[i];
- const twin=dual?.024:0;
- for(const x of dual?[-twin,twin]:[0]){
-  const rad=dual?.027:i>=20&&i<=23?.04:.036;
-  barrel(o,i===0?gold:trim,x,base,muzzle-.043,rad,.018,16);
-  barrel(o,gun,x,base,muzzle-.05,rad*.85,.015,18);
-  barrel(o,ink,x,base,muzzle-.056,rad*.63,.008,18);
-  for(let j=0;j<8;j++){
-   const a=j*Math.PI/4;
-   block(o,j%2?slate:c,x+Math.cos(a)*rad,base+Math.sin(a)*rad,muzzle-.015,.005,.009,.042,0,0,a);
+function keel(r){
+ const p=r.core,c=0xe3a44b,d=0x914c37;
+ tail(r,0,-192,68,121,41,rubber);grip(r,229,159,42,121,54,oxide);
+ shell(p,rubber,[[23,136,39,41],[76,122,58,65],[288,127,53,61],[399,147,61,65],[533,128,52,45],[627,134,43,37]]);
+ shell(p,c,[[39,95,37,24],[88,81,58,31],[309,100,56,39],[374,105,64,29],[453,91,46,15]],.57);
+ cheeks(p,oxide,57,12,[[36,103],[192,101],[302,129],[283,163],[179,148],[63,147]],3);
+ cheeks(p,c,62,7,[[127,157],[214,147],[277,167],[309,122],[429,121],[385,197],[311,186],[244,175],[211,161]],2);
+ rail(r,152,396,63,56,oxide,10);cap(r,43,125,47,53,flame);
+ for(const k of both){
+  wire(p,grain,[[112,91,k*67],[288,99,k*65],[340,137,k*67],[472,121,k*59]],6);
+  strut(p,edge,[325,147,k*72],[389,149,k*72],5,8);
+  disk(p,ink,319,144,k*65,14,13);disk(p,flame,319,144,k*73,9,6);
+ }
+ shell(p,d,[[403,157,50,43],[482,136,53,68],[594,133,48,55],[664,139,38,39]]);
+ gills(p,51,495,109,6,20,24,.31,rubber);
+ for(let j=0;j<7;j++)box(p,j%2?rubber:ink,454+j*20,180-j*2,0,10,45,106,2,-.16);
+ magazine(r,99,185,151,84,63,-50,oxide,c);
+ slider(r,234,111,53,101,edge);pins(p,61,[[101,127],[193,119],[419,151]],5);
+ barrel(r,628,121,837,23,2,0,c);r.rest=v3(474,220,-25);
+}
+function arc(r){
+ const p=r.core,c=0xbada38,a=0xe5f86b;
+ tail(r,0,-113,77,129,38,ink);
+ grip(r,192,159,34,138,56,blue);
+ tube(p,ink,293,129,0,62,483,20);
+ shell(p,c,[[19,123,25,50],[55,115,42,69],[104,119,63,72],[238,130,64,67],[289,135,58,57],[377,126,52,56]],.78);
+ shell(p,ink,[[41,98,11,28],[89,74,22,23],[176,78,26,17],[267,89,25,21],[351,83,21,21]]);
+ shell(p,a,[[64,67,13,8],[99,60,31,10],[167,73,41,14],[250,86,29,12]],.62);
+ // Offset accumulator tubes, dark ceramic shrouds, polished end plates.
+ for(const k of both){
+  const x=59*k;
+  tube(p,rubber,273,116,x,26,263,18);
+  tube(p,steel,142,116,x,26.5,11,20);
+  tube(p,ink,132,116,x,24,14,18);
+  tube(p,brass,123,116,x,21.5,5,18);
+  tube(p,rubber,118,116,x,19,6,18);
+  for(let j=0;j<4;j++)tube(p,j===1?gold:oxide,195+j*21,116,x,27,9,18);
+  shell(p,c,[[292,122,21,39,x],[354,115,27,48,x],[487,109,22,36,50*k],[599,115,17,25,39*k]],.51);
+  box(p,ink,410,111,84*k,106,42,6,3);
+  for(let j=0;j<2;j++)disk(p,0x167fa1,384+j*42,110,88*k,14,6);
+  wire(p,ink,[[43,135,35*k],[116,154,63*k],[203,156,66*k],[361,174,59*k],[586,139,41*k]],5);
+  wire(p,azure,[[102,161,59*k],[191,161,67*k],[294,183,55*k],[415,154,58*k]],2.1,true);
+ }
+ rail(r,187,331,63,51,ink,8);
+ tube(p,rubber,512,130,0,49,331);
+ flex(r,530,131,0,7,15,54,azure,steel);
+ shell(p,blue,[[354,153,46,36],[414,184,55,48],[550,177,46,40],[609,159,34,21]]);
+ gills(p,51,427,174,5,23,44,-.36,glow,true);
+ cell(r,342,129,91,117,c,azure,-49);
+ const b=bolt(r,'coil',473,93);
+ tube(b,ink,0,0,0,33,164);
+ for(let i=0;i<5;i++)tube(b,i===3?glow:steel,i*25-63,0,0,35,12,18,i===3);
+ barrel(r,619,127,853,29,3,0,c);
+ r.rest=v3(484,238,-29);
+}
+function trident(r){
+ const p=r.core,c=0x889787,red=0xb53b36;
+ tail(r,0,-202,63,133,36,c);grip(r,202,156,47,137,46,blue);
+ shell(p,rubber,[[52,121,33,40],[87,120,49,60],[395,121,47,56],[430,127,54,59],[684,117,34,39]]);
+ shell(p,c,[[67,94,32,27],[125,89,53,34],[303,75,44,20],[353,93,44,37],[447,109,56,45],[553,116,39,35]]);
+ cap(r,68,123,41,48,red);rail(r,129,429,58,42,ink,13);
+ cheeks(p,oxide,50,9,[[86,115],[214,114],[316,134],[318,184],[273,164],[218,174],[134,157]],2);
+ for(const k of both){
+  box(p,red,378,107,k*52,92,13,8,2);
+  for(let n=0;n<3;n++)box(p,ivory,351+n*18,107,k*57,8,10,3,0,-.39);
+  strut(p,steel,[173,157,54*k],[355,141,k*56],7,8);
+ }
+ ventCover(r,445,697,47,123,c,10);ribs(p,478,175,0,10,18,78,13,.21,ink);
+ rail(r,495,664,72,33,blue,9);pins(p,53,[[131,128],[268,140],[415,144]],4);
+ slider(r,230,106,52,82,steel);
+ magazine(r,347,176,173,91,52,14,blue,edge);
+ barrel(r,652,130,852,22,1,0,red);r.rest=v3(521,193,-24);
+}
+function relay(r){
+ const p=r.core,c=0x596bc0,lit=0x51d9ff;
+ tail(r,1,-181,55,123,34,c);grip(r,209,154,41,134,50,indigo);
+ shell(p,indigo,[[35,133,34,43],[71,121,56,62],[242,124,61,57],[339,130,54,62],[416,126,65,65],[694,134,35,35]],.51);
+ cap(r,48,125,43,51,lit,1);
+ rail(r,134,333,61,44,steel,9);
+ cheeks(p,c,57,12,[[74,138],[108,86],[192,75],[251,104],[324,93],[356,120],[345,178],[306,143],[161,120],[109,157]],3);
+ for(const k of both){
+  wire(p,lit,[[84,137,k*65],[132,102,k*65],[230,115,k*67],[270,133,k*66],[300,134,k*65]],2.7,true);
+  box(p,edge,387,121,k*62,19,98,8,3,-.39);
+  tube(p,steel,565,116,k*42,21,339);
+  for(let n=0;n<5;n++){
+   tube(p,n%2?c:ink,448+n*43,117,k*43,31,36,8);
+   tube(p,lit,470+n*43,117,k*43,26,4,12,true);
   }
+  plate(p,c,k*50,18,[[611,79],[716,60],[775,104],[694,100],[665,145],[740,168],[716,189],[625,160]],2);
  }
- if(i===26)barrel(o,ink,0,base-.036,muzzle+.012,.024,.125);
- if(kind==='twin'||i===17)barrel(o,trim,0,base+.038,front-.025,.009,.083);
- if(i===23||i===21){
-  for(let j=0;j<4;j++)barrel(o,j?ink:c,0,base,muzzle+.082+j*.023,.044,.014);
-  for(const k of sides){
-   rod(o,ink,[k*.036,base-.021,front],[k*.054,base-.094,front+.202],.018,.019);
-   rod(o,trim,[k*.054,base-.094,front+.202],[k*.056,base-.094,front+.257],.02,.024);
-  }
+ tube(p,rubber,530,156,0,43,254);
+ ribs(p,409,185,0,9,19,109,37,.31,oxide);
+ const b=bolt(r,'rotor',614,123);
+ for(let i=0;i<4;i++){
+  const v=25*Math.cos(i*half),x=25*Math.sin(i*half);
+  tube(b,ink,0,v,x,14,315);tube(b,lit,130,v,x,16,13,10,true);
  }
- for(const k of sides){
-  panel(o,gun,k*.029,bottom-.056,-.178,.011,.123,.065,.004,-.28);
-  for(let j=0;j<5;j++)panel(o,ink,k*.035,bottom-.019-.017*j,-.184+.004*j,.003,.008,.057,.001,-.086);
- }
- if(kind==='lever')pipe(o,trim,[[0,bottom-.022,-.264],[0,bottom-.054,-.242],[0,bottom-.071,-.186],[0,bottom-.078,-.144],[0,bottom-.021,-.127]],.006);
- else if(!small)pipe(o,trim,[[0,bottom,-.226],[0,bottom-.021,-.216],[0,bottom-.033,-.228]],.005,false,6);
+ cell(r,331,197,92,121,c,lit);pins(p,62,[[104,108],[161,92],[324,117]],4);
+ barrel(r,696,126,926,31,3,0,c);r.rest=v3(493,211,-31);
 }
 
+function fork(r){
+ const p=r.core,c=0xd58f22;
+ grip(r,180,147,22,143,54,ink);tail(r,1,-64,80,125,28,c);
+ shell(p,oxide,[[32,117,34,40],[84,117,52,57],[173,125,56,60],[272,133,45,61],[359,126,55,56],[443,120,45,52]]);
+ cap(r,37,121,44,47,c);
+ rail(r,121,260,59,46,rubber,6);
+ for(const k of both){
+  shell(p,c,[[79,107,14,32,38*k],[139,87,19,35,41*k],[290,105,13,36,43*k],[418,101,24,28,35*k],[467,97,15,17,36*k]]);
+  strut(p,ivory,[94,137,52*k],[212,110,62*k],5,4);
+  disk(p,ink,125,107,k*60,13,5);disk(p,edge,125,107,k*63,7,5,6);
+  barrel(r,413,124,601,18,1,k*25,c);
+  wire(p,ink,[[258,150,k*47],[281,221,k*35],[337,230,k*32],[435,155,k*48]],10);
+ }
+ box(p,rubber,388,163,0,127,47,88,7);
+ gills(p,57,314,95,5,19,22,.36,ink);
+ magazine(r,160,275,54,56,39,-7,steel,c);
+ slider(r,251,128,49,77,oxide,'twin');r.rest=v3(368,205,-24);
+}
+function vector(r){
+ const p=r.core,c=0xc34c39;
+ grip(r,176,153,39,134,48,rubber);tail(r,1,-149,72,124,30,steel);
+ shell(p,blue,[[28,128,31,39],[68,125,49,61],[253,122,51,53],[318,141,53,71],[391,130,41,47],[557,129,39,33]]);
+ cap(r,44,128,36,49,ivory);
+ shell(p,c,[[55,115,47,27],[137,82,55,27],[304,97,54,34],[387,100,47,29],[440,100,40,25]]);
+ cheeks(p,ivory,55,6,[[77,123],[94,85],[155,73],[159,98],[134,128]],1.4);
+ cheeks(p,ink,52,9,[[155,95],[259,105],[334,144],[310,153],[231,117],[166,114]],1);
+ rail(r,97,375,62,46,oxide,14);gills(p,52,263,91,6,17,19,-.34,brass);
+ pins(p,54,[[112,97],[306,179],[368,142]],4);
+ for(const k of both){
+  disk(p,steel,293,137,56*k,17,8,8);disk(p,ink,293,137,62*k,12,6);
+  box(p,flame,295,137,67*k,15,3,3,1,.46,true);
+ }
+ ventCover(r,364,539,46,121,rubber,6);
+ ribs(p,387,164,0,7,19,92,17,-.18,c);
+ magazine(r,324,195,142,72,50,29,rubber,c);
+ slider(r,208,97,-49,96,steel);barrel(r,511,123,653,22,0,0,c);
+ r.rest=v3(448,190,-23);
+}
+function mantis(r){
+ const p=r.core,c=0x92ab6e,t=0x34483e;
+ tail(r,0,-99,39,128,43,t);grip(r,216,148,42,143,51,oxide);
+ shell(p,t,[[22,129,45,48],[72,122,58,66],[261,120,56,54],[323,133,45,61],[469,116,53,57],[561,109,31,29]],.61);
+ cap(r,41,119,48,49,0xe0c053,1);
+ shell(p,c,[[42,112,39,36],[96,96,59,49],[199,89,56,23],[300,104,57,43],[417,97,61,45],[543,106,43,27]],.58);
+ rail(r,128,353,61,47,ink,9);
+ cheeks(p,ink,57,8,[[100,118],[133,108],[211,132],[289,108],[365,116],[302,151],[253,150],[222,165],[127,151]],2);
+ for(const k of both){
+  disk(p,c,220,139,k*61,21,10);
+  disk(p,brass,220,139,k*69,10,8,8);
+  wire(p,ink,[[334,164,k*31],[335,254,k*23],[410,253,k*24],[473,174,k*32]],12);
+  wire(p,steel,[[346,190,k*39],[350,241,k*37],[405,235,k*38]],3);
+ }
+ box(p,t,433,168,0,118,53,101,11,.05);
+ gills(p,60,338,92,7,18,31,-.41,t);
+ pins(p,59,[[93,92],[169,110],[275,131],[463,117]],4);
+ slider(r,143,109,56,76,edge);
+ magazine(r,99,187,143,77,63,-23,t,c);
+ barrel(r,507,112,650,24,1,0,c);r.rest=v3(412,213,-25);
+}
+function flux(r){
+ const p=r.core,c=0x34999b,l=0x8bffcf;
+ tail(r,1,-126,59,120,27,blue);grip(r,182,154,44,131,44,ink);
+ shell(p,oxide,[[37,122,33,36],[76,113,47,59],[235,114,49,55],[297,133,55,64],[353,137,47,61],[474,119,43,42],[531,136,30,38]],.51);
+ cap(r,54,117,39,52,l,1);
+ shell(p,c,[[51,105,27,27],[101,88,49,33],[198,82,53,27],[366,99,51,33],[464,99,49,42],[555,121,29,32]],.71);
+ rail(r,138,328,57,37,ink,9);
+ cheeks(p,ivory,48,12,[[112,119],[201,102],[324,126],[307,158],[274,140],[184,129],[139,142]],2);
+ for(const k of both){
+  wire(p,ink,[[57,122,k*38],[121,90,k*51],[203,84,k*59],[278,105,k*53],[403,127,k*54]],7);
+  wire(p,l,[[57,120,k*46],[121,90,k*58],[203,84,k*65],[278,105,k*59],[403,127,k*60]],2.1,true);
+  box(p,ink,407,131,49*k,125,52,12,4);
+  for(let j=0;j<4;j++)disk(p,j===3?glow:c,369+26*j,129,k*58,9,6,12,j===3);
+ }
+ ribs(p,377,170,0,7,18,98,22,.14);
+ cell(r,293,185,81,128,blue,l);
+ const b=bolt(r,'coil',304,88);
+ tube(b,ink,0,0,0,25,193);flex({core:b},-84,0,0,6,29,29,l,steel);
+ barrel(r,522,126,675,22,3,0,ivory);r.rest=v3(439,190,-32);
+}
+function turbine(r){
+ const p=r.core,a=0x63956c,c=0xcdd7bd;
+ tail(r,0,-219,53,141,47,a);grip(r,214,169,48,150,61,oxide);
+ shell(p,ink,[[20,147,44,56],[89,136,68,75],[373,137,70,77],[466,143,57,69],[638,135,55,61],[741,125,36,33]]);
+ cap(r,34,134,50,54,glow,1);
+ rail(r,111,346,52,52,steel,9);
+ cheeks(p,a,64,18,[[39,109],[119,62],[220,70],[255,92],[423,92],[456,129],[382,179],[245,154],[101,195],[56,157]],4);
+ cheeks(p,c,73,8,[[79,121],[118,84],[216,92],[312,126],[276,145],[179,118],[109,146]],2);
+ for(const k of both){
+  disk(p,ink,150,127,79*k,36,12,16);
+  disk(p,steel,150,127,87*k,29,11,16);
+  disk(p,rubber,150,127,96*k,20,7,12);
+  disk(p,glow,150,127,102*k,9,8,8,true);
+  wire(p,rubber,[[213,145,k*58],[336,205,k*87],[479,191,k*69],[603,147,k*54]],9);
+  wire(p,glow,[[223,142,k*67],[336,209,k*95],[479,196,k*77],[613,147,k*62]],2,true);
+ }
+ tube(p,oxide,645,126,0,60,418,18);
+ const b=bolt(r,'rotor',657,126);
+ for(let j=0;j<6;j++){
+  const h=j*Math.PI/3;
+  tube(b,j%2?blue:steel,0,58*Math.sin(h),58*Math.cos(h),12,334,10);
+  tube(b,glow,148,58*Math.sin(h),58*Math.cos(h),9,15,8,true);
+ }
+ for(let i=0;i<3;i++)tube(p,i===1?a:rubber,525+i*143,126,0,73,30,18);
+ shell(p,c,[[440,171,55,35],[497,180,68,42],[571,178,59,41],[715,168,46,33]]);
+ ribs(p,479,215,0,9,22,128,20,.12);
+ cell(r,353,163,151,104,a,glow,-57);
+ gills(p,73,283,106,6,21,31,-.37,steel);
+ pins(p,74,[[101,150],[220,116],[411,118]],5);
+ barrel(r,783,126,992,41,3,0,a);r.rest=v3(545,241,-32);
+}
+function prism(r){
+ const p=r.core,c=0xd55634,t=0xffae50;
+ tail(r,0,-162,74,143,48,rubber);grip(r,198,167,39,135,52,oxide);
+ shell(p,rubber,[[32,142,46,50],[77,132,67,76],[184,132,70,76],[427,142,64,62],[633,128,48,59],[733,128,38,44]],.51);
+ cap(r,42,134,54,58,t);
+ tube(p,ink,474,132,0,58,644);
+ rail(r,152,334,54,50,steel,8);
+ shell(p,c,[[48,116,39,49],[114,93,62,40],[244,89,65,35],[316,101,62,36],[435,108,59,38]],.62);
+ for(const k of both){
+  tube(p,steel,283,136,k*67,22,375,16);
+  tube(p,rubber,193,136,k*67,25,171,18);
+  tube(p,c,122,136,k*67,26,18);
+  tube(p,t,99,136,k*67,15,5,12,true);
+  plate(p,c,k*54,17,[[413,90],[564,83],[639,126],[727,114],[743,148],[573,172],[473,157]],3);
+  wire(p,t,[[258,141,92*k],[335,164,87*k],[462,157,72*k],[607,156,74*k]],3,true);
+ }
+ const m=seat(r,'lens',365,116,-55);
+ disk(m,ink,0,0,0,55,53,24);disk(m,brass,0,0,-32,51,18,24);
+ disk(m,steel,0,0,-44,42,13,24);disk(m,0x7b3131,0,0,-52,34,8,20);
+ disk(m,0xff9966,0,0,-58,23,5,18,true);
+ r.reach=19;
+ const b=bolt(r,'vent',348,68);
+ box(b,oxide,0,0,0,133,43,92,9);gills(b,46,-48,0,5,22,31,.35,t,true);
+ flex(r,646,126,0,5,23,62,t,rubber);
+ ribs(p,462,191,0,9,19,119,24,.25,c);
+ barrel(r,731,124,931,39,3,0,t);r.rest=v3(506,222,-24);
+}
 
-// Secondary fittings break up the silhouette at typical bench zoom. The
-// housing can share a manufacturing profile while the feeding gear differs.
-export function tooling(o,box,i,r,base,front,muzzle,clip){
- const [kind,,,,,paint,tint]=profiles[i];
- if(clip===5){
-  for(const k of sides){
-   cylinder(box,ink,.09*k,-.067,0,.102,.102,.018,20,0,0,axis);
-   cylinder(box,slate,.101*k,-.067,0,.088,.088,.013,18,0,0,axis);
-   cylinder(box,paint,.108*k,-.067,0,.068,.068,.009,16,0,0,axis);
-   collar(box,k*.115,-.067,0,.033,gun,k);
-   for(let j=0;j<10;j++){
-    const a=.62832*j;
-    panel(box,gun,k*.115,-.067+.051*Math.cos(a),.051*Math.sin(a),.014,.023,.008,.002,a);
-   }
-  }
+function bunker(r){
+ const p=r.core,c=0xb88d4b,a=0x615a44;
+ tail(r,0,-259,78,136,45,a);grip(r,212,172,56,145,59,rubber);
+ shell(p,oxide,[[29,140,48,46],[55,128,60,63],[412,138,69,68],[470,148,60,58],[728,135,44,51]]);
+ cap(r,43,136,53,56,brass);
+ shell(p,c,[[49,97,48,29],[93,78,62,27],[337,91,68,37],[385,83,62,29],[454,101,61,34]]);
+ rail(r,103,414,53,56,ink,14);
+ cheeks(p,a,63,16,[[45,132],[119,122],[142,133],[241,130],[269,111],[423,115],[443,183],[384,171],[142,177],[89,155]],2);
+ pins(p,72,[[107,138],[177,159],[317,127],[405,149]],5);
+ gills(p,68,273,93,7,17,28,.32,ink);
+ const m=seat(r,'saddle',342,202,-19);r.reach=132;
+ shell(m,a,[[-101,85,57,73],[-81,75,77,88],[77,75,77,88],[95,81,65,67]]);
+ box(m,c,0,25,0,204,27,160,5);box(m,ink,0,156,0,189,25,164,5);
+ for(const k of both){
+  for(let j=0;j<4;j++)box(m,oxide,(j-1.5)*36,93,k*77,21,104,12,4,-.19);
+  box(m,brass,0,47,78*k,118,9,7);
  }
- if(i===2||i===18){
-  for(const k of sides){
-   // Recessed lever, wooden grip panels, exposed shell loops.
-   sweep(o,0x8b4f31,[[front+.01,base-.046,.01,.02,k*r*.86],[front+.076,base-.037,.019,.048,k*r],[front+.235,base-.049,.017,.039,k*r],[front+.27,base-.055,.007,.023,k*r]],.55);
-   for(let j=0;j<6;j++)panel(o,0x422e25,k*(r+.018),base-.053,front+.07+j*.025,.007,.043,.006,.001,.32);
-   for(let j=0;j<(i===2?4:6);j++){
-    const z=-.108-j*.028;
-    cylinder(o,i===2?0xc54e36:bronze,k*(r+.046),base-.016,z,.012,.012,.072,8,.14);
-    cylinder(o,gilt,k*(r+.046),base+.018,z+.005,.013,.013,.011,10,.14);
-   }
-   panel(o,gun,k*(r+.052),base-.018,-.156,.022,.028,.162,.005);
-   pipe(o,bronze,[[.018*k,-.174,-.313],[.022*k,-.243,-.269],[.026*k,-.293,-.124],[.015*k,-.211,-.091]],.008);
-  }
-  if(i===18)barrel(o,gun,0,base-.045,front+.051,.023,.396);
+ wire(m,ink,[[-65,67,-65],[-104,35,-109],[-78,-63,-117],[-45,-75,-85]],24);
+ for(let i=0;i<6;i++)tube(m,brass,-74,47-i*21,-104-i*3.2,9,62,8);
+ const b=bolt(r,'lid',444,97);
+ box(b,a,-73,-1,0,157,35,149,6);ribs(b,-133,-19,0,6,22,138,7);
+ disk(b,steel,0,0,0,15,151,14);
+ tube(p,steel,707,125,0,31,398);
+ ventCover(r,460,773,58,134,a,12);
+ ribs(p,495,189,0,9,21,111,21,.03,ink);
+ tube(p,ink,701,177,0,22,254);
+ barrel(r,731,118,985,26,2,0,c);r.rest=v3(531,217,-31);
+}
+function furnace(r){
+ const p=r.core,c=0xcfc8ac,t=0x96472b;
+ tail(r,1,-236,87,127,39,t);grip(r,209,173,31,152,58,blue);
+ shell(p,rubber,[[21,138,36,41],[74,127,61,66],[201,133,64,74],[366,144,66,72],[489,131,58,61],[722,127,44,50]]);
+ cap(r,38,129,47,55,flame,1);
+ shell(p,c,[[58,102,45,24],[115,87,62,39],[252,95,70,42],[337,119,68,41],[443,99,62,33],[513,100,47,31]]);
+ rail(r,166,369,56,46,oxide,9);
+ cheeks(p,t,66,10,[[67,147],[150,118],[179,130],[238,98],[294,128],[219,186],[137,174]],2);
+ cheeks(p,oxide,66,20,[[279,154],[367,89],[445,123],[460,175],[381,199],[340,162]],2);
+ for(const k of both){
+  tube(p,t,312,143,k*72,26,177,14);
+  tube(p,brass,245,143,k*72,28,31,14);
+  box(p,flame,337,144,k*99,100,5,3,1,0,true);
+  wire(p,ink,[[489,96,k*44],[552,78,k*78],[718,79,k*76],[765,116,k*40]],12);
+  wire(p,c,[[482,184,k*43],[541,196,k*73],[690,190,k*66],[805,119,k*37]],9);
  }
- if(i===8||i===17||i===25){
-  for(const k of sides){
-   const y=base+.007,z=front+.097;
-   barrel(o,slate,k*(r+.011),y,z,.032,.29);
-   barrel(o,paint,k*(r+.011),y,z,.036,.195,12);
-   for(let n=0;n<4;n++)barrel(o,n===3?tint:gun,k*(r+.011),y,z-.066+.034*n,.038,.016,12,n===3&&i===17);
-   panel(o,gun,k*r*.86,base-.04,front+.116,.094,.063,.22,.017);
-   if(i===17)barrel(o,gun,k*(r+.009),base,front-.102,.019,.19,14);
-  }
+ tube(p,ink,693,131,0,60,439,24);
+ flex(r,546,131,0,13,19,66,flame,steel);
+ for(let j=0;j<3;j++)tube(p,t,511+j*140,131,0,71,31,16);
+ const m=seat(r,'saddle',328,218);
+ box(m,oxide,0,60,0,162,152,130,13);box(m,rubber,0,128,0,184,30,156,7);
+ for(const k of both){
+  plate(m,c,k*70,13,[[-74,11],[43,10],[79,52],[69,106],[-75,112]],3);
+  box(m,ink,0,48,k*78,101,27,5);
+  for(let j=0;j<8;j++)box(m,j>3?steel:flame,j*11-38,49,k*82,6,15,3,0,.29,j<4);
  }
- if(i===13||i===7){
-  for(const k of sides){
-   const d=i===7?.124:.16;
-   sweep(o,paint,[[front-.051,base,.009,.019,.059*k],[front-.019,base+.012,.018,.056,.077*k],[front+.131,base+.012,.027,.076,d*.59*k],[front+.304,base-.009,.016,.051,d*.64*k]],.86);
-   pipe(o,ink,[[k*.086,-.125,front-.018],[k*d,-.118,front+.114],[k*d,-.199,front+.214],[k*.065,-.207,-.195]],.016);
-   pipe(o,tint,[[k*.093,-.125,front-.018],[k*(d+.012),-.119,front+.114],[k*(d+.012),-.199,front+.214],[k*.065,-.218,-.195]],.0055,true);
-   pillar(o,k*d*.72,base+.015,front+.105,.038,paint,tint,k);
-  }
-  barrel(o,ink,0,base-.055,front+.07,.036,.211);
-  if(i===13)barrel(o,tint,0,base-.055,front+.07,.037,.122,14,true);
+ r.reach=116;
+ slider(r,213,94,-67,74,brass,'rack');
+ ribs(p,473,209,0,6,17,107,21,.17);
+ barrel(r,776,129,1061,35,1,0,t);r.rest=v3(512,231,-32);
+}
+function survey(r){
+ const p=r.core,c=0x849ca6,a=0xb66545;
+ grip(r,191,166,54,139,45,ink);tail(r,0,-240,90,134,32,blue);
+ shell(p,oxide,[[42,124,34,43],[76,122,44,56],[348,123,45,57],[449,113,46,46],[725,134,30,35]]);
+ cap(r,50,120,39,42,edge);
+ rail(r,95,483,60,43,ink,17);
+ cheeks(p,c,44,10,[[55,106],[114,89],[291,95],[381,134],[409,169],[307,156],[209,118],[83,152]],2.5);
+ cheeks(p,a,48,7,[[64,157],[172,118],[264,163],[235,172],[166,147],[96,178]],1);
+ slider(r,242,105,48,117,steel);
+ magazine(r,345,174,119,86,50,10,steel,a);
+ ventCover(r,399,732,42,131,c,13);
+ ribs(p,418,176,0,15,18,77,11,-.22);
+ for(const k of both){
+  box(p,a,661,143,k*43,122,9,4,1);
+  tube(p,steel,551,99,k*34,6,310);
  }
- if(i===4||i===10){
-  // Bullpup magazine belongs behind the trigger and extends into the stock.
-  for(const k of sides){
-   sweep(o,i===4?0x7c5838:slate,[[-.155,-.154,.012,.052,k*.065],[-.107,-.145,.021,.073,k*.066],[.044,-.156,.023,.062,k*.061],[.082,-.173,.019,.053,k*.052]],.62);
-   panel(o,gun,k*.089,-.164,-.048,.008,.04,.13,.004,.1);
-   for(let m=0;m<4;m++)block(o,m?metal:paint,.096*k,-.164,-.093+.026*m,.01,.025,.013,.18);
-   pipe(o,rim,[[k*.051,-.089,front+.018],[k*.089,-.093,front+.083],[k*.086,-.094,-.384],[k*.075,-.153,-.331]],.007);
-  }
+ pins(p,50,[[95,114],[194,93],[307,125]],4);
+ barrel(r,701,123,946,19,2,0,a);r.rest=v3(488,190,-20);
+}
+function triad(r){
+ const p=r.core,c=0x3996a4,l=0x69e4ef;
+ tail(r,0,-153,61,129,42,oxide);
+ grip(r,213,164,45,142,51,blue);
+ shell(p,indigo,[[41,142,38,43],[97,128,60,63],[219,141,60,64],[395,117,62,49],[613,128,58,44],[738,134,33,32]]);
+ cap(r,46,132,48,53,l,1);
+ shell(p,c,[[48,109,31,22],[85,97,60,39],[301,104,69,43],[387,83,59,23],[542,106,46,36]]);
+ rail(r,150,406,58,44,rubber,10);
+ for(const k of both){
+  plate(p,ivory,64*k,13,[[82,148],[124,102],[209,91],[239,132],[361,139],[411,161],[233,167],[194,132],[147,129],[125,160]],2);
+  wire(p,l,[[88,151,72*k],[119,104,72*k],[212,97,72*k],[307,119,73*k],[387,113,59*k]],2.4,true);
+  disk(p,ink,292,132,67*k,26,14,6);
+  disk(p,glow,292,132,76*k,15,8,6,true);
+  shell(p,c,[[460,132,23,42,44*k],[525,112,28,45,48*k],[726,112,18,39,54*k],[808,126,18,32,51*k]],.53);
+  tube(p,oxide,645,112,k*57,14,355);
  }
- if(i===12||i===14||i===15){
-  const power=i===12;
-  if(power){
-   for(let j=0;j<6;j++)barrel(o,j===1?tint:gun,0,base,front-.039*j,.047,.026,8,j===1);
-   for(const k of sides)pipe(o,slate,[[.095*k,-.139,front],[.114*k,-.134,front+.183],[.128*k,-.221,-.247],[.075*k,-.253,-.123]],.022);
-  }else if(i===14){
-   panel(o,black,-.071,base-.061,-.251,.147,.06,.105,.014,.08,-.11);
-   for(let j=0;j<5;j++){
-    const x=-.074-.048*Math.sin(j*.37),y=base-.103+.05*Math.cos(j*.37);
-    barrel(o,gold,x,y,-.284,.011,.109,8);
-    barrel(o,bronze,x,y,-.236,.013,.015,10);
-   }
-  }else{
-   barrel(o,slate,.082,base-.024,front+.2,.044,.279);
-   for(let j=0;j<3;j++)barrel(o,0xd8552b,.082,base-.024,front+.148+.049*j,.045,.037,12);
-   for(const k of sides)barrel(o,paint,.082*k,base-.009,front-.038,.013,.191);
-  }
-  for(const k of sides){
-   const x=.084*k;
-   panel(o,gun,x,base+.012,front+.174,.047,.123,.284,.018,.021);
-   for(let j=0;j<(i===14?8:5);j++)panel(o,j===0?tint:paint,.107*k,base+.012,front+.08+j*(i===14?.027:.042),.013,.081,.014,.002,.24);
-  }
+ const b=bolt(r,'choke',755,122);
+ for(const x of [-46,0,46]){
+  barrel(r,690,123,x===0?986:927,16,3,x,c);
+  tube(b,ink,49,0,x,22,85,10);
+  tube(b,l,76,0,x,24,10,14,true);
  }
- if(i===20||i===21||i===23||i===22||i===16){
-  const heavy=i===23||i===22,beam=i===22;
-  if(heavy){
-   sweep(o,slate,[[muzzle+.117,base,.05,.048],[front+.021,base,.089,.064],[front+.31,base,.092,.067],[front+.359,base-.018,.079,.069]],.48);
-   for(const k of sides){
-    for(let j=0;j<8;j++)panel(o,j===6?paint:ink,.094*k,base+.004,front+.021+j*.036,.013,.081,.024,.003,.27);
-    if(beam){
-     barrel(o,gun,.045*k,base,muzzle+.14,.026,.26,12);
-     barrel(o,tint,.045*k,base,muzzle+.14,.028,.103,14,true);
-    }
-   }
-  }
-  const d=i===23?.139:i===16?.06:.11;
-  for(const k of sides){
-   if(i===23||i===20){
-    panel(o,gun,k*.056,base-.094,-.296,.066,d,.128,.009,.02);
-    panel(o,i===23?paint:trim,k*.076,base-.094,-.296,.042,d*.8,.096,.006);
-   }
-   panel(o,metal,k*r,base-.052,front+.047,.028,.057,.129,.007);
-   for(let j=0;j<5;j++)block(o,j?gun:paint,k*(r+.014),base-.052,front+.007+j*.018,.008,.043,.01);
-  }
-  if(i===21){
-   for(let j=0;j<4;j++)barrel(o,j===1?paint:slate,0,base,muzzle+.123+j*.057,.044,.052,8);
-   pipe(o,tint,[[-.069,-.174,front+.057],[-.093,-.215,front+.161],[-.08,-.202,-.344]],.006,true);
-  }
+ r.muzzle=-.986;
+ ribs(p,419,179,0,8,22,125,31,.2);
+ cell(r,342,175,114,116,c,l);r.rest=v3(496,205,-28);
+}
+function ranger(r){
+ const p=r.core,c=0x975136;
+ tail(r,0,-277,130,139,32,c);
+ grip(r,167,156,67,119,41,leather);
+ shell(p,blue,[[38,125,28,42],[136,118,44,59],[307,121,43,58],[395,121,38,44],[646,132,25,31]]);
+ cap(r,57,123,34,38,brass);
+ rail(r,141,326,60,35,brass,9);
+ cheeks(p,leather,43,9,[[57,138],[131,94],[144,99],[134,139],[211,163],[184,188],[104,171]],2);
+ cheeks(p,steel,44,11,[[150,101],[212,82],[359,100],[387,148],[231,165],[185,140]],2);
+ pins(p,49,[[180,111],[214,134],[316,111],[361,136]],4,brass);
+ box(p,ink,269,125,-52,90,21,5,2,.165);
+ box(p,brass,273,125,-55,59,11,3,1,.165);
+ tube(p,oxide,691,113,0,22,595,18);
+ tube(p,steel,612,162,0,18,489,14);
+ shell(p,c,[[361,161,32,24],[410,157,45,39],[667,157,40,33],[707,144,35,27]]);
+ for(const k of both){
+  wire(p,grain,[[372,161,k*41],[428,146,k*45],[535,148,k*46],[680,150,k*39]],3);
+  for(let j=0;j<9;j++)box(p,leather,447+j*18,172,k*42,5,23,5,2,-.43);
  }
- if(i===28||i===27||i===26){
-  for(const k of sides){
-   panel(o,gun,k*(r+.007),base+.004,-.257,.029,.085,.114,.008,-.013);
-   for(let j=0;j<4;j++)block(o,trim,k*(r+.022),base+.004,-.299+j*.026,.005,.061,.009,.13);
-  }
-  if(i===28)barrel(o,paint,0,base-.052,front+.07,.023,.154);
- }
- if(i===1||i===6||i===9||i===11){
-  const isLong=i===1||i===6;
-  const z=front+(isLong?.189:.113);
-  for(const k of sides){
-   panel(o,gun,(r+.018)*k,base-.032,z,.031,.068,isLong?.279:.187,.009);
-   for(let j=0;j<5;j++){
-    const d=z+(j-2)*(isLong?.044:.033);
-    panel(o,j===2?paint:slate,(r+.035)*k,base-.037,d,.011,.041,.022,.003,i===6?.16:0);
-   }
-   if(i===11)pipe(o,tint,[[k*r,-.16,z-.11],[k*(r+.047),-.158,z-.089],[k*(r+.047),-.158,z+.066],[k*r,-.146,z+.114]],.0035,true);
-  }
-  if(i===6||i===9)panel(o,slate,0,base-.077,z+.051,.081,.112,.063,.009,-.46);
+ for(let j=0;j<3;j++)box(p,brass,417+j*125,151,0,17,95,88,6);
+ const b=bolt(r,'lever',212,152);disk(b,steel,0,0,0,13,102,12);
+ wire(b,oxide,[[78,14,0],[107,78,0],[39,107,0],[-78,120,0],[-104,89,0],[-40,22,0]],9);
+ strut(b,brass,[-42,84,0],[23,82,0],8);
+ shellGate(r,302,143);barrel(r,815,112,1025,20,0,0,brass);r.rest=v3(490,204,-19);
+}
+export function drawString(r,power=0){
+ r.nock.position.z=power*.187;
+ for(const line of r.strings){
+  const {tip,end,sign,limb}=line.userData;
+  limb.rotation.x=-sign*.123*power;
+  tip.set(0,-sign*.475,.237).applyQuaternion(limb.quaternion).add(limb.position);
+  end.set(.032,-.047,-.123+r.nock.position.z);
+  line.position.addVectors(tip,end).multiplyScalar(.5);
+  line.scale.y=tip.distanceTo(end);
+  line.quaternion.setFromUnitVectors(r.up,r.dir.subVectors(tip,end).normalize());
  }
 }
-function pillar(o,x,y,z,r,c,tint,k){
- cylinder(o,gun,x,y,z,r,r,.028,20,0,0,axis);
- cylinder(o,tint,x+.015*k,y,z,r*.84,r*.84,.006,16,0,0,axis,true);
- cylinder(o,c,x+.019*k,y,z,r*.6,r*.6,.005,14,0,0,axis);
+function recurve(r){
+ const p=r.core,t=0x37a4bf,c=0xd4aa5c;
+ r.bow=true;r.base=-.041;r.muzzle=-.789;
+ const nock=r.nock=group(r.chassis);r.strings=[];r.limbs=[];
+ r.dir=new T.Vector3();r.up=new T.Vector3(0,1,0);
+ shell(p,ink,[[231,91,18,38],[272,91,24,65],[374,107,28,82],[426,119,23,51],[494,94,17,31]],.68);
+ for(const k of both){
+  const q=group(r.chassis,0,0,-.38);r.limbs.push(q);
+  wire(q,t,[[29,12,0],[1,131*k,0],[-81,242*k,0],[-75,314*k,0],[-135,429*k,0],[-191,487*k,0]],19);
+  wire(q,rubber,[[6,11,0],[-66,149*k,0],[-91,230*k,0],[-71,320*k,0],[-180,480*k,0]],11);
+  for(const s of both){
+   wire(q,edge,[[22,76*k,18*s],[-16,148*k,18*s],[-61,237*k,18*s],[-55,309*k,18*s],[-131,435*k,18*s]],3);
+   strut(q,brass,[-41,208*k,17*s],[-80,368*k,17*s],7,6);
+  }
+  disk(q,ink,-184,k*475,0,57,21,26);disk(q,c,-184,k*475,0,46,23,26);
+  disk(q,blue,-184,k*475,0,38,25,24);disk(q,glow,-184,k*475,0,12,33,12,true);
+  for(let j=0;j<5;j++){
+   const a=j*2*Math.PI/5;
+   disk(q,ink,-184+Math.cos(a)*27,k*475+Math.sin(a)*27,0,9,28,10);
+  }
+  const tip=new T.Vector3(0,-k*.475,-.143),end=new T.Vector3(.031,-.048,-.123);
+  const line=block(r.chassis,ivory,0,0,0,.002,1,.002);
+  line.userData={tip,end,sign:k,limb:q};r.strings.push(line);bake(q,'alloy');
+ }
+ box(p,blue,302,36,31,77,26,64,3);
+ strut(p,t,[309,87,16],[268,-27,48],15,13);
+ box(p,ink,258,-27,69,82,16,52,3);
+ // Arrow axis and multi-colour vanes follow the draw in three dimensions.
+ tube(nock,edge,488,47,32,4,731,10);tube(nock,flame,854,47,32,11,55,8,false,.5);
+ for(let j=0;j<3;j++){
+  const a=j*2*Math.PI/3;
+  const vane=box(nock,j===0?flame:ivory,173,47+8*Math.sin(a),32+8*Math.cos(a),71,4,16,1);
+  vane.rotation.z=-a;
+ }
+ wire(p,steel,[[231,92,-28],[284,179,-27],[377,178,-28],[395,134,-27]],5);
+ ribs(p,334,157,0,5,12,58,24,-.2);
+ r.rest=v3(369,153,-26);r.hold=v3(126,68,47);
+ bake(nock,'alloy');drawString(r);
+}
+
+function glacier(r){
+ const p=r.core,c=0xe6debd,b=0x405aaf;
+ tail(r,1,-211,69,126,35,blue);grip(r,182,156,39,147,48,oxide);
+ shell(p,oxide,[[34,137,38,39],[90,122,56,65],[174,123,53,65],[425,136,47,55],[541,124,46,50],[770,129,35,36]]);
+ cap(r,46,127,43,49,b);
+ shell(p,c,[[44,113,37,26],[93,91,54,41],[198,93,54,41],[348,108,53,41],[516,100,47,19]]);
+ rail(r,95,542,59,49,blue,20);
+ cheeks(p,c,49,13,[[85,135],[142,108],[248,128],[358,116],[489,140],[444,192],[370,151],[307,180],[224,149],[102,180]],2);
+ cheeks(p,b,54,10,[[55,101],[93,68],[147,66],[167,124],[126,120],[96,148]],2);
+ for(const k of both){
+  tube(p,blue,186,119,k*56,19,177);
+  tube(p,steel,110,119,k*56,20,22);
+  tube(p,ink,93,119,k*56,16,25);
+  tube(p,azure,78,119,k*56,10,7,14,true);
+  box(p,b,332,138,k*56,83,36,7,4,-.39);
+  strut(p,brass,[270,178,k*56],[392,146,k*59],6);
+  wire(p,b,[[410,131,k*48],[476,166,k*49],[591,167,k*46],[758,138,k*42]],4);
+ }
+ shell(p,c,[[449,141,42,35],[525,142,49,57],[686,130,46,43],[796,130,38,42],[827,126,31,26]]);
+ gills(p,47,546,138,9,24,41,-.38,blue);
+ ribs(p,489,182,0,13,18,89,18,.16,b);
+ pins(p,54,[[84,100],[187,132],[280,150],[410,161]],4);
+ magazine(r,370,180,144,109,57,19,b,ivory);
+ slider(r,301,98,-47,113,steel);
+ barrel(r,794,126,1138,22,2,0,b);r.rest=v3(488,214,-28);
+}
+function alpine(r){
+ const p=r.core,c=0x8688cc,l=0x97e5fc;
+ tail(r,1,-264,87,125,33,c);grip(r,188,164,47,131,49,blue);
+ shell(p,ink,[[48,137,32,47],[92,124,53,55],[429,134,50,62],[514,122,41,51],[697,136,34,36]]);
+ cap(r,69,134,42,43,l,1);
+ tube(p,steel,318,113,0,43,439,16);
+ shell(p,c,[[67,129,36,48],[114,127,54,57],[221,142,48,46],[372,129,57,56],[522,139,46,44]]);
+ rail(r,127,431,60,44,steel,12);
+ cheeks(p,ivory,51,12,[[97,116],[169,98],[227,145],[413,142],[472,169],[341,163],[292,181],[159,162]],2);
+ const b=bolt(r,'turn',273,105);
+ tube(b,steel,22,0,0,32,238,14);tube(b,ink,-57,0,0,36,35,14);
+ disk(b,edge,-45,0,-51,14,45);
+ strut(b,steel,[-45,0,-68],[-67,47,-91],15,12);
+ tube(b,ink,-69,49,-91,17,43,10);
+ tube(b,c,-76,49,-91,19,12,10);
+ flex(r,465,115,0,8,18,43,l,ink);
+ shell(p,blue,[[490,154,44,47],[584,152,49,46],[756,142,45,43],[864,121,34,32]]);
+ gills(p,48,538,142,9,27,36,-.26,c);
+ for(const k of both){
+  strut(p,c,[539,100,k*46],[867,102,k*37],5);
+  wire(p,l,[[161,120,k*59],[207,157,k*61],[321,165,k*48],[423,144,k*54]],2.2,true);
+ }
+ magazine(r,349,189,109,105,60,4,blue,c);pins(p,56,[[120,148],[268,144],[387,163]],4);
+ barrel(r,793,119,1237,21,2,0,ivory);r.rest=v3(496,221,-23);
+}
+function capacitor(r){
+ const p=r.core,c=0x368580,l=0x43f2d2,h=0xe3dcca;
+ tail(r,0,-207,91,142,48,steel);
+ grip(r,219,175,52,145,58,rubber);
+ shell(p,rubber,[[21,143,47,56],[81,123,69,69],[239,141,64,75],[403,129,73,62],[637,135,62,54],[805,126,39,36]]);
+ cap(r,39,135,52,57,l,1);
+ rail(r,127,361,60,48,blue,9);
+ cheeks(p,h,64,17,[[67,111],[143,63],[278,81],[328,117],[381,94],[447,139],[385,181],[298,149],[211,190],[151,179]],4);
+ cheeks(p,c,75,8,[[102,120],[163,88],[241,109],[261,132],[211,165],[159,152]],2);
+ for(const k of both){
+  disk(p,ink,172,124,80*k,32,14,14);disk(p,l,172,124,89*k,20,8,10,true);
+  tube(p,c,633,123,55*k,28,389,12);
+  wire(p,l,[[251,119,k*80],[333,174,k*86],[413,119,k*80],[527,123,k*77],[724,145,k*73]],4,true);
+  shell(p,h,[[454,128,20,53,k*51],[547,132,17,60,k*76],[738,124,14,41,k*71],[886,124,16,28,k*52]],.62);
+  gills(p,88,553,128,8,24,45,.21,c);
+  strut(p,blue,[686,86,k*41],[893,66,k*57],24,18);
+  strut(p,c,[784,174,k*59],[892,166,k*52],21,16);
+ }
+ const b=bolt(r,'capacitor',712,119);
+ for(let j=0;j<8;j++)tube(b,j%2?l:steel,-118+j*43,0,0,48,14,16,j%2===1);
+ tube(p,ink,775,122,0,36,478);
+ cell(r,339,177,116,122,c,l,-43);ribs(p,467,204,0,9,24,122,14,.13);
+ barrel(r,829,126,1070,31,3,0,h);r.rest=v3(520,232,-29);
+}
+function monolith(r){
+ const p=r.core,c=0xbf6236,a=0xe3b36b;
+ tail(r,0,-264,92,135,48,oxide);
+ grip(r,237,178,56,153,53,rubber);
+ shell(p,rubber,[[41,146,53,49],[94,127,74,73],[343,132,65,77],[413,156,76,75],[663,134,56,61],[811,125,36,34]]);
+ cap(r,53,135,55,58,a);
+ rail(r,140,504,52,57,oxide,16);
+ cheeks(p,c,68,18,[[60,147],[94,91],[186,67],[268,92],[359,84],[472,145],[452,192],[365,173],[211,166],[168,183]],3);
+ cheeks(p,blue,78,6,[[126,146],[164,104],[239,88],[373,122],[377,155],[206,142]],1);
+ pins(p,77,[[97,129],[181,94],[286,110],[416,160]],6);
+ box(p,ink,274,127,-80,199,36,5,3);
+ const b=bolt(r,'turn',302,124);
+ tube(b,steel,-3,0,0,37,302,16);
+ tube(b,oxide,-97,0,0,42,37,14);
+ disk(b,ink,-44,0,-72,17,72,10);
+ strut(b,steel,[-45,0,-96],[-79,46,-117],21,17);
+ tube(b,c,-88,49,-117,23,62,12);
+ for(let i=0;i<3;i++)tube(b,rubber,-111+i*20,49,-117,24,7,12);
+ magazine(r,402,220,136,139,71,-9,steel,c);
+ ventCover(r,496,832,61,133,oxide,12);
+ for(const k of both){
+  for(let j=0;j<3;j++)box(p,c,546+j*113,114,k*61,23,92,9,3,-.38);
+  strut(p,blue,[659,156,k*48],[904,171,k*53],27,15);
+  strut(p,rubber,[666,160,k*54],[824,227,k*74],17,16);
+  tube(p,steel,826,226,k*75,13,34,8);
+ }
+ ribs(p,524,184,0,8,23,109,21,.16);
+ tube(p,rubber,877,119,0,38,251,18);
+ for(let j=0;j<7;j++)tube(p,j===4?a:steel,794+j*25,119,0,41,12,16);
+ barrel(r,896,119,1298,34,2,0,c);
+ box(p,oxide,1252,118,0,112,80,134,12);
+ for(const k of both)for(let i=0;i<3;i++)box(p,ink,1223+i*29,119,67*k,16,49,6,2,-.15);
+ tube(p,ink,1311,119,0,33,10,18);r.muzzle=-1.316;r.rest=v3(557,219,-31);
+}
+function rotary(r){
+ const p=r.core,a=0xe6a438,b=0x653b2a;
+ tail(r,1,-148,70,130,36,oxide);grip(r,173,159,39,140,50,blue);
+ shell(p,oxide,[[35,135,34,42],[75,123,49,56],[341,118,54,59],[462,129,51,48],[543,122,37,37]],.56);
+ rail(r,126,319,64,47,ink,7);cap(r,43,122,41,43,a);
+ shell(p,a,[[57,112,30,31],[129,104,51,48],[274,109,57,46],[401,92,47,26],[462,101,42,31]]);
+ cheeks(p,b,51,12,[[74,120],[143,111],[214,125],[273,117],[323,159],[254,184],[158,158],[106,171]],2);
+ pins(p,58,[[125,139],[237,143],[282,151]],4);
+ drum(r,312,245,91,107,a);
+ gills(p,54,131,90,7,22,22,.23,rubber);
+ tube(p,rubber,516,158,0,36,281);
+ ribs(p,429,180,0,7,23,101,38,.11,b);
+ slider(r,245,120,-59,83,steel);
+ barrel(r,489,114,755,31,1,0,a);r.rest=v3(496,209,-32);
+}
+function anvil(r){
+ const p=r.core,c=0xd76748,h=0xebe6cd;
+ tail(r,0,-184,46,134,42,rubber);
+ grip(r,187,167,54,152,55,blue);
+ shell(p,oxide,[[25,134,43,53],[59,122,70,66],[242,124,72,61],[353,140,62,59],[612,124,61,49]]);
+ cap(r,41,128,52,56,flame);
+ shell(p,c,[[55,119,55,38],[121,99,72,50],[296,103,72,47],[439,104,62,38],[544,133,50,42]]);
+ rail(r,123,327,53,58,ink,9);
+ cheeks(p,ivory,68,15,[[77,139],[109,84],[165,79],[238,137],[293,122],[263,169],[158,135],[121,169]],3);
+ for(const k of both){
+  disk(p,ink,161,122,k*75,19,9,12);
+  disk(p,steel,161,122,k*81,12,8,8);
+  tube(p,ink,604,126,k*45,26,354,14);
+  shell(p,h,[[434,132,21,41,k*50],[523,119,24,61,k*51],[670,111,21,41,k*48],[764,102,12,22,k*44]]);
+  barrel(r,671,108,837,23,1,30*k,c);
+ }
+ tube(p,ink,570,172,0,30,403);
+ box(p,rubber,372,162,-56,147,40,17,4);
+ shellGate(r,345,160);
+ const b=bolt(r,'pump',522,163);
+ box(b,rubber,0,13,0,157,72,141,14);
+ ribs(b,-65,36,0,7,21,149,38,-.21,c);r.rest=v3(523,226,-33);
+}
+
+function delta(r){
+ const p=r.core,c=0xc86c3d,g=0xc4bca2;
+ grip(r,132,137,37,139,49,ink);
+ shell(p,oxide,[[51,125,33,32],[85,116,48,51],[211,107,49,45],[261,129,53,61],[378,128,47,47]]);
+ cap(r,68,119,39,41,c);
+ shell(p,c,[[65,107,28,26],[118,92,43,37],[242,88,52,32],[328,96,50,35],[385,111,36,42]]);
+ cheeks(p,g,49,8,[[84,112],[159,93],[180,106],[227,117],[207,151],[123,120],[92,146]],1.5);
+ for(const [x,y]of [[0,94],[25,133],[-25,133]])barrel(r,323,y,454,16,1,x,steel);
+ rail(r,145,285,62,38,ink,6);
+ pins(p,53,[[127,111],[222,127]],3);
+ gills(p,54,244,115,5,17,34,.35,ink);
+ const b=bolt(r,'hinge',324,164);
+ box(b,c,-59,-38,0,133,87,115,8);disk(b,ink,0,0,0,16,122);
+ for(const k of both){
+  plate(b,oxide,k*60,9,[[-113,-61],[-23,-66],[16,-11],[-21,-12],[-48,-29],[-117,-21]],1);
+  disk(b,steel,0,0,66*k,9,11,8);
+ }
+ magazine(r,99,257,33,56,39,-5,blue,c);
+ r.rest=v3(142,209,-35);r.base=-.119;
+}
+function compact(r){
+ const p=r.core,c=0x478ba4,g=0xb9c5bc;
+ grip(r,131,124,39,142,43,rubber);
+ shell(p,ink,[[57,119,24,29],[88,118,35,40],[187,128,38,35],[338,125,31,24]]);
+ cap(r,63,112,32,32,glow);
+ const b=bolt(r,'slide',209,95);
+ shell(b,c,[[-153,3,26,24],[-129,-6,38,35],[-65,-5,37,34],[25,2,38,33],[124,-4,34,29],[154,-1,27,22]],.46);
+ cheeks(b,steel,36,7,[[-79,-22],[88,-24],[145,-7],[114,4],[1,-2],[-95,2]],1);
+ gills(b,37,-126,5,5,13,29,-.38,g);
+ for(const k of both){
+  box(b,ink,19,9,k*38,95,21,6);box(b,g,38,9,k*41,43,8,4);
+  box(p,c,167,147,35*k,55,11,8,2);
+ }
+ rail(r,125,228,62,28,ink,5);pins(p,37,[[181,137],[265,135]],3);
+ magazine(r,95,249,30,53,39,-6,ink,c);
+ barrel(r,331,102,411,14,0,0,steel);r.rest=v3(131,206,-32);
+}
+function skiff(r){
+ const p=r.core,c=0x657ccd;
+ grip(r,147,135,33,135,46,indigo);
+ shell(p,rubber,[[51,117,26,35],[103,129,39,44],[211,122,41,37],[348,122,41,36],[391,110,32,22]]);
+ cap(r,62,116,36,43,azure,1);
+ const b=bolt(r,'slide',232,93);
+ shell(b,indigo,[[-172,14,34,28],[-134,2,43,39],[5,-4,47,33],[128,13,42,44],[164,18,35,36]]);
+ cheeks(b,c,40,12,[[-158,8],[-102,-21],[-22,-6],[51,-21],[92,24],[15,19],[-94,17],[-132,31]],2);
+ gills(b,47,-107,2,5,14,26,.31,azure,true);
+ for(const k of both){
+  box(b,ink,63,4,46*k,86,38,9,3);
+  box(b,azure,62,4,51*k,68,5,4,1,0,true);
+  wire(p,steel,[[251,144,k*38],[299,201,k*32],[362,153,k*31]],6);
+ }
+ rail(r,147,265,58,39,steel,5);barrel(r,348,111,453,18,3,0,c);
+ box(p,ink,347,152,0,98,35,81,6);
+ magazine(r,117,254,49,59,40,-6,indigo,azure);
+ r.rest=v3(152,207,-31);
+}
+export const profiles=Object.freeze([comet,patrol,frontier,spindle,keel,arc,trident,relay,fork,vector,mantis,flux,turbine,prism,
+ bunker,furnace,survey,triad,ranger,recurve,glacier,alpine,capacitor,monolith,rotary,anvil,delta,compact,skiff]);
+
+export function assembly(holder,i,dims){
+ const [len,rad,tip,col,style,clip]=dims,w=catalog[i];
+ const chassis=group(holder),core=group(chassis);
+ const small=w.kind==='HG'||i===26;
+ const r={chassis,core,front:-len-.148,muzzle:-len-.148-tip,small,bow:false,len,r:rad,
+  base:small?-.113:-.13,clip,gun:i,color:col,
+  magazine:group(chassis),bolt:group(chassis),rest:v3(439,201,-28),hold:v3(168,226),
+  reach:89,feed:'box',cycle:'slide',seat:new T.Vector3(),rail:new T.Vector3()};
+ profiles[i](r);
+ r.hold=new T.Vector3(...r.hold);r.rest=new T.Vector3(...r.rest);
+ if(i===5||i===13){
+  const bezel=i===5?0xd7dc4e:0xbd6837;
+  shell(core,bezel,[[5,99,29,33],[47,88,43,37],[107,85,43,49],[143,95,35,54]],.52);
+  box(core,steel,72,46,0,71,10,48,3,.24);
+  box(core,ink,72,43,0,65,8,42,2,.24);
+  for(const k of both)box(core,edge,75,41,k*22,57,3,3,0,.24);
+ }
+ for(const part of [core,r.magazine,r.bolt])if(part.children.length)bake(part,'alloy');
+ r.grab=new T.Vector3(-.047,-r.reach*.001,.019);
+ r.chamber=new T.Vector3(-.066,.02,.012);
+ if(r.feed==='lens'||r.feed==='cassette')r.grab.set(-.053,-.012,.013);
+ if(r.feed==='loader')r.grab.set(-.021,-.028,.055);
+ if(r.feed==='shell')r.grab.set(-.029,-.043,.014);
+ if(r.feed==='drum')r.grab.set(-.066,-.064,.011);
+ if(r.feed==='saddle')r.grab.set(-.082,-.098,.001);
+ return r;
 }

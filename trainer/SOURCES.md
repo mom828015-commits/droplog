@@ -1,6 +1,61 @@
-# 脉场 2.6.0 的数据与素材
+# 脉场 2.7.0 的数据与素材
 
-武器资料核对日期为 2026 年 12 月 28 日，训练模型核对日期为 12 月 29 日（北京时间）。此版本在本机独立运行，不读游戏进程，不从网络同步平衡性改动。下表列出实际用于练习的数值。后续更新应先看公告，再对照对应模式和自己的靶场记录。
+资料核对至 2026 年 12 月 30 日（北京时间）。数值随版本固定，平衡调整以游戏公告和实际靶场为准。练习不需要联网。
+
+## 2.7 射击校验的数据口径
+
+本轮计算采用离线训练单位，未把网络资料换算成与当前客户端的相似率。原生手感请在游戏靶场核对。靶场录像由玩家在退出游戏后手动选择，程序不在游戏内自动量取弹着或发送摇杆输入。
+
+### 后坐和回正
+
+- 逐一核对 [TTKDB 数值口径](https://apex-legends.ttkdb.com/en/sources)和下方的单枪页面。19 个页面提供去掉起点的 508 个路径点。其中暴走强化与普通模式同形，扣除这 27 个重复点后，留下 18 条不同路径、481 个点，覆盖 16 件基础武器及两个变体。网站坐标用于比较相对走势。它们不是弹孔照片，也不保证一单位等于一度。
+- 对累计路径的二阶差分做加权平滑，首尾增加约束，转为逐发变化并按 0.01 度量化。相同的 481 个参考点上，累计二维偏移的均方根误差由 0.2022 降至 0.0420，单位为参考图坐标。这是拟合样本内的误差。
+- 用另一套[靶场采样](https://apexaimtrainer.com/)里 12 种武器的记录再比一次。略去首发原点，以两边较短的序列为限，保留 358 对。每把枪先对参考路径求一次统一比例，新旧模型用同一比例。均方根误差由 0.4502 降至 0.4375。分枪结果见下表。部分样本来自不同版本和配件状态，比例来自同一组数据，不作独立精度认证。
+- 复仇女神缺少相同口径的新路径，使用[社区 28.2.1 版统计](https://desiresaregrey.com/misc/apex-weapon-stats/)中的 22 段趋势。参考 [Cipher 设计说明](https://www.ea.com/games/apex-legends/apex-legends/news/31-0-designers-notes)和当前字段，训练中纵向倍率取 1.15，循环起点暂取第 15 发，标记为「跨季估算」。另外 12 件基础武器只按参数和射击方式估算。
+- 一段 60 fps 训练录像含 18 次哈沃克扣弹。选出连续、净位移清晰的 14 段纵向上扬，指数上升时间常数约 28 毫秒，逐一剔除重拟为 27.2 至 29.4 毫秒。离线试算只采用时间常数。样本没有同步的摇杆信号，末发后又发生退镜，未把全部位移算作后坐。其他武器的起跳、回正延迟和随机量均为训练估算。
+- 首发在当时的瞄点离膛，随后才上扬。反向推杆已抵消的位移不在松开扳机时重复回正。水平转镜缓和取 1.75 至 5.75°/s 的连续过渡，中心约 3.75°/s，依据[社区转镜讨论](https://www.reddit.com/r/apexuniversity/comments/13lgs8u/)作近似。姿态、配件和随机散布仍有影响。设置里的缓和开关独立生效。
+- 弹着回看以首发瞄准方向建立竖直靶面，使用每发初始速度、相对位置和重力投影。它不模拟沿途遮挡、触地或实际碰撞体表面。偏转至靶后或超出投影时限的弹丸单独列为未投影。多弹丸保留每颗位置，右侧显示平均值。
+
+| 参考页 | 配对点数 | 上版偏差 | 本版偏差 |
+| --- | ---: | ---: | ---: |
+| [r-99](https://apex-legends.ttkdb.com/en/weapons/r-99) | 29 | 0.4244 | 0.4101 |
+| [r-301](https://apex-legends.ttkdb.com/en/weapons/r-301) | 28 | 0.2111 | 0.1910 |
+| [flatline](https://apex-legends.ttkdb.com/en/weapons/flatline) | 28 | 0.3987 | 0.3900 |
+| [havoc](https://apex-legends.ttkdb.com/en/weapons/havoc) | 35 | 0.4389 | 0.4259 |
+| [alternator](https://apex-legends.ttkdb.com/en/weapons/alternator) | 26 | 0.4928 | 0.4282 |
+| [car](https://apex-legends.ttkdb.com/en/weapons/car) | 26 | 0.2988 | 0.2723 |
+| [prowler](https://apex-legends.ttkdb.com/en/weapons/prowler) | 34 | 0.6311 | 0.6320 |
+| [volt](https://apex-legends.ttkdb.com/en/weapons/volt) | 25 | 0.5135 | 0.5075 |
+| [devotion](https://apex-legends.ttkdb.com/en/weapons/devotion) | 44 | 0.5572 | 0.5518 |
+| [l-star](https://apex-legends.ttkdb.com/en/weapons/l-star) | 26 | 0.5929 | 0.5934 |
+| [spitfire](https://apex-legends.ttkdb.com/en/weapons/spitfire) | 30 | 0.1523 | 0.1104 |
+| [rampage](https://apex-legends.ttkdb.com/en/weapons/rampage) | 27 | 0.3123 | 0.2965 |
+
+### 速度与阻力
+
+初速以每单位 0.0254 米换算。阻力系数取自[社区统计表](https://desiresaregrey.com/misc/apex-weapon-stats/)，重力基准暂按 19.05 m/s²。自上次统计以来，部分武器射速、模式和弹种已更改。对比时没有把另一份转发同一统计的网址当作第二份样本。
+
+从[50、100 和 150 米计时](https://www.reddit.com/r/apexlegends/comments/mxlftl/)中排除当时的即时命中型充能步枪，留下 60 条平均计时。另一份 [374 米测试](https://www.gtnprn.com/entry/projectile_speed_ranking)有 26 条有限平均速度。两个来源都按伤害出现计时，混有服务器、画面和帧率差。
+
+估算时先按每个距离，用哈沃克、专注、L-STAR、电能、三重、长弓和哨兵这七种当前零阻力参照的「理论飞行时间减观察时间」中位数，消去同组公共偏移。下表只统计阻力字段为 0.0025 和 0.0033、有对应记录且非弓的武器，比较每组扣除公共偏移后的平均绝对时间差。初速取本版目录，样本是早期版本，短距不能解释单发微小差异。
+
+| 距离 | 对照枪数 | 固定速度 | 加入估算阻力 |
+| --- | ---: | ---: | ---: |
+| 50 m | 12 | 16.5 ms | 16.4 ms |
+| 100 m | 12 | 12.3 ms | 9.2 ms |
+| 150 m | 12 | 39.4 ms | 14.8 ms |
+| 374 m | 14 | 212.8 ms | 15.2 ms |
+
+阻力换算是本次研究的假设。比较过常速、0.35、0.45、0.50 和 0.55 等比例后，取 `k = 0.50 × 系数` 每米。若初速为 `v`，则沿初始射向的飞行时间为 `expm1(k × 距离) / (k × v)`。经过 `t` 秒后，沿初始射向的速度按 `v / (1 + k × v × t)` 衰减，重力造成的垂直偏移另行积分。零阻力按匀速平射计算。弓按拉弦程度和分段重力计算，不另套阻力。这套近似未独立验证 0.001 的霰弹类和极小的充能步枪系数。374 米仅用于外部对照，软件练习上限 200 米。
+
+有多阶段碰撞尺寸的武器按飞行时间插值。最后一个增量时段从上一阶段结束起算，使用游戏单位换算成训练半径。字段语义、随机弹丸形状、实际重力和枪口位置均有不确定性。弹道表按平射计算，不含扣动扳机前的动作、网络延迟、掩体和角色碰撞。
+
+### 补偿与跟踪
+
+- 既有三区的横向和纵向权重改用与画面一致的透视投影。站姿标准靶的胸线与指示椭圆中心相差约 40 厘米。评分仍取胸部，判定向内加速时改取椭圆中心。三种体型、站蹲和五种靶距共 71,739 个画面点与独立投影核对，圈权重偏差超过 0.05 的点从 13,884 降至 0。样本以边界为主，只表示训练器内的几何一致性。
+- 三区模型保留手柄输入门槛、无 RC、速度门槛可调和 PC 0.30 的系数设定。数值取自用户提供的对照条件及社区演示。非公开的速度响应、区域形状、等级切换和逐帧更新顺序仍不能从录像单独确定。
+- [社区演示](https://www.bilibili.com/video/BV1zaZFBCEcg/)的 ALC 50/50 段，按画面位移估算的偏差约 8.4 至 10.6°。在假设半径 5.36 米、移速 5.36 米/秒的离线绕靶试验中为约 4.1°，标准 1–2 组约 0.05 至 0.13°。原片缺少杆量和精确距离，不能按这一段统一扩大补偿区。
+- 两段 R-99 靶场录像在有清晰目标的快速横移窗口里，水平角速中位约 60 和 43°/s。变向对照取 5.36 米/秒，5 米、7 米的过中线角速约为 61.4 和 43.9°/s。两轮路线不随帧数生成。只取右杆输入，提前反推单列。手柄输入覆盖少于 94% 或有效推杆不足 0.6 秒时不显示比较分数。
 
 ## 2.6 原生靶场、设备与离线练习
 
@@ -48,7 +103,7 @@ freely, subject to the following restrictions:
 1. [EA 枪支和武器指南](https://help.ea.com/zh/articles/apex-legends/guns-and-weapons/)用于核对枪名、基本类别和双持组合。按独立武器计 29 件，额外 12 种练习模式包含双持、单发、充能和历史配置。它们的获取方式、装备和赛季可用性在训练中简化。
 2. 以 [EA Cipher 更新说明](https://www.ea.com/games/apex-legends/apex-legends/news/cipher-patch-notes)和 [12 月 9 日更新](https://store.steampowered.com/news/app/1172470/view/708916870625886401)核对平衡调整。C.A.R. 直击基值用 13，复仇女神四档弹匣用 16、20、24、28。[12 月 15 日更新](https://store.steampowered.com/news/app/1172470/view/675140507765047307)说明排位分段和季中平衡补丁时间各自独立。
 3. 逐枪页面链接到 [TTKDB 武器资料](https://apex-legends.ttkdb.com/en/armory)。[字段说明](https://apex-legends.ttkdb.com/en/sources)用于区分连发内射速、轮次间隔、初速和重力等。另参考[社区中文数据库](https://tools.skycraft.cn/apex/zh-Hant/database)。社区数据可能滞后或单位不同。这里只取数值与独立计算结果，未包含网站页面、贴图、游戏文件、弹孔图或原始轨迹。
-4. 个人校准只在当前设备生效。后坐用「趋势拟合」「参数估算」「个人描点」三种标签区分。物理和输入测试检查内部一致性，不能验证与在线游戏逐帧相同。
+4. 个人校准只在当前设备生效。后坐用「趋势拟合」「跨季估算」「参数估算」「个人描点」四种标签区分。物理和输入测试检查内部一致性，不能验证与在线游戏逐帧相同。
 
 ## 2.4 控杆复盘的测量范围
 
@@ -140,7 +195,7 @@ freely, subject to the following restrictions:
 | [哈沃克步枪](https://apex-legends.ttkdb.com/en/weapons/havoc) | 预热 | 774.7 | 1.15 | 18 | 趋势拟合 |
 | [赫姆洛克](https://apex-legends.ttkdb.com/en/weapons/hemlok) | 3 连发 | 698.5 | 1.3 | 21 | 趋势拟合 |
 | [赫姆洛克 · 单发](https://apex-legends.ttkdb.com/en/weapons/hemlok) | 单发 | 698.5 | 1.3 | 21 | 趋势拟合 |
-| [复仇女神](https://apex-legends.ttkdb.com/en/weapons/nemesis) | 4 连发 | 787.4 | 1.15 | 16 | 参数估算 |
+| [复仇女神](https://apex-legends.ttkdb.com/en/weapons/nemesis) | 4 连发 | 787.4 | 1.15 | 16 | 跨季估算 |
 | [转换者](https://apex-legends.ttkdb.com/en/weapons/alternator) | 全自动 | 482.6 | 1.2 | 18 | 趋势拟合 |
 | [转换者 · 双管](https://apex-legends.ttkdb.com/en/weapons/alternator-dual) | 双管 | 482.6 | 1.2 | 18 | 趋势拟合 |
 | [C.A.R. 冲锋枪](https://apex-legends.ttkdb.com/en/weapons/car) | 全自动 | 457.2 | 1.15 | 20 | 趋势拟合 |
@@ -173,10 +228,103 @@ freely, subject to the following restrictions:
 
 ## 模型与限制
 
-- `catalog.js` 保存版本快照，`armory.js` 补足模式和配件差异，`simulation.js` 计算真实经过的训练时间、动作与弹丸运动。参考速度以每单位 0.0254 米换算。平射飞行时间约为距离除以初速，下坠约为 `0.5 × 19.05 × 重力系数 × 秒数²`。19.05 m/s² 是本项目的基准假设。远距命中还受枪口方向、飞行中靶子移动和姿态改变影响。
+- `catalog.js` 保存数值快照，`armory.js` 处理模式、配件和飞行时间，`simulation.js` 根据发射时间和发射方向计算弹丸位置。19.05 m/s² 为训练基准假设。远距命中还受弹道、飞行中目标移动与姿态变化影响。
 - 参照[社区弓速测量](https://www.reddit.com/r/apexlegends/comments/n8qwxm)与公开满弓数据，弓从弱拉 254 到满弓 711.2 m/s 插值。满弓约 0.1 和 0.2 秒换重力段，弱拉分段为估算。爆炸箭只计直击。30-30 用约 0.685 秒射击间隔。双持、双管、连发、热量、散布与装填为独立近似，实际平衡改动可能与表中有差异。
-- 16 件基础武器的中心走势按公开参考路径，以低维分段线性基拟合角度变化，联合约束累计位移、局部方向与末端偏移。其余 13 件使用基础反冲、波动范围、射击动作及独立参数估算。循环、随机偏差、缓和、回正、霰弹分布和配件效果均为模拟。弹着图不代表每一枪的实际落点。
+- 16 件基础武器参考当前路径，1 件使用跨季估算，12 件采用参数估算。循环、随机偏差、移动缓和、回正、霰弹分布和配件效果均为训练模型。
 - 截图校准按原画幅、当前视野和瞄具把相邻弹孔反投影为角度增量，只替换已描点的部分。每段每轴不超过 15 度。按模式分开保存，缺失后段回到内置参数。校准段保留原始配件对个人样本的影响，避免再次套用稳定器。单次数据包含散布、顺序与手部误差。建议使用同配置多次复核。
+
+## 2.7 装填与换枪时间
+
+本表用于离线练习，单位为秒，基准为无枪托、常规状态、两把武器都已捡起且备弹充足。按第 31 赛季 Cipher 的资料整理，TTKDB 页首的版本日期为 2026 年 12 月 9 日。共 29 件武器，包含 12 种额外练习状态。见 [版本说明](https://www.ea.com/games/apex-legends/apex-legends/news/cipher-patch-notes) 和 [12 月 9 日官方更新](https://store.steampowered.com/news/app/1172470/view/708916870625886401)。
+
+### 读表
+
+成功切枪须先把 A 收起，再把 B 拔至能接受射击或瞄准输入的位置。完整动作结束可以晚于允许射击的时刻。换枪条从按键时开始计时，A 收枪结束时切换手中武器和准星，B 解锁时可接受输入。拔枪、收枪和跑酷或使用道具后的抬枪、放低是四个独立字段。第一次拾取的检查动作不适用本表。
+
+- **允许射击**取 A 的收枪时间加 B 的解锁时间，即 `swapTiming(A,B).readyAt`。已开火的射击冷却、蓄力、空仓与尚未完成的装填另算。
+- **动作结束**取 A 的收枪时间加 B 的完整拔枪时间，即 `swapTiming(A,B).total`。如果在两者之间按下射击键，允许后坐动作覆盖拔枪收尾。
+- **示例**为 R-301 切 R-99，按下换枪键后 0.55 秒开始拔枪，约 0.72 秒可开火，0.90 秒动作结束。反向切换约 0.59 秒可开火。P2020 切 R-301 约 0.47 秒，反向约 0.75 秒，与下述旧版实测两组结果相差不超过 0.01 秒。
+
+### 证据与适用范围
+
+1. 官方版本说明优先确定机制与明确公布的数值。版本说明只给方向时，保留不确定性。
+2. 表中每个武器名链接到对应的 [TTKDB 公开资料](https://apex-legends.ttkdb.com/en/sources)。普通换弹、完整拔枪和收枪均直接采用各页基础数值。特殊状态的处理见表后。页面所列游戏数值属于第三方整理，未把这些数据视为官方逐帧测试。
+3. **旧测**沿用 2023 年[社区计时实验](https://www.reddit.com/r/apexuniversity/comments/13rqafr/the_foundational_flaw_of_apex_legends/)记录的可开火时间。作者在 144 fps 录像中通过准星切换和首发确认取差，重复三次，组内差约 0.01 秒。我们从[首发时间统计图](https://preview.redd.it/c3vrfjh7432b1.png?width=2639&format=png&auto=webp&v=enabled&s=164dd521df1249da12e1890619010a2b097a0789)读出 28 列，并用[完整拔枪时间对照图](https://preview.redd.it/piv8o3ia432b1.png?width=3278&format=png&auto=webp&v=enabled&s=d8f3aea561b8ee937482caab90e08850fc58072b)核对。保留到约 0.01 秒。旧版同名武器的动作可能调整过，尤其是射击模式有改动的武器。
+4. **比例**用于敖犬。2023 年的动画为 0.80 秒，首发约在 0.513 秒，当前表中完整拔枪为 0.50 秒。按原进度 64% 换算成 0.32 秒。另一个[历史百科版本](https://apexlegends.wiki.gg/wiki/Mastiff)写作 0.45 秒，故该项需要新录像再测。
+5. **差分**使用 [2025 年同条件换枪对照](https://www.reddit.com/r/apexuniversity/comments/1o8tpy4/)及其[数据图](https://i.redd.it/lc9kr7bn6mvf1.jpeg)。以 R-99 为参照，分别比较无枪托和仅主武器带枪托两列。双持莫桑两组均多 0.167 秒，双持 P2020 多 0.234 和 0.267 秒。以 0.17 秒为基线，加上各自平均差值得 0.34 和 0.42 秒。不同年份、计时方式和动作版本会带来误差。
+6. **估计**用于缺少首发记录的状态。双持辅助手枪取上述双持两项中点 0.38 秒。复合弓暂按完整拔出动作的 60% 解锁。两项均待实测，不能据此判断当前游戏帧级误差。
+
+### 分武器与状态
+
+战术列指弹匣仍有余弹，空仓列指剩余为零。逐发武器显示首轮耗时，后续每轮见下文。**解锁**从开始拔出目标武器算起。**从 R-99 切入**额外包含 0.30 秒收枪，R-99 自身的示例改用 R-301 作为起点。预热武器要再加预热时间才有首发，拉弓另需松开扳机。表内的星号标明采用历史、估算或特殊机制的装填项。
+
+| 编号 | 武器及状态 | 战术 | 空仓 | 收枪 | 完整拔枪 | 解锁 | 从 R-99 切入 | 解锁依据 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | [R-99 冲锋枪](https://apex-legends.ttkdb.com/en/weapons/r-99) | 1.80 | 2.45 | 0.30 | 0.35 | 0.17 | 0.72（R-301） | 旧测 |
+| 1 | [R-301 卡宾枪](https://apex-legends.ttkdb.com/en/weapons/r-301) | 2.40 | 3.20 | 0.55 | 0.60 | 0.29 | 0.59 | 旧测 |
+| 1 | [R-301 卡宾枪 · 单发](https://apex-legends.ttkdb.com/en/weapons/r-301) | 2.40 | 3.20 | 0.55 | 0.60 | 0.29 | 0.59 | 旧测 |
+| 2 | [和平捍卫者](https://apex-legends.ttkdb.com/en/weapons/peacekeeper) | 2.50 | 3.50 | 0.40 | 0.45 | 0.31 | 0.61 | 旧测 |
+| 3 | [辅助手枪](https://apex-legends.ttkdb.com/en/weapons/wingman) | 2.10 | 2.10 | 0.36 | 0.40 | 0.28 | 0.58 | 旧测 |
+| 3 | [辅助手枪 · 双持](https://apex-legends.ttkdb.com/en/weapons/wingman-akimbo) | 2.60 | 2.60 | 0.30 | 1.00 | 0.38 | 0.68 | 估计 |
+| 4 | [VK-47 平行步枪](https://apex-legends.ttkdb.com/en/weapons/flatline) | 2.40 | 3.10 | 0.55 | 0.60 | 0.30 | 0.60 | 旧测 |
+| 4 | [VK-47 平行步枪 · 单发](https://apex-legends.ttkdb.com/en/weapons/flatline) | 2.40 | 3.10 | 0.55 | 0.60 | 0.30 | 0.60 | 旧测 |
+| 5 | [哈沃克步枪](https://apex-legends.ttkdb.com/en/weapons/havoc) | 3.20 | 3.20 | 0.55 | 0.60 | 0.38 | 0.68 | 旧测 |
+| 6 | [赫姆洛克](https://apex-legends.ttkdb.com/en/weapons/hemlok) | 2.40 | 2.85 | 0.55 | 0.60 | 0.35 | 0.65 | 旧测 |
+| 6 | [赫姆洛克 · 单发](https://apex-legends.ttkdb.com/en/weapons/hemlok) | 2.40 | 2.85 | 0.55 | 0.60 | 0.35 | 0.65 | 旧测 |
+| 7 | [复仇女神](https://apex-legends.ttkdb.com/en/weapons/nemesis) | 2.70 | 3.00 | 0.55 | 0.60 | 0.57 | 0.87 | 旧测 |
+| 8 | [转换者](https://apex-legends.ttkdb.com/en/weapons/alternator) | 1.90 | 2.23 | 0.30 | 0.35 | 0.22 | 0.52 | 旧测 |
+| 8 | [转换者 · 双管](https://apex-legends.ttkdb.com/en/weapons/alternator-dual) | 1.90 | 2.23 | 0.30 | 0.35 | 0.22 | 0.52 | 旧测 |
+| 9 | [C.A.R. 冲锋枪](https://apex-legends.ttkdb.com/en/weapons/car) | 1.80＊ | 2.20＊ | 0.30 | 0.40 | 0.27 | 0.57 | 旧测 |
+| 10 | [猎兽冲锋枪](https://apex-legends.ttkdb.com/en/weapons/prowler) | 2.00 | 2.60 | 0.30 | 0.35 | 0.18 | 0.48 | 旧测 |
+| 11 | [电能冲锋枪](https://apex-legends.ttkdb.com/en/weapons/volt) | 2.00 | 2.50 | 0.40 | 0.40 | 0.40 | 0.70 | 旧测 |
+| 12 | [专注轻机枪](https://apex-legends.ttkdb.com/en/weapons/devotion) | 3.20 | 4.10 | 0.75 | 0.80 | 0.48 | 0.78 | 旧测 |
+| 13 | [L-STAR 能量机枪](https://apex-legends.ttkdb.com/en/weapons/l-star) | 自动冷却 | 2.45＊ | 0.75 | 0.80 | 0.46 | 0.76 | 旧测 |
+| 14 | [M600 喷火](https://apex-legends.ttkdb.com/en/weapons/spitfire) | 3.40 | 4.20 | 0.75 | 0.80 | 0.46 | 0.76 | 旧测 |
+| 15 | [暴走轻机枪](https://apex-legends.ttkdb.com/en/weapons/rampage) | 3.10 | 4.00 | 0.75 | 0.80 | 0.38 | 0.68 | 旧测 |
+| 15 | [暴走轻机枪 · 充能](https://apex-legends.ttkdb.com/en/weapons/rampage-energized) | 3.10 | 4.00 | 0.75 | 0.80 | 0.38 | 0.68 | 旧测 |
+| 16 | [G7 侦察枪](https://apex-legends.ttkdb.com/en/weapons/g7-scout) | 2.40 | 3.00 | 0.50 | 0.60 | 0.35 | 0.65 | 旧测 |
+| 17 | [三重式狙击枪](https://apex-legends.ttkdb.com/en/weapons/triple-take) | 2.60 | 3.40 | 0.55 | 0.65 | 0.36 | 0.66 | 旧测 |
+| 18 | [30-30 连发枪](https://apex-legends.ttkdb.com/en/weapons/30-30-repeater) | 0.33 | 0.75 | 0.50 | 0.60 | 0.42 | 0.72 | 旧测 |
+| 19 | [波塞克 2.0](https://apex-legends.ttkdb.com/en/weapons/bocek-max) | 搭箭＊ | 搭箭＊ | 0.50 | 1.00 | 0.60 | 0.90 | 估计 |
+| 19 | [波塞克 2.0 · 爆炸箭](https://apex-legends.ttkdb.com/en/weapons/bocek-energized) | 搭箭＊ | 搭箭＊ | 0.50 | 1.00 | 0.60 | 0.90 | 估计 |
+| 20 | [长弓精确步枪](https://apex-legends.ttkdb.com/en/weapons/longbow-dmr) | 2.66 | 3.66 | 0.60 | 0.70 | 0.43 | 0.73 | 旧测 |
+| 21 | [哨兵狙击步枪](https://apex-legends.ttkdb.com/en/weapons/sentinel) | 3.00 | 4.00 | 0.70 | 1.00 | 0.40 | 0.70 | 旧测 |
+| 21 | [哨兵狙击步枪 · 充能](https://apex-legends.ttkdb.com/en/weapons/sentinel-energized) | 3.00 | 4.00 | 0.70 | 1.00 | 0.40 | 0.70 | 旧测 |
+| 22 | [充能步枪](https://apex-legends.ttkdb.com/en/weapons/charge-rifle) | 3.50 | 4.60 | 0.50 | 0.80 | 0.48 | 0.78 | 旧测 |
+| 22 | [充能步枪 · 连射](https://apex-legends.ttkdb.com/en/weapons/charge-rifle-selectfire) | 3.50 | 4.60 | 0.50 | 0.80 | 0.48 | 0.78 | 旧测 |
+| 23 | [克雷贝尔 .50](https://apex-legends.ttkdb.com/en/weapons/kraber) | 3.20 | 4.30 | 0.80 | 1.20 | 0.59 | 0.89 | 旧测 |
+| 24 | [EVA-8 自动霰弹枪](https://apex-legends.ttkdb.com/en/weapons/eva-8) | 2.30 | 2.50 | 0.40 | 0.45 | 0.28 | 0.58 | 旧测 |
+| 25 | [敖犬霰弹枪](https://apex-legends.ttkdb.com/en/weapons/mastiff) | 0.90 | 1.60 | 0.60 | 0.50 | 0.32 | 0.62 | 比例 |
+| 26 | [莫桑比克 · 双持](https://apex-legends.ttkdb.com/en/weapons/mozambique-akimbo) | 1.84 | 2.16 | 0.30 | 1.00 | 0.34 | 0.64 | 差分 |
+| 26 | [莫桑比克 · 单持练习](https://apexlegends.wiki.gg/wiki/Mozambique) | 2.10＊ | 2.60＊ | 0.20 | 0.25 | 0.21 | 0.51 | 旧测 |
+| 27 | [P2020 手枪](https://apex-legends.ttkdb.com/en/weapons/p2020) | 1.25 | 1.25 | 0.18 | 0.225 | 0.20 | 0.50 | 旧测 |
+| 27 | [P2020 手枪 · 双持](https://apex-legends.ttkdb.com/en/weapons/p2020-akimbo) | 2.10 | 2.60 | 0.30 | 1.00 | 0.42 | 0.72 | 差分 |
+| 28 | [RE-45 连发枪](https://apex-legends.ttkdb.com/en/weapons/re-45-burst) | 1.90 | 2.30 | 0.27 | 0.315 | 0.28 | 0.58 | 旧测 |
+| 28 | [RE-45 连发枪 · 全自动练习](https://apex-legends.ttkdb.com/en/weapons/re-45) | 1.50 | 1.95 | 0.27 | 0.315 | 0.28 | 0.58 | 旧测 |
+
+### 装填和蓄力
+
+#### 弹匣与单发装填
+
+- **C.A.R.** 12 月 9 日官方只说明略微延长换弹，并延长捡枪后的首次启用时间。TTKDB 这两个换弹字段均为空。[旧版百科](https://apexlegends.wiki.gg/wiki/C.A.R._SMG)记录 1.70 / 2.10，训练暂各加 0.10，取 1.80 / 2.20。当前数值待复测。切回已捡起的武器不再重复首次检查。
+- **敖犬** 首枚战术 0.90，空仓 1.60，连续后续每枚按[武器百科注释](https://apexlegends.wiki.gg/wiki/Weapons)取 0.51。空仓装满 5 发合计 3.64。第 29 赛季中期[已移除双发装填](https://www.ea.com/games/apex-legends/apex-legends/news/overclocked-midseason-patch-notes)。有弹时可中断，保留已经入膛的数量。取消后下一次重新计首枚时间。
+- **30-30** 采用[第 30 赛季空投版说明](https://www.ea.com/games/apex-legends/apex-legends/news/marked-patch-notes)，已移除双发装填。每轮加 1 发，空仓首发 0.75，战术首发与连续后续为 0.33，6 发空仓补满 2.40 秒。开镜最多蓄力 0.25。独立射击周期 0.685，不将其叠加到装填时长。官方同时说明腰射为 7 枚散弹，单枚伤害 8，头部系数 1.25。早期[双发版](https://www.ea.com/inside-ea/news/hunted-patch-notes)仅供查阅历史变动。
+- **莫桑比克** 默认采用当前空投双持数据。单持练习参考[过往单持记录](https://apexlegends.wiki.gg/wiki/Mozambique_Shotgun)，首轮 2.10 / 2.60，收 0.20、拔 0.25、抬 0.25、放 0.20。RE-45 全自动也作为历史练习状态保留。
+
+#### 过热、拉弓与准备时间
+
+- **L-STAR** [EA 公布的散热计时](https://www.ea.com/able/news/ascension-patch-notes)为未过热时从接近满热至冷却 1.15 秒，过热后 2.45 秒。[Liquipedia 的时间表](https://liquipedia.net/apexlegends/L-STAR_EMG)也给出无枪托的 2.45。[Cipher](https://www.ea.com/games/apex-legends/apex-legends/news/cipher-patch-notes)调成基础连续 22 发后过热，取消 Redline。普通停火只能散热，满热触发更换镜片。训练暂保留 0.28 秒的起冷延迟估计。TTKDB 的通用换弹字段写 3.26 / 3.26，缺乏该数值对应现行过热锁定的依据。背包补给的 18 秒也单独计算。
+- **复合弓** 每次只搭一箭。[官方机制](https://www.ea.com/games/apex-legends/apex-legends/news/prodigy-patch-notes)为独立箭储备，破片手雷用于爆炸箭。TTKDB 通用换弹列 2.15 / 3.00 不用作两箭之间的硬锁。弓弦从开始拉至满蓄力用 0.45，松扳机出箭，重新搭箭沿用 0.16 的训练估值。数据库的 0.45 下一箭准备时间与 0.45 蓄力描述有重叠，不能再串联出额外的 0.45。旧版[活动说明](https://www.ea.com/games/apex-legends/apex-legends/news/wild-iron-event)曾写 0.35，后续[第 28 赛季补丁](https://www.ea.com/games/apex-legends/apex-legends/news/breach-patch-notes)和[开发者日志](https://www.ea.com/games/apex-legends/apex-legends/news/28-0-designers-notes)对变化方向表述相反。本表以更新的双页面数值作为练习基准。
+- **一次性充能** 暴走 3.70，哨兵 5.00，爆炸箭 2.50。`prime` 用于主动进入充能状态，已充能的武器重新切入时不重复计算。单发后重新上膛的 `cycle` 分别为和平捍卫者 1.10、哨兵 1.60 或 1.28、克雷贝尔 1.60。已按射速实现的间隔无需再次相加。
+- **冷启动** 哈沃克 0.42，充能步枪 0.85 或 0.30，RE-45 连发版 0.40。以 R-99 切充能步枪常规模式为例，0.78 接受扳机，持续按住至 1.63 左右完成首次充能。专注的 1.50 表示进入最大射速所需时间，第一发无需等待整个升速段。
+
+### 对照与复测
+
+`handlingFor(w)` 读取状态，`reloadTiming(w, ammo, continued)` 只规划下一轮装填，返回 `kind`、`duration` 和 `add`。应传入含真实弹匣容量的武器对象。仅在同次连续装填且上一轮已入弹时传入 `continued=true`。弹匣满或热量未满时请求更换镜片，均返回零。武器的弹匣等级和枪托等级独立，弹匣升级不会自动缩短切枪时间。
+
+参数表已对照 37 个 TTKDB 武器页面，比对 316 项数值。覆盖 41 种状态之间的 1,681 种有序组合，并遍历四档弹匣与余弹状态，共 3,016 次装填检查。以上验证参数一致性和计算边界。当前版本实际帧点仍需同设置录像验证。
+
+复测时记录按下换枪、准星变更、首发弹数减少和画面动作结束四个时点，先在无枪托、无加速状态下做三次，再分别改变两把枪的枪托等级。标注帧率、版本与模式。有预热的武器另测静止预热耗时。优先核查 C.A.R. 两种装填、双持三种拔枪、复合弓搭箭以及敖犬可开火时间。
 
 ## 2.5 设置、瞄具与音频依据
 
@@ -235,6 +383,5 @@ freely, subject to the following restrictions:
 
 ## 美术和代码许可
 
-- 训练人体使用 Quaternius 的 [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters) 免费 Standard 版中两份基础几何，作者标明 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。从 [CanvasPro 的同名素材目录](https://github.com/olccamy/CanvasPro/tree/master/assets/characters/quaternius/universal-base)核对 glTF 与二进制文件，仅取几何和骨骼。`figure.js` 合并手指等关节，量化顶点、法线、权重和索引。训练服、护甲、遮面头盔、动作、命中胶囊、武器外形和场地在训练器中制作。未引入游戏角色、模型、材质或语音。
-- 用于复核的 Git blob 标识如下。女性基模 glTF 为 `804aa3d3bbbd1977d31ec25c7dbf9a00705be49d`，bin 为 `6e6507c85a4993e97d31f187b4d0715af300400d`。男性基模 glTF 为 `7e4b5b57dca66cced9127b25a6f111a0919da00a`，bin 为 `54309de6c6ccad823a8ced11056f4013b197b1c6`。
+- `rig.js` 按关节位置构建三种体型、三套外观和独立动作。`foundry.js` 分别构建 29 件离线练习器材。`hardware.js` 负责手套、瞄具和握点，`actions.js` 按装填节点、射击间隔和收放时间驱动活动部件。用户提供的画面用作部分配色、构图和节奏参照。素材中不含对照录像和游戏资源。外观变化不改变命中体积。
 - [Three.js r180](https://github.com/mrdoob/three.js/tree/r180) 的两个模块按 [MIT 许可](THREE-LICENSE.txt)分发。WebView2 适用随包附带的 Microsoft 许可。Apex Legends 及武器名称用于说明对照关系。脉场为独立训练工具，与 EA、Respawn 及上述资料站无隶属关系。

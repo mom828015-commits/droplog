@@ -330,6 +330,9 @@
   for(let i=0;i<415;i++)h.advance(.01,u);
   for(let i=0;i<28;i++)h.advance(.01,{...u,shoot:true});
   log('hits '+h.stats.hits+' flashes '+h.fx.length);
+  const groupNow=a.workshop.book.get(h.weapon);
+  ok(groupNow?.rows.length>1&&groupNow.rows[0].points.length>0,'drill records actual local launch group');
+  ok(arena.viewModel.cache.has(h.slots[1]*2),'second slot already prepared before play');
   h.c.toggle=1;h.adsOn=true;
   ok(h.stats.hits>0,'ADS target contacts');
   await shot('sight');
@@ -405,6 +408,49 @@
   go(B.lt);go(B.rt);ok(a.workshop.t.magLevel===0&&a.workshop.t.barrel===0,'unsupported attachments unchanged');
   go(B.b);cmd('tab:4');a.set('standardOptic',0);
   cmd('tab:6');cmd('armory');cmd('bench:gun:1');cmd('bench:lens:9');go(B.lt);go(B.rt);
+  const checkCfg=JSON.stringify(a.workshop.t);
+  go(B.rs);await wait(92);
+  const checker=a.workshop.meter;
+  ok(checker&&checker.page===0&&q('#wallBoard').width>0&&q('#prClock').textContent.includes('/'),'range desk on stick press');
+  if(checker.recent===2)go(B.x);
+  ok(checker.group.rows.length===checker.w.capacity,'reference contains every round');
+  const lastRound=checker.cursor;
+  go(B.left);ok(checker.cursor===lastRound-1,'back one round');go(B.right);
+  go(B.x);ok(checker.recent===1&&checker.group.rows.length>0,'deterministic spread sample');
+  const oldRange=checker.distance;go(B.up);ok(checker.distance>oldRange,'board distance step');
+  go(B.y);ok(checker.tempo===1,'cycle speed');go(B.a);
+  await wait(145);ok(checker.playing&&checker.time>0,'group playback advances');go(B.a);
+  ok(!checker.playing,'pause group');await shot('proofWall');
+  go(B.rb);go(B.right);go(B.up);ok(checker.page===1&&q('#prHeading').textContent.includes('平射'),'flight view');
+  await shot('proofFlight');
+  go(B.rb);go(B.up);go(B.up);go(B.up);go(B.right);
+  ok(checker.page===2&&checker.time>0&&q('#prData').textContent.includes('装填耗时'),'seek reload action');
+  await shot('proofAction');
+  go(B.x);go(B.up);
+  ok(checker.sequence.swap.readyAt>0&&q('#prData').textContent.includes('可开火'),'switch ready clock');
+  const camera=q('#prPosition');camera.value=camera.max;camera.dispatchEvent(new Event('input',{bubbles:true}));
+  ok(Math.abs(checker.time-checker.total)<.001,'action slider seeks last frame');
+  go(B.rb);ok(checker.page===3&&q('.crossing'),'tracking comparison route');go(B.y);go(B.left);
+  go(B.a);ok(a.view()==='armory'&&!a.g(),'pair requires a controller before leaving the desk');
+  a.link(device);ok(await waitFor(()=>q('#deviceStatus').classList.contains('ok')),'paired trial controller attached');
+  const initialScores=a.history().length;
+  ok(checker.rangeIndex===0&&!checker.ads,'5m hip trial');go(B.a);
+  for(let i=0;i<2;i++){
+   const sample=a.g();ok(sample.study?.index===i&&sample.c.targetComp===i&&sample.base===5,'trial order '+i);
+   a.forcePlay();await waitFor(()=>a.view()==='run');
+   const u=a.play({...a.blank(),source:'XInput',rx:.28,rt:1},sample.c,new Set(),new Set());
+   for(let n=0;n<1230&&!sample.done;n++){
+    u.st.x=Math.cos(sample.time*6)*.24;sample.advance(.01,u);
+   }
+   ok(!sample.stats.shots&&!sample.mx&&sample.done,'read-only tracking exercise '+i);
+   ok(await waitFor(()=>a.g()!==sample),'trial transition '+i);
+  }
+  ok(checker.report?.length===2&&checker.report.every(r=>r.valid)&&q('.prPair'),'comparable local trials');
+  ok(checker.order===1&&a.history().length===initialScores&&JSON.stringify(a.workshop.t)===checkCfg,'interleaved order, scores and equipment unchanged');
+  await shot('proofCompare');go(B.a);ok(a.g().study.withAssist,'new trial order reversed');cmd('pause');
+  ok(a.view()==='armory'&&checker.report?.length===2,'aborted trial preserves previous comparison');
+  go(B.b);ok(!a.workshop.meter&&q('#turntable')&&JSON.stringify(a.workshop.t)===checkCfg,'return without selecting or changing equipment');
+  a.link({});await wait(110);
   const rotation=a.workshop.angle;
   a.workshop.refresh(.16,.02);ok(a.workshop.angle===rotation,'stick drift does not rotate model');
   a.workshop.refresh(.72,.02);ok(a.workshop.angle>rotation,'right stick rotates model');
@@ -536,7 +582,7 @@
    seen.add(trial.weapon.id);
    if(trial.weapon.alt){
     trial.switchMode();subs.add(trial.weapon.id);
-    if(!await waitFor(()=>arena.viewModel.current.length===1+Number(trial.weapon.dual)&&!trial.swapping,2100))throw Error('variant '+n);
+    if(!await waitFor(()=>arena.viewModel.current.length===1+Number(trial.weapon.dual)&&!trial.swapping,2100+1000*trial.weapon.handling.prime))throw Error('variant '+n);
    }
    if(n===19){a.link({...device,buttons:B.rt|B.lt});await wait(410);await shot('bow');a.link(device)}
    cmd('pause');cmd('home');

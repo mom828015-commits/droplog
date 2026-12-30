@@ -1,6 +1,8 @@
+import {swapTiming,reloadTiming,markers,feedEvents} from './handling.js';
+import {resetImpulse,steer,effectivePan,impulse,impulseStep,intervalAt} from './dynamics.js';
 import {clamp,mix,rad,deg,turnRate,syncConfig} from './controls.js';
 import {compatible,zoomSwap,OpticDrive} from './sights.js';
-import {weapons,weaponFor,trajectory,arrowDrop,recoilStep,sprayCone,spreadOffset,damage} from './armory.js';
+import {weapons,weaponFor,trajectory,travelFactor,gravityDrop,arrowDrop,recoilStep,sprayCone,spreadOffset,damage,projectileRadius,spreadStep} from './armory.js';
 import {allocate,place,ray} from './anatomy.js';
 import {findContact,assistStep} from './contact.js';
 import {startSession,practiceMove,stepTarget,observe,blocked,recordFire,recordHit} from './mastery.js';
@@ -38,7 +40,9 @@ export class Drill {
   this.slotOptics=[this.c.optic,c.backupOptic];this.slotAlt=[this.c.alt,c.backupAlt];
   this.spec=weaponFor(this.c);
   this.lens=new OpticDrive(this.c);this.adsHold=0;this.stickX=0;this.stickY=0;this.eyeSpeed=0;this.spin=0;this.power=0;
-  this.savedEnergy=0;this.cool=0;this.loadHold=0;this.swapTotal=1;this.loadTotal=1;
+  this.savedEnergy=0;this.cool=0;this.swapView=null;this.loadState=null;
+  this.accuracy=0;this.walkBloom=0;this.shotSerial=0;
+  this.slotState=[null,null];this.burstQueue=0;this.loadHold=0;this.swapTotal=1;this.loadTotal=1;
   this.slow=0;this.helpTime=0;this.turnHelp=0;this.tipHelp=0;this.helpArc=0;this.influence=0;this.meleeTime=0;
   this.fullTime=0;this.relativeSpeed=0;this.followGain=0;
   this.clearTrigger();
@@ -50,7 +54,7 @@ export class Drill {
   this.yaw=0;this.pitch=-.015;this.mx=0;this.mz=0;this.my=0;this.vx=0;this.vy=0;this.vz=0;
   this.eye=1.62;this.crouch=0;this.duckOn=false;this.sliding=0;this.slideReady=0;this.grounded=true;this.sprintOn=false;
   this.zoom=0;this.adsOn=false;this.reload=0;this.swapping=0;this.nextShot=0;this.lastShot=-3;this.hold=0;this.series=0;
-  this.recoilX=0;this.recoilY=0;this.punch=0;this.walk=0;this.bloom=0;this.speedNow=0;this.buffer=0;this.spent=0;
+  resetImpulse(this);this.walk=0;this.bloom=0;this.speedNow=0;this.buffer=0;this.spent=0;
   this.rounds=weapons.map(w=>w.capacity);
   this.rounds[this.gun]=this.weapon.capacity;
   this.rounds[this.slots[1]]=weaponFor(c,this.slots[1],c.backupAlt).capacity;
@@ -96,7 +100,7 @@ export class Drill {
    place(b,this.mx,this.mz,dt);return;
   }
   if(this.pace){
-   const p=paceAt(this.time,this.pace);
+   const p=this.study?this.study.path(this.time,this.pace):paceAt(this.time,this.pace);
    b.x=p.x;b.vx=p.vx;b.phase+=Math.abs(b.vx)*dt*2.43;
    place(b,this.mx,this.mz,dt);return;
   }
@@ -207,6 +211,8 @@ export class Drill {
   this.yaw=normal(this.yaw+hx*dt);this.pitch=clamp(before+hy*dt,-1.49,1.49);
   if(this.lesson){this.motionX=hx*dt;this.motionY=this.pitch-before}
   this.spin=Math.hypot(hx,hy)*deg;
+  steer(this,hx*dt,this.pitch-before);
+  effectivePan(this,hx*deg+this.panInput,dt);
   if(this.trial)this.trialStep(st,edge,hx*deg,dt);
   if(ct){
    this.stats.active+=dt;if(ct.on)this.stats.track+=dt;
@@ -218,29 +224,52 @@ export class Drill {
  }
  get overheat(){return this.weapon.action==='heat'}
  clearTrigger(){
-  this.buffer=0;this.burstLeft=0;this.wind=0;this.charge=0;this.drawing=false;this.pending=false;this.shotHeld=false;
+  this.buffer=0;this.burstQueue=0;this.burstLeft=0;this.wind=0;this.charge=0;this.drawing=false;this.pending=false;this.shotHeld=false;
  }
  setupGun(){
   const c=this.c;c.weapon=this.gun;c.alt=this.slotAlt[this.slot];c.optic=compatible(c,this.slotOptics[this.slot]);
   this.optic=c.optic;this.slotOptics[this.slot]=this.optic;syncConfig(c);this.lens.reset(c);
   this.spec=weaponFor(c);this.rounds[this.gun]=Math.min(this.ammo,this.weapon.capacity);
   this.clearTrigger();this.adsHold=0;this.series=0;this.power=0;this.savedEnergy=0;
-  this.bloom=0;this.lastShot=-5;this.nextShot=0;
+  this.bloom=0;this.accuracy=0;this.zoom=0;this.lastShot=-5;this.nextShot=0;this.cool=0;
+  this.loadState=null;this.swapView=null;resetImpulse(this);
  }
- startReload(){
+ startReload(continued=false){
   const w=this.weapon;
-  if(this.reload>0||this.swapping>0||this.ammo>=w.capacity||this.meleeTime>0)return;
-  if(this.overheat&&this.ammo>0)return;
-  this.loadTotal=this.reload=w.manual?.16:this.overheat?2.2:this.ammo?w.load:w.empty;
-  this.clearTrigger();this.fx.push({kind:'load',shell:w.shell,heat:this.overheat});
+  if(this.reload>0||this.swapping>0||this.meleeTime>0)return;
+  const plan=reloadTiming(w,this.ammo,continued);
+  if(plan.duration<=0)return;
+  this.loadState={...plan,continued,empty:!this.ammo,ammo:this.ammo,at:this.time,gun:this.gun};
+  const state=this.loadState;
+  state.beats=markers(w,state);state.cues=feedEvents(w,state);state.index=0;
+  this.loadTotal=this.reload=plan.duration;
+  this.clearTrigger();this.fx.push({kind:'load',shell:w.shell,heat:this.overheat,gun:this.gun,empty:!this.ammo,continued});
  }
  swap(){
   if(this.swapping>0||this.meleeTime>0)return;
   this.slotOptics[this.slot]=this.optic;
-  const lower=this.weapon.holster;
+  const old=this.weapon,from={gun:this.gun,weapon:old,optic:this.optic,ammo:this.ammo,zoom:this.zoom,walk:this.walk,overheat:this.overheat,savedEnergy:this.savedEnergy,wind:this.wind,
+   loadState:this.loadState,reload:this.reload,loadTotal:this.loadTotal,fireTime:this.lastShot,hand:this.lastHand};
+  this.slotState[this.slot]={energy:this.savedEnergy,cool:this.cool,lastShot:this.lastShot,nextShot:this.nextShot,at:this.time,wind:this.wind};
   this.slot=1-this.slot;this.gun=this.slots[this.slot];this.reload=0;this.adsOn=false;
-  this.setupGun();this.swapTotal=this.swapping=(lower+this.weapon.raiseTime)*.54;
-  this.fx.push({kind:'swap'});
+  this.setupGun();
+  const state=this.slotState[this.slot],w=this.weapon;
+  if(state){
+   const age=this.time-state.at;
+   if(w.id==='nemesis')this.lastShot=state.lastShot;
+   this.savedEnergy=Math.max(0,state.energy-.15*Math.min(age,Math.max(0,this.time-state.lastShot-5)));
+   this.nextShot=Math.max(0,state.nextShot);this.wind=Math.max(0,state.wind-age*1.5);
+   if(this.overheat&&this.ammo>0){
+    const elapsed=Math.max(0,Math.min(age,this.time-state.lastShot-w.handling.coolDelay));
+    const cooled=state.cool+elapsed*w.capacity/w.handling.cool;
+    this.rounds[this.gun]=Math.min(w.capacity,this.ammo+Math.floor(cooled));
+    this.cool=this.ammo===w.capacity?0:cooled%1;
+   }
+  }
+  const timing=swapTiming(old,w);
+  this.swapTotal=this.swapping=timing.readyAt;
+  this.swapView={...timing,from,at:this.time,end:this.time+Math.max(timing.total,timing.readyAt)};
+  this.fx.push({kind:'swap',from:old.gun,gun:this.gun});
  }
  switchOptic(){
   const op=zoomSwap[this.optic];
@@ -254,11 +283,13 @@ export class Drill {
   this.slotAlt[this.slot]=1-this.slotAlt[this.slot];
   this.setupGun();
   this.rounds[this.gun]=Math.round(ratio*this.weapon.capacity);
-  this.swapTotal=this.swapping=.255;this.fx.push({kind:'swap'});
+  this.swapTotal=this.swapping=this.weapon.handling.prime||.255;
+  this.swapView={mode:true,at:this.time,end:this.time+this.swapping,total:this.swapping};
+  this.fx.push({kind:'swap',gun:this.gun});
  }
  melee(u){
   if(this.meleeTime||this.swapping)return;
-  this.meleeTime=.52;this.meleeDid=false;this.adsOn=false;this.reload=0;this.clearTrigger();
+  this.meleeTime=.52;this.meleeDid=false;this.adsOn=false;this.reload=0;this.loadState=null;this.swapView=null;this.clearTrigger();
   this.meleeGuide=!!(u.hasPad&&this.c.meleeComp&&!u.pointer);
   this.fx.push({kind:'punch'});
  }
@@ -279,20 +310,34 @@ export class Drill {
  prepare(dt,u,adsOn){
   const w=this.weapon,id=w.id;
   if(this.reload>0){
-   if(w.shell&&this.ammo>0&&(u.tap||u.shoot)){this.reload=0}
+   if(w.shell&&this.ammo>0&&(u.tap||u.shoot)){this.reload=0;this.loadState=null}
    else{
-    this.reload=Math.max(0,this.reload-dt);
+    this.reload=this.reload<=dt+1e-9?0:this.reload-dt;
+    const load=this.loadState;
+    if(load?.cues){
+     const phase=1-this.reload/this.loadTotal;
+     while(load.index<load.cues.length&&load.cues[load.index][0]<=phase+1e-8){
+      const [,cue,hand]=load.cues[load.index++];
+      this.fx.push({kind:'mechanism',cue,hand,dual:w.dual,gun:this.gun});
+     }
+    }
     if(!this.reload){
-     this.rounds[this.gun]=w.shell?Math.min(w.capacity,this.ammo+(id==='30-30'?2:1)):w.capacity;
+     this.rounds[this.gun]=Math.min(w.capacity,this.ammo+(this.loadState?.add??w.capacity));
+     this.loadState=null;this.cool=0;
      this.series=0;this.bloom=0;this.fx.push({kind:'ready',shell:w.shell});
-     if(w.shell&&this.ammo<w.capacity&&!u.shoot)this.startReload();
+     if(w.shell&&this.ammo<w.capacity&&!u.shoot)this.startReload(true);
     }
    }
   }
-  this.swapping=Math.max(0,this.swapping-dt);
-  if(this.overheat&&this.ammo&&this.ammo<w.capacity&&this.time-this.lastShot>.28){
-   this.cool+=dt*w.capacity/1.62;
-   if(this.cool>=1){this.rounds[this.gun]=Math.min(w.capacity,this.ammo+Math.floor(this.cool));this.cool%=1}
+  this.swapping=this.swapping<=dt+1e-9?0:this.swapping-dt;
+  const view=this.swapView;
+  if(view?.from&&!view.drawn&&this.time>=view.at+view.holster-1e-9){
+   view.drawn=true;this.fx.push({kind:'mechanism',cue:'draw',gun:this.gun});
+  }
+  if(view&&this.time>=view.end-1e-9)this.swapView=null;
+  if(this.overheat&&this.ammo&&this.ammo<w.capacity&&this.time-this.lastShot>w.handling.coolDelay){
+   this.cool+=dt*w.capacity/w.handling.cool;
+   if(this.cool>=1){this.rounds[this.gun]=Math.min(w.capacity,this.ammo+Math.floor(this.cool));this.cool=this.ammo===w.capacity?0:this.cool%1}
   }
   if(!this.ammo&&!this.reload&&!this.swapping&&(this.c.autoReload||w.manual||this.overheat))this.startReload();
   const up=adsOn&&!this.reload&&!this.swapping&&!this.meleeTime;
@@ -300,23 +345,31 @@ export class Drill {
   if(id==='30-30'||id==='peacekeeper'||id==='triple-take'){
    this.power=up&&this.zoom>.82&&this.time-this.lastShot>.095?Math.min(1,this.power+dt/(id==='30-30'?.25:id==='peacekeeper'?.9:.75)):0;
   }
-  if(this.time-this.lastShot>w.settle)this.bloom=Math.max(0,this.bloom-dt*w.recovery);
-  if(this.time-this.lastShot>1.5)this.savedEnergy=Math.max(0,this.savedEnergy-dt*.155);
+  spreadStep(this,dt);
+  if(this.time-this.lastShot>5)this.savedEnergy=Math.max(0,this.savedEnergy-.15*Math.min(dt,this.time-this.lastShot-5));
  }
  shootTick(u,step,once=true){
-  const w=this.weapon,pressed=this.buffer>0,held=u.shoot||pressed;
+  const w=this.weapon,pressed=this.buffer>0,queued=this.burstQueue>0,held=u.shoot||pressed||queued;
+  this.burstQueue=Math.max(0,this.burstQueue-step);
   this.buffer=Math.max(0,this.buffer-step);
   if(this.meleeTime||this.swapping||this.reload||!this.ammo){
    if(once&&!this.ammo&&u.tap&&!this.reload&&!this.swapping&&!this.meleeTime)this.fx.push({kind:'dry'});
    this.shotHeld=false;return;
   }
-  if(w.action==='wind')this.wind=clamp(this.wind+(held?step:-step*1.7)/1.08,0,1);
+  if(w.action==='wind'){
+   if(!held)this.wind=Math.max(0,this.wind-step*1.7/w.handling.ramp);
+   else if(this.shotHeld)this.wind=Math.min(1,this.wind+step/w.handling.ramp);
+   this.shotHeld=held;
+  }
   if(w.action==='spin'||w.action==='charge'||w.id==='re-45'&&w.charge){
    if(!held&&!this.burstLeft)this.charge=Math.max(0,this.charge-step*(w.action==='spin'?3:1.7));
-   else if(this.time>=this.nextShot||w.action==='spin')this.charge=Math.min(1,this.charge+step/Math.max(.02,w.charge));
+   else{
+    const live=w.action==='charge'?Math.min(step,Math.max(0,this.time-this.nextShot)):step;
+    this.charge=Math.min(1,this.charge+live/Math.max(.02,w.charge));
+   }
   }
   if(w.manual){
-   if(this.time<this.nextShot)return;
+   if(this.time+1e-9<this.nextShot)return;
    if(held){this.drawing=true;this.charge=Math.min(1,this.charge+step/w.charge)}
    else if(this.drawing){this.drawing=false;this.fire(this.charge);this.charge=0}
    return;
@@ -326,7 +379,7 @@ export class Drill {
    if(!this.burstLeft){
     if(w.id==='re-45'&&w.charge&&this.charge<.99999)return;
     if(!held)return;
-    this.burstLeft=Math.min(w.burst,this.ammo);
+    this.burstLeft=Math.min(w.burst,this.ammo);this.burstQueue=0;
    }
    this.burstLeft--;
   }else if(w.semi?!pressed:!held)return;
@@ -339,38 +392,37 @@ export class Drill {
   if(!this.ammo)return;
   let dt=this.time-this.lastShot;
   if(dt>Math.max(.36,w.interval*1.65,w.delay+.24))this.series=0;
-  const rollover=this.time-this.nextShot<.0043?Math.max(0,this.time-this.nextShot):0;
+
   const used=Math.min(this.ammo,w.consume);
   this.rounds[g]-=used;this.series++;this.lastShot=this.time;this.buffer=0;
-  if(w.id==='nemesis'&&!this.burstLeft)this.savedEnergy=clamp(this.savedEnergy+.17,0,1);
-  const gap=w.action==='wind'?60/(300+600*this.wind):w.burst>1&&!this.burstLeft?(w.id==='nemesis'?mix(.31,.18,this.savedEnergy):w.delay):w.manual?.16:w.action==='charge'?Math.max(.02,w.interval-w.charge):w.interval;
-  this.nextShot=this.time+gap-rollover;
+  if(w.id==='nemesis'&&!this.burstLeft)this.savedEnergy=clamp(this.savedEnergy+.165,0,1);
+  const gap=intervalAt(w,this.wind,this.burstLeft,this.savedEnergy);
+  this.nextShot=this.time+gap;
   stats.shots++;if(w.semi)stats.taps++;
   const pellets=w.id==='30-30'&&this.zoom<.44?7:w.consume===2?used:w.pellets;
-  const round={hit:false,id:stats.shots,left:pellets},cone=sprayCone(w,this);
+  const round={hit:false,id:stats.shots,left:pellets,series:this.series,gun:g,at:this.time},cone=sprayCone(w,this);
   if(this.lesson)recordFire(this,round);
   const angle=this.random()*Math.PI*2,scale=Math.sqrt(this.random())*cone;
   const pattern=pellets>1;
   const error=pattern?(w.id==='30-30'?.36:.08):1;
   const scatter=c.scatter?[0,0]:[Math.cos(angle)*scale*error,Math.sin(angle)*scale*error];
-  const traj=trajectory(w,1,power);
+  const traj=trajectory(w,0,power);
+  const start=this.shots.length;
   for(let i=0;i<pellets;i++){
    const [ox,oy]=spreadOffset(w,i,this,cone,power,scatter),yaw=this.yaw+ox*rad,pitch=this.pitch+oy*rad;
    const horiz=traj.v*Math.cos(pitch);
-   this.shots.push({round,g,w,power,pellets,sx:this.mx,sy:this.eye,sz:this.mz,x:this.mx,y:this.eye,z:this.mz,vx:horiz*Math.sin(yaw),vy:traj.v*Math.sin(pitch),vz:-horiz*Math.cos(yaw),gravity:traj.gravity,age:0});
+   this.shots.push({round,g,w,power,pellets,sx:this.mx,sy:this.eye,sz:this.mz,x:this.mx,y:this.eye,z:this.mz,vx:horiz*Math.sin(yaw),vy:traj.v*Math.sin(pitch),vz:-horiz*Math.cos(yaw),gravity:traj.gravity,rate:traj.rate,age:0});
    stats.bullets++;
   }
-  this.punch=1;
+  if(this.onLaunch)this.onLaunch(w,round,start);
+  this.shotSerial++;
   const idx=!this.grounded?2:this.crouch>.52?1:0;
   this.bloom=Math.min(w.maximum[idx],this.bloom+w.increase[idx]);
-  const kick=recoilStep(w,this.series-1,c,c.scatter?null:()=>this.random(),this.spin,this.crouch);
-  let xk=kick.x*rad,yk=kick.y*rad;
-  const at=clamp(this.pitch+yk,-1.49,1.49);
-  yk=at-this.pitch;
-  this.recoilY+=yk;this.recoilX+=xk;
-  this.yaw=normal(this.yaw+xk);this.pitch=at;
+  const kick=recoilStep(w,this.series-1,c,c.scatter?null:()=>this.random(),this.pan,this.crouch);
+  const hand=w.dual?(this.series-1)%2:0;
+  impulse(this,w,gap,kick,hand);
   this.power=0;
-  this.fx.push({kind:'fire',gain:w.noise,gun:g,hand:w.dual?stats.shots%2:0,at:this.time,interval:gap,
+  this.fx.push({kind:'fire',gain:w.noise,gun:g,hand,at:this.time,interval:gap,
    dual:w.dual,alt:w.variant,ammo:this.ammo,low:w.capacity>6&&this.ammo<=Math.ceil(w.capacity*.2),
    first:this.series===1,cycle:w.id==='sentinel'||w.id==='kraber'?1:w.id==='peacekeeper'?2:0});
   if(this.ammo===0&&(c.autoReload||w.manual||this.overheat))this.startReload();
@@ -404,16 +456,21 @@ export class Drill {
   for(let i=this.shots.length-1;i>=0;i--){
    const q=this.shots[i],lx=q.x,ly=q.y,lz=q.z;
    q.age+=dt;
-   q.x+=q.vx*dt;q.z+=q.vz*dt;
-   if(q.w.manual)q.y=q.sy+q.vy*q.age-arrowDrop(q.age,q.power);
-   else {q.y+=q.vy*dt-.5*q.gravity*dt*dt;q.vy-=q.gravity*dt}
+   // Keep the launch vector immutable. Integrate from the muzzle on every
+   // sample, so a frame split at a firing boundary cannot change the drop.
+   const along=travelFactor(q.age,q.rate);
+   q.x=q.sx+q.vx*along;q.z=q.sz+q.vz*along;
+   q.y=q.sy+q.vy*along-(q.w.manual?arrowDrop(q.age,q.power):gravityDrop(q.age,q.gravity,q.rate,along));
    let remove=false,closest=Infinity,body=null,zone=0;
    const x=q.x-lx,y=q.y-ly,z=q.z-lz,L=Math.hypot(x,y,z);
    if(this.lesson?.cover&&blocked(lx,ly,lz,q.x,q.y,q.z))remove=true;
    if(!remove&&L>1e-9){
     for(const b of this.targets){
      if(!b.live||Math.min(lz,q.z)>b.z+1.06||Math.max(lz,q.z)<b.z-1.06)continue;
-     const r=ray(b,lx,ly,lz,x/L,y/L,z/L,L);
+     // Estimate age at the target plane, not the end of a low-FPS step.
+      const tau=Math.abs(z)>1e-7?clamp((b.z-lz)/z,0,1):.5;
+      const width=projectileRadius(q.w,q.age-dt*(1-tau));
+      const r=ray(b,lx,ly,lz,x/L,y/L,z/L,L,width);
      if(r&&r.t<closest){closest=r.t;body=b;zone=r.zone}
     }
     if(body){
@@ -440,49 +497,85 @@ export class Drill {
   this.impacts.push({t:this.time,x,y,hit});
   if(this.impacts.length>48)this.impacts.shift();
  }
+ // After the buzzer, only projectiles that already left the muzzle can score.
+ // Do not sample buffers, fire, reload, swap or move the camera in this phase.
+ finishFlight(dt){
+  this.left=0;
+  while(dt>1e-9&&this.shots.length){
+   const step=Math.min(1/240,dt);
+   this.completing+=step;this.time+=step;this.bullets(step);dt-=step;
+  }
+  if(!this.shots.length)this.done=true;
+ }
  advance(dt,u){
   if(this.done||dt<=0)return;
+  if(this.duration>0&&this.time>=this.duration-1e-9){
+   this.finishFlight(Math.min(.067,dt));return;
+  }
+  if(this.study)u=this.study.filter(u);
   if(u.adsTap&&this.c.toggle)this.adsOn=!this.adsOn;
-  const dry=this.lesson&&!this.lesson.liveFire;
+  const dry=this.study||this.lesson&&!this.lesson.liveFire;
   if(!this.trial&&!dry){
    if(u.swap&&!this.lesson)this.swap();
    if(u.switchMode&&!this.lesson)this.switchMode();
    if(u.melee&&!this.lesson)this.melee(u);
    if(this.c.modeTap&&u.reloadHold){this.loadHold+=dt;if(this.loadHold>.26)this.startReload()}else{this.loadHold=0;if(!this.c.modeTap&&u.reload)this.startReload()}
-   if(u.tap)this.buffer=this.weapon.burst>1?.165:.09;
+   if(u.tap){
+    const w=this.weapon;
+    if(w.burst>1&&this.burstLeft>0&&!this.swapping&&!this.reload)
+     this.burstQueue=Math.max(.16,this.nextShot-this.time+(this.burstLeft-1)*w.interval+w.delay+.035);
+    else this.buffer=w.burst>1?.165:.09;
+   }
   }
   const up=!this.lesson?.trial&&(this.c.toggle?this.adsOn:u.aim);
   if(u.zoomTap&&!this.lesson&&(this.zoom>.32||up))this.switchOptic();
+  this.panInput=0;
   if(u.pointer&&!this.trial){
    const m=.00148*this.c.mouse*.01*mix(1,this.c.mouseAds*.01,this.zoom)/this.lens.ratio(this.zoom);
-   this.yaw=normal(this.yaw+u.pointer.x*m);this.pitch=clamp(this.pitch-u.pointer.y*m*(this.c.mouseInvert?-1:1),-1.49,1.49);
+   const px=u.pointer.x*m,before=this.pitch;
+   this.yaw=normal(this.yaw+px);this.pitch=clamp(before-u.pointer.y*m*(this.c.mouseInvert?-1:1),-1.49,1.49);
+   this.panInput=px*deg/Math.max(.0001,dt);steer(this,px,this.pitch-before);
   }
-  const count=Math.max(1,Math.ceil(Math.min(.067,dt)*240)),step=Math.min(.067,dt)/count;
-  for(let i=0;i<count;i++){
-   this.time+=step;
-   if(this.duration>0&&this.time>=this.duration){
-    this.left=0;this.completing+=step;this.bullets(step);
-    if(this.shots.length===0||this.completing>1.4)this.done=true;
-    continue;
+  // Process the sampled trigger at the start of the frame. A projectile
+  // launched now only experiences recoil from previous discharges.
+  if(!this.trial&&!dry&&(u.shoot||this.buffer>0||this.drawing)&&!this.reload&&!this.swapping&&!this.meleeTime&&this.ammo)
+   this.shootTick(u,0,true);
+  const elapsed=Math.min(.067,dt),quantum=elapsed/Math.max(1,Math.ceil(elapsed*240));
+  let remaining=elapsed;
+  for(let i=0;remaining>1e-9;i++){
+   let step=Math.min(quantum,remaining);
+   // Split the rare sub-step containing a release, fire or reload boundary.
+   // A 30Hz render loop and a 360Hz render loop now use the same shot times.
+   const due=this.nextShot-this.time;
+   if(due>1e-9&&due<step)step=due;
+   if(this.swapping>1e-9&&this.swapping<step)step=this.swapping;
+   if(this.reload>1e-9&&this.reload<step)step=this.reload;
+   if(this.weapon.charge>0&&this.charge<1&&(u.shoot||this.buffer>0)){
+    const rem=(1-this.charge)*this.weapon.charge;
+    if(rem>1e-9&&rem<step)step=rem;
    }
+   remaining-=step;
+   if(this.duration>0&&this.time+step>=this.duration-1e-9){
+    this.finishFlight(step+remaining);
+    this.time=Math.max(this.duration,this.time);break;
+   }
+   this.time+=step;
    this.left=this.duration?Math.max(0,this.duration-this.time):this.time;
    this.lens.step(step);this.prepare(step,u,up);
    if(this.trial){this.look(u,step);continue}
    const previousEye=this.eye;
-   if(this.lesson)practiceMove(this,u,step);else this.move(u,step,i===0);
+   if(this.lesson)practiceMove(this,u,step);else if(!this.study)this.move(u,step,i===0);
    this.eyeSpeed=clamp((this.eye-previousEye)/step,-12,12);
    for(const b of this.targets)this.stepBot(b,step);
    this.look(u,step);
+   if(this.study){this.study.mark(this,u,step);continue}
    if(this.lesson){observe(this,u,step);if(dry)continue}
    this.tickMelee(step);
-   this.punch*=Math.exp(-step*26);
-   const recover=this.weapon.burst>1?Math.max(this.weapon.delay+.045,.18):this.weapon.semi?.14:Math.max(.145,this.weapon.interval*1.26);
-   if(this.time-this.lastShot>recover||this.swapping){
-    const v=1-Math.exp(-step*(this.weapon.kind==='SR'?6.3:9));
-    this.yaw=normal(this.yaw-this.recoilX*v);this.pitch=clamp(this.pitch-this.recoilY*v,-1.49,1.49);
-    this.recoilX*=1-v;this.recoilY*=1-v;
-   }
-   this.shootTick(u,step,i===0);this.bullets(step);
+    impulseStep(this,step);
+    // New rounds start at the current instant, with age zero. Only advance
+    // earlier projectiles through the time interval that just ended.
+    if(this.shots.length)this.bullets(step);
+    this.shootTick(u,step,i===0);
    this.elapsedChart+=step;
    if(this.elapsedChart>=2){
     this.history.push(this.stats.damage-this.lastPoints);this.lastPoints=this.stats.damage;
