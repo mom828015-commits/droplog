@@ -2,3 +2,4 @@
 third_party/** -text
 trainer/three.*.min.js -text
 trainer/THREE-LICENSE.txt -text
+docs/atlas/*.webp -text

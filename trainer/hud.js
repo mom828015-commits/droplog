@@ -42,7 +42,7 @@ export class Hud {
   }
   if(e.kind==='down')this.downAt=game.time;
  }
- draw(g,arena,count,fps){
+ draw(g,arena,count,fps,reticleOnly=false){
   const c=this.ctx,w=this.w,h=this.h,u=this.u,x=w/2,y=h/2;
   this.clear();
   const text=(s,x,y,n,color=white,align='left',weight=650)=>{
@@ -189,6 +189,7 @@ export class Hud {
    }
    c.restore();
   }
+  if(!reticleOnly){
   const ct=g.contact;
   if(g.c.assistGuide&&g.c.targetComp&&ct?.b.live&&!ct.b.plate&&ct.env.fade>.002&&Math.abs(ct.ax)<1.42){
    const target=ct.b,e=ct.env;
@@ -266,6 +267,7 @@ export class Hud {
     c.fillStyle=hot;c.beginPath();c.moveTo(d+13*u,0);c.lineTo(d,-9*u);c.lineTo(d,9*u);c.closePath();c.fill();c.restore();
    }
   }
+  }
   const spread=clamp(6*u+Math.tan(sprayCone(g.weapon,g)*rad)*fy,6*u,49*u);
   const dt=g.time-this.hitAt;
   if(rt===2)circle(x,y,spread+7*u,'#faf5decc',1.55);
@@ -285,6 +287,7 @@ export class Hud {
    c.strokeStyle='#040d15c4';c.lineWidth=Math.max(1,u*1.18);c.stroke();
    c.fillStyle=dotColor;c.fill();c.restore();
   }
+  if(reticleOnly)return;
   if(dt<.155){
    const d=(10+dt*32)*u;
    for(const a of [-1,1])for(const b of [-1,1]){

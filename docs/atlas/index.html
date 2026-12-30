@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>模型图册 · 脉场 2.7.1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a141c;color:#f4f1e6;font:16px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif;--accent:#ff884e;--ink:#a7bac6;--aqua:#81e7d4;--line:#324451}button,a,input{font:inherit;color:inherit}button,a{cursor:pointer}a{text-decoration:none}button{background:none;border:0}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--aqua);outline-offset:3px}main{width:min(1530px,94%);margin:auto}header,nav,.brand,.title,.info,.tools,.item span{display:flex;align-items:center}header{justify-content:space-between;padding:26px 0;border-bottom:1px solid var(--line);gap:15px}.brand{gap:14px;font-weight:700}header small{color:var(--aqua);letter-spacing:2px;font:bold 16px Bahnschrift,sans-serif}header b{font-size:23px}.logo{height:22px;width:11px;background:var(--accent);transform:skew(-16deg);box-shadow:15px 0 var(--accent),30px 0 var(--aqua);margin:0 34px 0 4px}.ver,.meta,.hint,footer,.info{color:var(--ink);font-size:14px}.ver{font-family:Bahnschrift,"Microsoft YaHei UI",sans-serif;letter-spacing:.08em}.title{justify-content:space-between;gap:2em;align-items:center;background:linear-gradient(95deg,#12222d,#0e1922);margin:35px 0 20px;border:1px solid #233745;border-radius:14px;overflow:hidden}.title>div{padding:2.4vw 0 2.4vw min(3vw,48px)}h1{font-size:clamp(35px,4vw,61px);font-weight:650;letter-spacing:.025em;line-height:1.2;margin:18px 0 21px}.title p{max-width:31em;color:#b8cbd1;margin:0;line-height:1.85}.stats{color:var(--accent);font-weight:600;font-size:15px}.hero{width:48%;flex:none;overflow:hidden;height:auto;aspect-ratio:2.23;margin:0;padding:0;position:relative;background:#12202b}.hero img{position:absolute;left:-2.7%;top:50%;width:162.2%;height:auto;transform:translateY(-53.15%)}.hero i{position:absolute;right:16px;bottom:13px;background:#0a131bc7;color:var(--aqua);font-size:14px;border-radius:6px;font-style:normal;padding:7px 11px}
+nav{gap:8px;flex-wrap:wrap;position:sticky;top:0;background:#0a141cf5;z-index:2;padding:17px 0}.tags{display:flex;gap:5px;flex-wrap:wrap;flex:1}.tags button,.tools button,.tools a,input{font-size:14px;border-radius:7px;padding:10px 14px;color:#cad7df;border:1px solid var(--line);background:#101e28}.tags button:hover,.tools button:hover,.tools a:hover{background:#203744}.tags button[aria-pressed=true]{background:#fa8248;color:#111c23;border-color:#fa8248;font-weight:700}input{min-width:220px}.info{justify-content:space-between;gap:12px;margin:4px 0 20px}#count{color:var(--aqua);white-space:nowrap}.cards{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}.item{background:#12212d;border-radius:10px;overflow:hidden;border:1px solid #263b4a;padding:0;display:block;text-align:left;transition:border-color .18s}.item:hover{border-color:var(--aqua)}.item img{display:block;width:100%;aspect-ratio:1.6}.item span{padding:15px 16px;gap:14px;border-top:1px solid #243d4a}.item span i{font:600 15px Bahnschrift,sans-serif;color:var(--accent);font-style:normal}.item span b{font-size:16px}.item span small{margin-left:auto;color:var(--ink)}footer{padding:45px 0 35px;margin-top:35px;border-top:1px solid var(--line)}.empty{color:var(--ink);padding:45px 1px}.empty button{color:var(--aqua)}
+dialog{position:fixed;width:100vw;height:100dvh;max-height:none;max-width:none;background:#08111afc;color:inherit;border:0;padding:0;margin:0;overflow:hidden}dialog[open]{display:flex;flex-direction:column}.tools{justify-content:center;gap:12px;padding:10px 12px;border-bottom:1px solid #22343f;background:#0f1a23}.tools strong{margin-right:auto;margin-left:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tools a{color:var(--aqua)}.lightbox{overflow:auto;display:grid;flex:1;min-height:0;outline:0}.lightbox img{width:100%;height:calc(100dvh - 67px);object-fit:contain;display:block;cursor:zoom-in;margin:auto}.lightbox.zoom img{width:2560px;height:1600px;cursor:zoom-out}.lightbox:focus-visible{outline:1px solid #486371;outline-offset:-1px}body:has(dialog[open]){overflow:hidden}
+@media(max-width:850px){.title{display:block;margin-top:20px}.title>div{padding:26px}.title p{font-size:14px}.hero{width:100%}.hero i{right:9px;bottom:7px;font-size:12px}header small{display:none}header{padding:15px 0}nav{position:static;gap:14px;align-items:stretch}input{width:100%}.tags{flex:none;width:100%}.tags button{padding:8px 11px}.tools{gap:5px}.tools button,.tools a{padding:9px 10px}.tools strong{margin:0;font-size:14px}.lightbox img{height:calc(100dvh - 64px)}.info{font-size:13px}.hint{display:none}h1{font-size:35px;margin:9px 0 14px}.item span{gap:9px}}
+@media(max-width:580px){.tools strong{display:none}.tools{justify-content:space-evenly}.tools a,.tools button{font-size:13px;padding:8px}.brand b{font-size:20px}.logo{width:9px;height:19px}.ver{font-size:12px}.title>div{padding:18px}.title p{line-height:1.6}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><span class="logo"></span><b>脉场</b><small>PULSE RANGE</small></div><span class="ver">模型检视　/　2.7.1</span></header>
+<section class="title"><div><div class="stats">29 件武器　·　12 种人形靶</div><h1>训练模型图册</h1>
+<p>对照同一把枪的腰射与开镜视野，或看人形靶下蹲时头线降了多少。所有画面均由脉场离线训练器渲染。</p></div>
+<button class="hero" aria-label="打开 R-99 图页" id="hero"><img alt="R-99 斜侧视图" src="cover01.webp"><i>查看 R-99　↗</i></button></section>
+<nav><div class="tags" id="tags" aria-label="按类别筛选"></div><input type="search" id="search" placeholder="输入枪名、简称或靶型" aria-label="查找武器或人形靶"></nav>
+<div class="info"><span id="count" aria-live="polite"></span><span>点击图页放大<span class="hint">　·　← / → 翻页　·　Esc 关闭</span></span></div>
+<div class="cards" id="cards"></div>
+<noscript>请用同一目录里的 README.md 查看全部图片。</noscript>
+<footer>仅供离线训练参考。人形靶命中区对应脉场判定，图中省略弹丸半径和散布。<br>训练器内按左摇杆或 G 进入武器库，再按一次打开「模型检视」。按 Y 切换武器和人形靶。</footer>
+</main>
+<dialog id="viewer" aria-label="查看模型图页"><div class="tools">
+<strong id="label"></strong><button id="prev">← 上一页</button><button id="next">下一页 →</button>
+<button id="scale">原尺寸</button><a id="save" download>下载</a><button id="close">关闭</button>
+</div><div class="lightbox" id="frame" tabindex="0"><img id="art" alt=""></div></dialog>
+<script>
+'use strict';
+const pages=[{"id":"w01","name":"R-99 冲锋枪","code":"R-99","kind":"冲锋枪","alias":"r-99"},{"id":"w02","name":"R-301 卡宾枪","code":"R-301","kind":"突击步枪","alias":"r-301"},{"id":"w03","name":"和平捍卫者","code":"PK","kind":"霰弹枪","alias":"peacekeeper"},{"id":"w04","name":"辅助手枪","code":"Wingman","kind":"手枪","alias":"wingman"},{"id":"w05","name":"VK-47 平行步枪","code":"Flatline","kind":"突击步枪","alias":"flatline"},{"id":"w06","name":"哈沃克步枪","code":"HAVOC","kind":"突击步枪","alias":"havoc"},{"id":"w07","name":"赫姆洛克","code":"Hemlok","kind":"突击步枪","alias":"hemlok"},{"id":"w08","name":"复仇女神","code":"Nemesis","kind":"突击步枪","alias":"nemesis"},{"id":"w09","name":"转换者","code":"Alternator","kind":"冲锋枪","alias":"alternator"},{"id":"w10","name":"C.A.R. 冲锋枪","code":"C.A.R.","kind":"冲锋枪","alias":"car"},{"id":"w11","name":"猎兽冲锋枪","code":"Prowler","kind":"冲锋枪","alias":"prowler"},{"id":"w12","name":"电能冲锋枪","code":"Volt","kind":"冲锋枪","alias":"volt"},{"id":"w13","name":"专注轻机枪","code":"Devotion","kind":"轻机枪","alias":"devotion"},{"id":"w14","name":"L-STAR 能量机枪","code":"L-STAR","kind":"轻机枪","alias":"l-star"},{"id":"w15","name":"M600 喷火","code":"Spitfire","kind":"轻机枪","alias":"spitfire"},{"id":"w16","name":"暴走轻机枪","code":"Rampage","kind":"轻机枪","alias":"rampage"},{"id":"w17","name":"G7 侦察枪","code":"G7 Scout","kind":"神射手","alias":"g7-scout"},{"id":"w18","name":"三重式狙击枪","code":"Triple Take","kind":"神射手","alias":"triple-take"},{"id":"w19","name":"30-30 连发枪","code":"30-30","kind":"神射手","alias":"30-30"},{"id":"w20","name":"波塞克 2.0","code":"Bocek","kind":"神射手","alias":"bocek"},{"id":"w21","name":"长弓精确步枪","code":"Longbow","kind":"狙击枪","alias":"longbow"},{"id":"w22","name":"哨兵狙击步枪","code":"Sentinel","kind":"狙击枪","alias":"sentinel"},{"id":"w23","name":"充能步枪","code":"Charge Rifle","kind":"狙击枪","alias":"charge-rifle"},{"id":"w24","name":"克雷贝尔 .50","code":"Kraber","kind":"狙击枪","alias":"kraber"},{"id":"w25","name":"EVA-8 自动霰弹枪","code":"EVA-8","kind":"霰弹枪","alias":"eva-8"},{"id":"w26","name":"敖犬霰弹枪","code":"Mastiff","kind":"霰弹枪","alias":"mastiff"},{"id":"w27","name":"莫桑比克","code":"Mozambique","kind":"霰弹枪","alias":"mozambique"},{"id":"w28","name":"P2020 手枪","code":"P2020","kind":"手枪","alias":"p2020"},{"id":"w29","name":"RE-45 连发枪","code":"RE-45","kind":"手枪","alias":"re-45"},{"id":"t01","name":"白色训练服 · 标准","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t02","name":"白色训练服 · 轻型","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t03","name":"白色训练服 · 重装","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t04","name":"分片护甲 · 标准","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t05","name":"分片护甲 · 轻型","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t06","name":"分片护甲 · 重装","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t07","name":"紫金训练服 · 标准","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t08","name":"紫金训练服 · 轻型","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t09","name":"紫金训练服 · 重装","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t10","name":"赤铜靶机 · 标准","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t11","name":"赤铜靶机 · 轻型","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"},{"id":"t12","name":"赤铜靶机 · 重装","kind":"人形靶","alias":"假人 移动靶 靶服 命中区 头线"}];
+const $=id=>document.getElementById(id);
+const tags=['全部','人形靶',...new Set(pages.slice(0,29).map(p=>p.kind))];
+const normal=s=>s.toLowerCase().normalize('NFKC').replace(/[-. ·/×]/g,'');
+const img=p=>p.id+'.webp';
+let kind='全部',showing=[],pos=0;
+function render(){
+ const q=normal($('search').value);
+ showing=pages.filter(p=>(kind==='全部'||kind===p.kind)&&normal(Object.values(p).join(' ')).includes(q));
+ for(const button of $('tags').children)button.setAttribute('aria-pressed',String(button.textContent===kind));
+ $('count').textContent=showing.length+' / '+pages.length+' 张';
+ $('cards').replaceChildren();
+ for(const [i,p] of showing.entries()){
+  const el=document.createElement('button');el.className='item';
+  el.innerHTML='<'+'img loading="lazy" width="2560" style="height:auto" alt="" src="'+img(p)+'"><span><i>'+p.id.toUpperCase()+'</i><b>'+p.name+'</b><small>'+p.kind+'</small></span>';
+  el.onclick=()=>openAt(i);$('cards').append(el);
+ }
+ if(!showing.length){
+  $('cards').innerHTML='<div class="empty">没有匹配的图页。<button>清空筛选</button></div>';
+  $('cards').querySelector('button').onclick=()=>{kind='全部';$('search').value='';render()};
+ }
+}
+function size(v){
+ $('frame').classList.toggle('zoom',v);$('scale').textContent=v?'适合窗口':'原尺寸';
+ $('frame').scrollTo(v?Math.max(0,(2560-$('frame').clientWidth)/2):0,0);
+}
+function openAt(n){
+ if(!showing.length)return;
+ pos=(n+showing.length)%showing.length;const p=showing[pos];
+ $('label').textContent=(pos+1)+' / '+showing.length+'　'+p.name;
+ $('art').src=$('save').href=img(p);$('save').download=img(p);$('art').alt=p.name+' 多角度图页';
+ if(!$('viewer').open)$('viewer').showModal();
+ size(false);$('frame').focus({preventScroll:true});
+}
+for(const s of tags){
+ const el=document.createElement('button');el.textContent=s;el.onclick=()=>{kind=s;render()};
+ $('tags').append(el);
+}
+$('hero').onclick=()=>{kind='全部';$('search').value='';render();openAt(0)};
+$('search').oninput=render;
+$('prev').onclick=()=>openAt(pos-1);$('next').onclick=()=>openAt(pos+1);
+$('scale').onclick=$('art').onclick=()=>size(!$('frame').classList.contains('zoom'));
+$('close').onclick=()=>$('viewer').close();
+document.addEventListener('keydown',e=>{
+ if(!$('viewer').open)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();openAt(pos+(e.key==='ArrowRight'?1:-1))}
+});
+render();
+</script>
+</body></html>

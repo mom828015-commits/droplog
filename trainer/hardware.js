@@ -39,6 +39,19 @@ function receiver(holder,i){return assembly(holder,i,parts[i])}
 const paneMaterial=new T.MeshBasicMaterial({colorWrite:false,depthWrite:true,side:T.DoubleSide});
 const ringKey=i=>i===15?8:i===3?9:i===5?10:i===6?11:i===13?12:i;
 const riser=i=>[0,.013,.027,.072,.012,.012,.012,0,.030,.072,.012,.012,.012,.012,.016,.030,0][i]||0;
+// The view pass uses a different projection at rest and at full eye relief.
+// Scale around the rail saddle so a compact sight never lifts off the receiver.
+// The reticle uses the projected pivot, not a second artificial input curve.
+export function lensSeat(i,ads=0){
+ const mode=ringKey(i);
+ const size=mode===7?.51:mode===9?.476:mode===2?.61:mode===1?.718:mode===8?.732:mode===14?.816:isLong(i)?.76:1;
+ return size+(1-size)*ads;
+}
+function setEyeRelief(m,op,s){
+ const scale=lensSeat(op,s);
+ m.scale.setScalar(scale);
+ m.position.y=(.014+riser(op)+.058)*scale-.058;
+}
 const gunBlue=0x192529,graphite=0x212a30,brass=0xbca476,ice=0x79dfed;
 function slab(o,color,pts,z,d,bevel=.002){
  const sh=geo('range-plate/'+pts.flat().join('/')+'/'+d+'/'+bevel,()=>{
@@ -87,9 +100,22 @@ function sight(o,op,gun){
    pin(k*.031,-.023,.105,.0027);
   }
   panel(mount,gunBlue,0,-.058,-.166,.093,.065,.037,.004);
-  panel(mount,coal,0,-.052,.064,.098,.069,.086,.005);
-  for(let j=0;j<3;j++)panel(mount,graphite,0,-.027-j*.011,.109,.082,.009,.011,.002);
-  panel(mount,0x71817e,0,-.018,.107,.076,.003,.007,.001);
+  if(gun===5){
+   slab(mount,coal,[[-.038,-.052],[-.037,-.017],[-.029,-.011],[.028,-.011],[.037,-.016],[.038,-.052],[.025,-.043],[-.025,-.043]],.071,.05,.002);
+   panel(mount,0x68655c,0,-.013,.099,.067,.004,.008,.001);
+   panel(mount,gunBlue,0,-.026,.101,.073,.018,.007,.002);
+   panel(mount,graphite,0,-.027,.106,.022,.006,.003,.001);
+   for(const d of [-1,1]){
+    pin(.031*d,-.029,.106,.0024);
+    panel(mount,chalk,d*.033,-.011,.096,.004,.007,.003,.0006);
+    panel(mount,0x777670,d*.021,-.024,.106,.014,.002,.002,0,0,0,d*.17);
+   }
+   panel(mount,steel,0,-.036,.1,.059,.002,.004,0);
+  }else{
+   panel(mount,coal,0,-.052,.064,.098,.069,.086,.005);
+   for(let j=0;j<3;j++)panel(mount,graphite,0,-.027-j*.011,.109,.082,.009,.011,.002);
+   panel(mount,0x71817e,0,-.018,.107,.076,.003,.007,.001);
+  }
   windowPane([[-.022,.015],[.022,.015],[.022,-.015],[-.022,-.015]],.086);
  }else if(i===7){
   // Receiver-specific rear notch, sight rib and dovetailed forward blade.
@@ -109,7 +135,16 @@ function sight(o,op,gun){
   if(gun===2||gun===17||gun===23||gun===6||gun===10){
    hoop(mount,graphite,0,-.003,.079,gap+.005,.004,0,0,false,Math.PI);
   }
-  panel(mount,gunBlue,0,-.067,post,.023,.093,.03,.003);
+  // A tapered post with a stepped folding foot.
+  slab(mount,gunBlue,[[-.021,-.116],[-.016,-.058],[-.009,-.043],[-.007,-.015],[.007,-.015],[.009,-.043],[.016,-.058],[.021,-.116]],post,.021,.002);
+  for(const s of [-1,1]){
+   rod(mount,steel,[s*.017,-.084,post-.019],[s*.007,-.028,post+.001],.006,.003);
+   pin(s*.013,-.076,post+.024,.0044);
+   if(gun===4||gun===20||wide)rod(mount,gunBlue,[s*.017,-.064,post],[s*.027,-.011,post],.005,.0026);
+  }
+  panel(mount,coal,0,-.091,post-.002,.058,.019,.064,.004);
+  panel(mount,graphite,0,-.068,.065,gap*2+.023,.018,.065,.002);
+  for(let i=0;i<3;i++)panel(mount,i===0?steel:gunBlue,0,-.048+i*.006,.096,.051,.003,.002,0);
   panel(mount,metal,0,-.018,post,.011,.036,.018,.002);
   panel(mount,tone,0,-.004,post+.011,.006,.012,.002,.0007,0,0,0,true);
   panel(mount,steel,0,-.081,post,.047,.026,.055,.003);
@@ -125,7 +160,17 @@ function sight(o,op,gun){
    rod(mount,ice,[side*.022,-.024,.072],[0,-.031,.072],.0015,.002,true);
    pin(side*.03,-.033,.071,.0023);
   }
-  panel(mount,coal,0,-.044,.015,.092,.039,.103,.006);
+  for(const s of [-1,1]){
+   const pts=[[-.05,-.057],[-.043,-.036],[-.036,-.027],[-.027,-.024],[-.025,-.034],[-.018,-.038],[-.018,-.059]];
+   slab(mount,0x1e2024,pts.map(([x,y])=>[s*x,y]),.041,.069,.0016);
+   slab(mount,0x565d5c,pts.slice(0,5).map(([x,y])=>[s*x,y-.003]),.077,.002,.0009);
+   pin(.044*s,-.049,.073,.0031);
+   for(let j=0;j<3;j++)panel(mount,metal,.039*s,-.05+j*.004,.084,.009,.001,.001,0);
+  }
+  panel(mount,coal,0,-.049,.015,.092,.037,.103,.006);
+  panel(mount,gunBlue,0,-.061,.066,.104,.019,.039,.004);
+  tube(mount,metal,.024,-.053,.084,.012,.011);
+  panel(mount,0x1d2227,-.021,-.054,.083,.031,.009,.008,.002);
   panel(mount,graphite,0,-.041,.071,.071,.013,.016,.003);
   for(let j=-7;j<=7;j++)panel(mount,j%3?metal:steel,j*.0037,-.042,.081,.0018,.007,.002,.0004);
   windowPane([[-.031,.022],[.031,.022],[.029,-.024],[0,-.03],[-.029,-.024]],.058);
@@ -204,10 +249,29 @@ function sight(o,op,gun){
   rod(mount,graphite,[-.126,.018,.052],[-.142,-.055,.059],.009,.009);
   rod(mount,graphite,[-.142,-.055,.059],[-.124,-.088,.059],.009,.009);
   tube(mount,deep,-.115,-.102,.035,.046,.087,36);
-  tube(mount,steel,-.115,-.102,.081,.037,.011,32);
-  tube(mount,coal,-.115,-.102,.089,.033,.011,32);
-  hoop(mount,brass,-.115,-.102,.096,.025,.0016);
-  pin(-.115,-.102,.097,.017);
+  for(let k=0;k<24;k++){
+   const a=k*Math.PI/12;
+   panel(mount,k%6===0?0xa09988:0x3d4144,-.115+Math.cos(a)*.044,-.102+Math.sin(a)*.044,.071,.009,.007,.039,.001,0,0,a);
+  }
+  for(const d of [-1,1]){
+   slab(mount,0x282d32,[[.054,-.113],[.087,-.084],[.117,-.071],[.108,-.101],[.087,-.116]].map(([x,y])=>[x*d,y]),.064,.058,.002);
+   pin(d*.087,-.097,.097,.0041);pin(d*.101,-.085,.097,.0033);
+   rod(mount,0x474c4d,[d*.069,-.128,.086],[d*.063,-.111,.085],.006,.005);
+  }
+  slab(mount,0x373c41,[[.107,.102],[.136,.091],[.164,.005],[.158,-.046],[.141,-.045],[.129,-.014],[.124,.04]],.042,.046,.003);
+  tube(mount,metal,-.115,-.102,.086,.044,.017,36);
+  tube(mount,steel,-.115,-.102,.094,.037,.009,32);
+  tube(mount,coal,-.115,-.102,.099,.033,.009,32);
+  hoop(mount,brass,-.115,-.102,.104,.025,.0016);
+  tube(mount,0x1c1d20,-.115,-.102,.105,.022,.003,32);
+  for(const a of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+   panel(mount,0xa29b8a,-.115+.032*Math.cos(a),-.102+.032*Math.sin(a),.105,.009,.0016,.002,0,0,0,a);
+  }
+  for(const d of [-1,1]){
+   slab(mount,graphite,[[.036,-.119],[.049,-.119],[.073,-.137],[.076,-.172],[.049,-.146],[.026,-.143]].map(([x,y])=>[d*x,y]),.069,.073,.004);
+   pin(d*.041,-.135,.113,.006);
+   for(let j=0;j<3;j++)panel(mount,j===1?metal:gunBlue,d*.023,-.148-j*.006,.103,.05,.003,.01,.0005);
+  }
   panel(mount,coal,0,-.128,.032,.167,.031,.117,.006);
   panel(mount,steel,0,-.116,.077,.094,.01,.024,.002);
   for(const s of [-1,1])panel(mount,brass,s*.065,-.127,.095,.022,.003,.004,0);
@@ -252,21 +316,28 @@ function makeFlash(parent,w){
 }
 // A 3D panel, not a fixed screen overlay. Updating a single 128 px map when
 // the ammunition count changes keeps the digits attached during recoil.
-function ammunition(o){
+function ammunition(o,gun){
  if(typeof document==='undefined')return null;
  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
  const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
- const mesh=add(o,geo('ammunition',()=>new T.PlaneGeometry(.037,.052)),new T.MeshBasicMaterial({map}),0,-.037,-.072,1,1,1,-Math.PI/2+.24);
+ const mesh=gun===5?
+  add(o,geo('cellLCD',()=>new T.PlaneGeometry(.043,.061)),new T.MeshBasicMaterial({map}),0,-.085,-.055,1,1,1,-Math.PI/2+.46):
+  add(o,geo('ammunition',()=>new T.PlaneGeometry(.037,.052)),new T.MeshBasicMaterial({map}),0,-.037,-.072,1,1,1,-Math.PI/2+.24);
  let current=-1,limit=0;
  return {mesh,dispose(){mesh.material.dispose();map.dispose()},set(n,max){
   if(n===current&&max===limit)return;
   current=n;limit=max;
   ctx.fillStyle='#10161a';ctx.fillRect(0,0,128,128);
-  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 78px Bahnschrift, monospace';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=gun===5?'bold 54px Bahnschrift, monospace':'bold 78px Bahnschrift, monospace';
   ctx.fillStyle=n>max*.25?'#bbffff':'#ff773e';
   ctx.fillText(String(n).padStart(2,'0'),64,61,100);
-  for(let j=0;j<8;j++){ctx.fillStyle=n*8>max*j?'#a4e8fa':'#394247';ctx.fillRect(13+j*13,111,10,6)}
+  if(gun===5){
+   for(const x of [43,85]){
+    ctx.fillRect(x-6,96,12,3);ctx.fillRect(x-6,111,12,3);
+    ctx.fillRect(x-8,100,3,10);ctx.fillRect(x+5,100,3,10);
+   }
+  }else for(let j=0;j<8;j++){ctx.fillStyle=n*8>max*j?'#a4e8fa':'#394247';ctx.fillRect(13+j*13,111,10,6)}
   map.needsUpdate=true;
  }};
 }
@@ -368,7 +439,7 @@ function playerHand(root,i,side){
  const hand=gauntlet(o,false,side,i);
  const support=gauntlet(o,true,-1,i);
  const flash=makeFlash(o,r);flash.visible=false;
- return {o,r,hand,support,flash,side,optic:-1,sight:null,pose:poseState(),instrument:i===5||i===13?ammunition(o):null};
+ return {o,r,hand,support,flash,side,optic:-1,sight:null,pose:poseState(),instrument:i===5||i===13?ammunition(o,i):null};
 }
 
 export class Viewmodel{
@@ -428,9 +499,11 @@ export class Viewmodel{
    const reach=clamp((r.len-.405)*3.55,0,1);
    const relief=r.bow||w.dual?0:r.small?.028:.086-reach*.025;
    const lift=r.bow?.079:r.small?.05:w.gun===0?.031:.034+reach*.015;
-   const y=w.dual?.098:.014+(lift+Math.min(.071,riser(op))*.72)*hip+riser(op)*s;
+   const restLoss=1-lensSeat(op,s);
+   const y=w.dual?.098:.014+(lift+Math.min(.071,riser(op))*.72)*hip+riser(op)*s
+    -restLoss*(op===7?.054:.143+Math.min(.072,riser(op))*.99);
    const lower=w.dual?.071:0,near=mag[op]>=2&&op!==16||op===8;
-   const x=w.dual?.17+.046*hip:r.bow?-.079+.268*hip:(r.small?.169:(w.gun===0?.158:.160)+.017*reach)*hip;
+   const x=w.dual?.17+.046*hip:r.bow?-.079+.268*hip:(r.small?.169:(w.gun===0?.158:.160)+.017*reach)*hip+restLoss*(ringKey(op)===9?.142:.066);
    const distance=w.dual?.31:.168+.082*hip+relief*hip*hip+(near?.044:0)-(long?.194*s*s:0);
    const sway=(long?.0015:.0045)*s*(1-clamp((g.speedNow-5)/2,0,1));
    const lean=clamp(g.vx/6,-1,1),walk=g.walk;
@@ -470,7 +543,7 @@ export class Viewmodel{
     m.flash.scale.setScalar(((near?.53:.84)+pose.pulse*.22)*(.44+.63*(1-frame.age/.032)));
    }
    o.visible=true;
-   m.sight.position.y=.014+riser(op);m.sight.visible=!w.dual;
+   setEyeRelief(m.sight,op,s);m.sight.visible=!w.dual;
    const {counter,pane}=m.sight.userData;
    if(pane){
     pane.visible=!w.dual&&z>.27;
@@ -485,16 +558,16 @@ export class Viewmodel{
  }
 }
 function projectOnHand(dest,local,m){
- dest.copy(local).add(m.sight.position).applyQuaternion(m.o.quaternion).add(m.o.position);
+ dest.copy(local).multiplyScalar(m.sight.scale.x).add(m.sight.position).applyQuaternion(m.o.quaternion).add(m.o.position);
  const k=.8660254037844386/Math.max(.04,-dest.z);
- dest.set(dest.x*k,-dest.y*k,k);
+ dest.set(dest.x*k,-dest.y*k,k*m.sight.scale.x);
 }
 
 
 // Rotate the in-range meshes on the workbench. Only one preview is resident.
 export function inspectModel(scene,i,optic){
  const root=group(scene),center=group(root),model=receiver(center,i);
- const glass=sight(center,optic,i);glass.position.y=.014+riser(optic);
+ const glass=sight(center,optic,i);setEyeRelief(glass,optic,0);
  if(model.bow)glass.position.x=.079;
  const box=new T.Box3().setFromObject(center,true),s=box.getSize(new T.Vector3());
  box.getCenter(center.position).multiplyScalar(-1);

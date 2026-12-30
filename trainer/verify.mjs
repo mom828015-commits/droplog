@@ -2171,3 +2171,177 @@ test('projection handles non-level sightlines, strafe, yaw wrapping and a projec
  g.rows=[{...g.rows[0],x:.4}];
  close(wall(g,32).nodes[0].x,-.4);
 });
+
+import {Stage as ModelBay,views as inspectionAngles,faces as suitAngles,sampleTarget as modelTarget,volumes as drawVolumes,frameBox as panelFrame,fit as fitBox} from './exhibit.js';
+import {zones as bodyCaps} from './anatomy.js';
+import {lensSeat as reliefSize} from './hardware.js';
+import {indexGear as weld} from './art.js';
+import {BufferGeometry as BufferShape,BufferAttribute as Channel} from './three.module.min.js';
+
+test('skeletal inspection reports every live damage capsule at its own joint and radius',()=>{
+ const original=[...bodyCaps];
+ for(let id=0;id<3;id++)for(let j=0;j<5;j++){
+  const b=modelTarget(id,0,j),s=b.skeleton;
+  assert.equal(s.length,78);assert.ok(s.every(Number.isFinite));
+  for(let k=1;k<4;k++)assert.deepEqual(modelTarget(id,k,j).skeleton,s);
+  const regions=drawVolumes(b);
+  assert.equal(regions.root.children.length,19);
+  assert.deepEqual(regions.root.position.toArray(),[b.x,b.y,b.z]);
+  close(regions.root.rotation.y,b.face);
+  const types=new Set();
+  for(const [i,[a,z,r,type]] of bodyCaps.entries()){
+   const mesh=regions.root.children[i],p=new Point3().fromArray(s,a*3),q=new Point3().fromArray(s,z*3);
+   const {radius,height:length=0}=mesh.geometry.parameters;
+   close(radius,r*b.thick,1e-7);close(length,p.distanceTo(q),1e-7);
+   types.add(mesh.material);
+   close(mesh.position.distanceTo(p.clone().lerp(q,.5)),0,1e-7);
+   close(mesh.localToWorld(new Point3(0,length*.5,0)).distanceTo(q.add(regions.root.position)),0,1e-6);
+   assert.equal(mesh.material.color.getHex(),[0,0x6ce6d4,0xffa66f,0x9aabff][type]);
+  }
+  assert.equal(types.size,3);regions.dispose();
+ }
+ assert.deepEqual(original,bodyCaps);
+});
+test('the mechanical rig is reachable through settings with zero changes to older layouts',()=>{
+ for(const outfit of [0,1,2,3]){
+  const c=sanitize({...defaults,outfit});
+  assert.equal(c.outfit,outfit);assert.equal(sanitize(JSON.parse(JSON.stringify(c))).outfit,outfit);
+  const copy=sanitize({...c,outfit:0});
+  for(const k of Object.keys(copy))if(k!=='outfit')assert.equal(copy[k],c[k]);
+ }
+ assert.equal(sanitize({...defaults,outfit:15}).outfit,3);
+});
+test('every body, stance and kit keeps the framing of its collision view and releases private buffers',()=>{
+ const bay=new ModelBay({r:{renderLists:{dispose(){}}}}),lights=bay.scene.children.length;
+ let checks=0;
+ for(let body=0;body<3;body++)for(let outfit=0;outfit<4;outfit++)for(let pose=0;pose<5;pose++){
+  const cfg={...defaults,body,outfit},saved=JSON.stringify(cfg);
+  bay.select(cfg,true,pose,false);
+  const center=bay.center.clone(),ext=bay.span.clone(),obj=bay.asset.root;
+  let skins=0,disposed=0;
+  obj.traverse(m=>{
+   if(!m.isSkinnedMesh)return;
+   skins++;assert.ok(m.geometry.index.count>0);m.material.addEventListener('dispose',()=>disposed++);
+   assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
+  });
+  assert.equal(skins,3);
+  assert.ok(center.toArray().every(Number.isFinite)&&ext.x>.29&&ext.y>.8&&ext.z>.35);
+  bay.select(cfg,true,pose,false);assert.equal(bay.asset.root,obj);
+  bay.select(cfg,true,pose,true);assert.equal(disposed,3);assert.equal(obj.parent,null);
+  assert.equal(bay.scene.children.length,lights+1);
+  assert.deepEqual(bay.center,center);assert.deepEqual(bay.span,ext);
+  for(const [,az,el] of suitAngles){
+   assert.ok(fitBox(ext,az,el,1.25)>.05);checks++;
+  }
+  assert.equal(JSON.stringify(cfg),saved);bay.clear();assert.equal(bay.scene.children.length,lights);
+ }
+ assert.equal(checks,360);bay.dispose();
+});
+test('all gun angles and compatible optics have finite extents on square, wide and compact panels',()=>{
+ const bay=new ModelBay({r:{renderLists:{dispose(){}}}}),lights=bay.scene.children.length;
+ let views=0;
+ for(const w of weapons)for(const alt of w.alt?[0,1]:[0]){
+  const cfg={...defaults,weapon:w.gun,alt};
+  for(const op of allowed(cfg)){
+   cfg.optic=op;bay.select(cfg);
+   assert.ok(bay.span.toArray().every(e=>Number.isFinite(e)&&e>.075&&e<1.9));
+   for(const [,az,el] of inspectionAngles)for(const a of [.7,1,1.25,16/9,2.5]){
+    const scale=fitBox(bay.span,az,el,a);
+    close(scale,2*fitBox(bay.span,az,el,a,2));
+    assert.ok(scale>.01);views++;
+   }
+  }
+  bay.clear();assert.equal(bay.scene.children.length,lights);
+ }
+ assert.ok(views>5000);bay.dispose();
+});
+test('projection matches the display profile in stills and motion previews',()=>{
+ for(const aspect of [4/3,16/9,21/9])for(const fit of [0,1,2]){
+  const c={...ref42(3,5),fit};
+  const A=panelFrame(c,1077,578,aspect),B=panelFrame(c,753,965,aspect);
+  for(const [g,w,h] of [[A,1077,578],[B,753,965]]){
+   close(g.aspect,4/3);
+   assert.ok(g.left>=0&&g.top>=0&&g.left+g.w<=w&&g.top+g.h<=h);
+   assert.ok(Math.abs(w-2*g.left-g.w)<=2&&Math.abs(h-2*g.top-g.h)<=2);
+   close(g.stretch,fit?1:aspect*.75,.004);
+  }
+ }
+});
+test('lens presentation never changes turn speed, eye axis or the effective recoil input',()=>{
+ const vm=new Viewmodel(new Scene());
+ for(const gun of [0,5,19,20,23,26])for(const op of allowed({weapon:gun,alt:0})){
+  const c=ref42(op,gun),g=new Drill(c),keep=JSON.stringify(g.c);
+  let prev=0;
+  for(const z of [0,.1,.25,.3,.4,.6,.75,.85,.95,1]){
+   g.zoom=z;const yaw=g.yaw,pitch=g.pitch,t=g.time;
+   vm.draw(g,0);const m=vm.current[0];
+   const k=reliefSize(op,z*z*(3-2*z));close(m.sight.scale.x,k);
+   assert.ok(k>=.45&&k>=prev&&k<=1);prev=k;
+   assert.equal(g.yaw,yaw);assert.equal(g.pitch,pitch);assert.equal(g.time,t);assert.equal(g.zoom,z);
+   assert.equal(JSON.stringify(g.c),keep);
+   if(z===1&&op!==16){close(m.sight.scale.x,1);close(vm.axis.x,0,1e-5);close(vm.axis.y,0,1e-5)}
+  }
+ }
+});
+test('indexed gear preserves face order, hard edges, seams and very dark panel paint',()=>{
+ const g=new BufferShape();
+ const size=270;
+ for(const [k,dim] of Object.entries({position:3,normal:3,color:3,uv:2})){
+  const d=new Float32Array(size*dim);
+  for(let j=0;j<size;j++)for(let i=0;i<dim;i++){
+   const at=j*dim+i;
+   d[at]=k==='position'?(i===j%3?.03:.01):k==='normal'?(j%11===0?-1:1):k==='color'?(j%7===0?.004:.32):(i===0&&j%9===0?.594:.511);
+  }
+  g.setAttribute(k,new Channel(d,dim));
+ }
+ const ref=g.clone();weld(g);
+ assert.ok(g.index.count===size&&g.attributes.position.count<size/2);
+ for(let i=0;i<size;i++){
+  const j=g.index.getX(i);
+  for(const [k,a] of Object.entries(ref.attributes)){
+   const b=g.attributes[k];
+   for(let n=0;n<a.itemSize;n++)close(b.getComponent(j,n),a.getComponent(i,n),k==='uv'||k==='position'?1e-9:.000031);
+  }
+ }
+ const index=g.index;
+ weld(g);assert.equal(g.index,index);g.dispose();ref.dispose();
+});
+test('all 29 assembled weapons keep the index range and stay within the memory budget',()=>{
+ const scene=new Scene();
+ let size=0,plain=0,count=0;
+ for(const gun of weapons){
+  const m=displayModel(scene,gun.gun,allowed({weapon:gun.gun,alt:0})[0]);
+  m.root.traverse(n=>{
+   if(!n.userData.baked)return;
+   const {index,attributes:a}=n.geometry;
+   plain+=(index?.count||a.position.count)*(a.uv?44:36);
+   size+=Object.values(a).reduce((s,d)=>s+d.array.byteLength,0)+(index?.array.byteLength||0);
+   if(index)assert.ok(index.array.every(v=>v<a.position.count));
+   assert.equal((index?.count||a.position.count)%3,0);
+  });
+  m.dispose();count++;
+ }
+ assert.equal(count,29);assert.ok(size<plain*.56&&size<20*1024*1024);
+});
+
+
+test('head guides compare true world elevation, even in a crouch or off the ground',async()=>{
+ const {headCenter,stanceDelta,alignFloor}=await import('./exhibit.js');
+ for(const body of [0,1,2])for(const outfit of [0,1,2,3]){
+  const stage=new ModelBay({r:{renderLists:{dispose(){}}}});
+  let reference;
+  for(let i=0;i<5;i++){
+   stage.select({body,outfit},true,i,!!(i%2));alignFloor(stage);
+   const frame=[...stage.center.toArray(),...stage.span.toArray()];
+   if(!reference)reference=frame;
+   assert.deepEqual(reference,frame);
+   const b=stage.target,p=headCenter(b);
+   close(p.y,b.y+(b.skeleton[64]+b.skeleton[67])*.5);
+   if(!i)close(stanceDelta(b),0);
+   if(i===1)assert.ok(stanceDelta(b)<-.45);
+   if(i===4)assert.ok(stanceDelta(b)>.32);
+   assert.ok(p.y+.124*b.thick<stage.span.y);
+  }
+  stage.dispose();
+ }
+});

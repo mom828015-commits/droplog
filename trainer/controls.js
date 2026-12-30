@@ -41,7 +41,7 @@ export const bounds={preset:[0,options.length-1],look:[1,8],zoom:[1,8],dead:[0,5
  level:[0,3],volume:[0,100],mix:[0,2],mono:[0,1],sfxGun:[0,100],sfxGear:[0,100],sfxHit:[0,100],sfxMenu:[0,100],sfxFoot:[0,100],sfxSelf:[0,100],dynamic:[0,1],quality:[0,3],fps:[0,6],reticle:[0,3],sightRGB:[0,16777215],accent:[0,4],device:[0,5],mouse:[10,300],mouseAds:[10,300],mouseInvert:[0,1],pointerSpeed:[1,100],autoReload:[0,1],kick:[0,200],record:[0,1],
  spread:[0,150],distance:[0,12],speed:[50,180],life:[0,5],autoNext:[0,1],shotDisplay:[0,1],botStyle:[0,4],
  version:[2,2],fovFine:[-500,499],baseCurve:[0,4],baseDead:[0,2],scopeMode:[0,4],triggerMode:[0,5],moveZone:[0,3],
- compStyle:[0,4],zoneNear:[0,60],cutoffScale:[40,200],fullSpeed:[5,100],bubble:[50,165],assistGuide:[0,2],near:[0,60],hipReach:[8,100],body:[0,4],outfit:[0,2],
+ compStyle:[0,4],zoneNear:[0,60],cutoffScale:[40,200],fullSpeed:[5,100],bubble:[50,165],assistGuide:[0,2],near:[0,60],hipReach:[8,100],body:[0,4],outfit:[0,3],
  magLevel:[0,3],barrel:[0,3],backup:[0,catalog.length-1],backupOptic:[0,optics.length-1],
  aspect:[0,9],res:[0,solutions.length-1],width:[480,7680],height:[360,4320],fit:[0,2],vibrate:[0,100],
  cal25:[35,180],cal50:[35,180],cal75:[35,160],vertical:[15,300],verticalAds:[15,300],stance:[0,3]};

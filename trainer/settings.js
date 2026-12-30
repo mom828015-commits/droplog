@@ -18,7 +18,7 @@ export const fmt={
  triggerMode:['无','默认','中','高','最大','自定义'],baseDead:['无','小','大'],moveZone:['小','大','无','自定义'],
  wideSettings:['显示说明','整页列表'],mouseInvert:on,mix:['专注','均衡','轻声'],mono:on,dynamic:on,autoReload:on,autoNext:on,shotDisplay:on,useOptic:on,invert:['关闭','反转'],record:on,alc:on,targetComp:on,meleeComp:on,standardOptic:on,
  zoneModel:['2.2 跟随对照','三区 · 按档位'],compStyle:['PC · 0.30','主机训练','跨平台训练','轻量','自定义'],assistGuide:['关闭','显示范围','范围和读数'],grip:['标准','首发练习','空弹匣练习'],
- scopeMode:['录像标定','屏幕速度一致','转角一致','按标称倍率','旧版相对 1×'],body:bodyNames,outfit:['白色训练服','分片护甲','紫金训练服'],alt:['基础','备用'],backupAlt:['基础','备用'],magLevel:['基础','白','蓝','紫'],barrel:['无','白','蓝','紫'],
+ scopeMode:['录像标定','屏幕速度一致','转角一致','按标称倍率','旧版相对 1×'],body:bodyNames,outfit:['白色训练服','分片护甲','紫金训练服','赤铜靶机'],alt:['基础','备用'],backupAlt:['基础','备用'],magLevel:['基础','白','蓝','紫'],barrel:['无','白','蓝','紫'],
  aspect:ratios,res:solutions.map(([w,h])=>w>0?w+' × '+h:w===0?'跟随窗口':'自定义'),fit:['拉伸铺满','保持比例','居中原大'],fovType:['游戏菜单','实际 4∶3 角度'],
  autoSprint:on,sprintHold:['按一下','按住'],assistHip:on,assistAds:on,assistHighHip:on,assistHighAds:on,responseCal:on,stickGuide:on,preview:on,smoothing:on,scatter:['正常随机','仅中心走势'],hpLabel:on,barrelHeat:on,coaching:on,opticTracking:on,
  stance:['自然','蹲下','反复蹲起','站立不动'],drawTrace:on,calibrated:on

@@ -30,6 +30,57 @@ function rod(p,c,a,b,w,d=w,glow=false){
 }
 // Bake each static building or robot segment into at most two draws.
 // Mesh transforms and light normals are retained, including tilted chamfers.
+// Welding is done once on the CPU at model creation. Retain normal breaks,
+// material changes and texture seams. Keep positions and UVs at float precision.
+// The scratch table is reused between draws and never points to live attributes.
+let lookup=new Uint32Array(1024);
+export function indexGear(g){
+ const {position:pos,normal:norm,color:tint,uv:coord}=g.attributes;
+ const p=pos.array,n=norm.array,c=tint.array,u=coord?.array,size=pos.count;
+ if(!size||g.index||size<42)return g;
+ const span=2**Math.ceil(Math.log2(size*1.45)),mask=span-1;
+ if(lookup.length<span)lookup=new Uint32Array(span);
+ else lookup.fill(0,0,span);
+ const indices=size<65536?new Uint16Array(size):new Uint32Array(size);
+ const bits=new Uint32Array(p.buffer,p.byteOffset,p.length);
+ let distinct=0;
+ for(let i=0;i<size;i++){
+  const a=3*i,b=2*i;
+  let h=Math.imul(bits[a],73856093)^Math.imul(bits[a+1],19349663)^Math.imul(bits[a+2],83492791);
+  h^=Math.imul((n[a]*511)|0,9337)^Math.imul((n[a+1]*511)|0,3163)^Math.imul((n[a+2]*511)|0,5323);
+  let slot=(h^(h>>>15))&mask;
+  while(lookup[slot]){
+   const j=lookup[slot]-1,d=j*3;
+   if(p[a]===p[d]&&p[a+1]===p[d+1]&&p[a+2]===p[d+2]&&
+      n[a]===n[d]&&n[a+1]===n[d+1]&&n[a+2]===n[d+2]&&
+      c[a]===c[d]&&c[a+1]===c[d+1]&&c[a+2]===c[d+2]&&
+      (!u||u[b]===u[2*j]&&u[b+1]===u[2*j+1]))break;
+   slot=(slot+1)&mask;
+  }
+  if(lookup[slot]===0){
+   const d=3*distinct;
+   if(distinct!==i){
+    for(let k=0;k<3;k++){p[d+k]=p[a+k];n[d+k]=n[a+k];c[d+k]=c[a+k]}
+    if(u){u[distinct*2]=u[b];u[distinct*2+1]=u[b+1]}
+   }
+   lookup[slot]=++distinct;
+  }
+  indices[i]=lookup[slot]-1;
+ }
+ const q=new Int16Array(distinct*3),rgb=new Uint16Array(distinct*3);
+ for(let i=0;i<q.length;i++){
+  q[i]=Math.round(Math.max(-1,Math.min(1,n[i]))*32767);
+  rgb[i]=Math.round(Math.max(0,Math.min(1,c[i]))*65535);
+ }
+ g.setAttribute('position',new T.BufferAttribute(p.slice(0,distinct*3),3));
+ g.setAttribute('normal',new T.BufferAttribute(q,3,true));
+ g.setAttribute('color',new T.BufferAttribute(rgb,3,true));
+ if(u)g.setAttribute('uv',new T.BufferAttribute(u.slice(0,distinct*2),2));
+ g.setIndex(new T.BufferAttribute(indices,1));
+ return g;
+}
+
+
 function bake(parent,finish=null){
  parent.updateMatrixWorld(true);
  const inv=parent.matrixWorld.clone().invert();
@@ -58,6 +109,7 @@ function bake(parent,finish=null){
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.BufferAttribute(positions,3));geo.setAttribute('normal',new T.BufferAttribute(normals,3));geo.setAttribute('color',new T.BufferAttribute(colors,3));
   if(finish&&!k)geo.setAttribute('uv',tileUV(positions,finish==='field'?.135:finish==='stone'?.065:finish==='suit'?2.25:3.4));
+  if(finish==='alloy'||finish==='suit')indexGear(geo);
   const obj=new T.Mesh(geo,k?new T.MeshBasicMaterial({vertexColors:true}):finish?finishMaterial(finish):new T.MeshLambertMaterial({vertexColors:true}));
   obj.userData.baked=true;parent.add(obj);
  }
@@ -163,6 +215,10 @@ function finishMaterial(kind){
     metalCoat*=.42+.74*smoothstep(-.2,.34,crown)+.50*edge;
     outgoingLight=outgoingLight*(.60+.36*roughness)+(.042+finish*.68+diffuseColor.rgb*.74)*bounce*(.39+edge+glint*.7)*hard;
     outgoingLight=mix(outgoingLight,metalCoat,gilded*.88);
+    // Preserve hue in the specular rolloff on white enamel and warm trim.
+    float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
+    float over=max(0.,peak-.62);
+    outgoingLight*=(min(peak,.62)+over/(1.+over*2.5))/max(.0001,peak);
     `:''}
     #include <opaque_fragment>
    `);

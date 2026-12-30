@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.13 -ValidateOnly -Version 5.4.13
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.14 -ValidateOnly -Version 5.4.14
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -40,6 +40,16 @@ jobs:
           }
           if ($private -or (Test-Path -LiteralPath ./src/.public) -or (Test-Path -LiteralPath ./Droplog.exe)) {
             throw 'Unexpected private assets, binaries or generated files in public sources.'
+          }
+          $atlas = @(Get-Content -LiteralPath ./docs/atlas/SHA256.txt)
+          if ($atlas.Count -ne 44) { throw 'Atlas manifest incomplete' }
+          $seen = @{}
+          foreach ($row in $atlas) {
+            if ($row -cnotmatch '^([0-9a-f]{64})  ((?:w|t|cover)[0-9]{2}\.webp|index\.html|README\.md)$') { throw 'Unexpected atlas entry' }
+            $name = $Matches[2]
+            $expect = $Matches[1]
+            if ($seen[$name] -or (Get-FileHash -LiteralPath "./docs/atlas/$name").Hash -ne $expect) { throw 'Atlas image integrity check failed' }
+            $seen[$name] = $true
           }
           node --test ./trainer/verify.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Controller and simulation tests failed.' }
@@ -117,16 +127,14 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.13 随附脉场 2.7.0，保留手柄按键与训练方案。
+          跃点 5.4.14 随附脉场 2.7.1，保留手柄按键与训练方案。
 
-          - 脉场 2.7.0　首页按左杆进入武器库。选好武器后按右杆或 T 打开「射击校验」，LB / RB 翻页。
-          - 整匣弹着　逐发看落点、开火间隔和水平偏移。开启成绩记录，在「连射压枪」打完一组，可对照本次压枪和无随机偏差的中心走势。
-          - 飞行时间　按武器初速、估算阻力和重力计算到靶时间，显示下坠和目标横向位移。瞄具倍率不改变弹速。
-          - 动作回放　29 件离线武器重新建模。可逐帧查看空仓、保留余弹、收枪和拔枪，区分允许开火和动作结束时间。
-          - 变向对照　每轮 12 秒，同一条路线练两轮，比较目标补偿关闭和开启时的在靶时间、水平误差与反推时间。
-          - 控杆校准　近身补偿区域与指示圈共用投影，修正准星移向躯干中点时的纵向判断。保留按键、灵敏度、分镜和原生靶场复盘。
+          - 模型检视　从脉场首页按两次左摇杆或 G。29 件武器支持多角度旋转、腰射和开镜。调整 R-99、哈沃克和长弓的第一人称细节。
+          - 人形靶　按 Y 切换，LB / RB 换体型，X 换外观，上下切姿势。按左摇杆或 G 查看实际训练命中区，比较头部中心高度。
+          - 多角度图册　41 张图页另收录在 [源码包](https://github.com/mom828015-commits/droplog/archive/refs/tags/v5.4.14.zip) 的 docs/atlas。打开 index.html 可离线检索，也能[直接看图](https://github.com/mom828015-commits/droplog/tree/v5.4.14/docs/atlas)。
+          - 性能　复用渲染器，检视静止时停止重绘。合并模型重复顶点，保留法线与颜色边界。
 
-          离线训练采用独立模拟。原生手感与声音请用 LT 或 F6 打开 Apex 靶场计划。使用说明见 trainer/README.md，资料和限制见 trainer/SOURCES.md。
+          离线模型、弹道和目标补偿为独立训练模拟。需要游戏原生手感和声音可按 LT 或 F6 打开原生靶场训练计划。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

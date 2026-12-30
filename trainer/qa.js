@@ -18,6 +18,82 @@
   ok(a.view()==='home'&&all('.tile').length===6,'six cards');
   await shot('home');
   {
+   const before=JSON.stringify(c),oldBody=c.body,oldOutfit=c.outfit;
+   const bench=a.workshop;
+   const see=async()=>{
+    const valid=()=>!bench.exhibit?.dirty&&q('#exRead')?.innerText;
+    if(!await waitFor(valid,3700))throw Error('no inspection frame '+(q('#failure code')?.textContent||''));
+   };
+   const display=()=>q('#exView').getContext('2d');
+   const action=x=>cmd('bench:ex:'+x);
+   const fit=sel=>{const el=q(sel);return el.scrollWidth<=el.clientWidth+2&&el.scrollHeight<=el.clientHeight+2};
+   go(B.ls);ok(q('.seeModel')&&a.view()==='armory','open gallery entry from home');
+   cmd('bench:gun:0');cmd('bench:lens:0');
+   const plan=JSON.stringify(bench.t);
+   go(B.ls);await see();
+   const room=bench.exhibit;
+   ok(!!room&&all('.exViews button').length===8&&q('#exView').width>300,'six angles and two aim views');
+   ok(q('.exSpec h2').innerText.includes('R-99')&&room.stage.asset.root.children.length,'inspection starts with the current gun');
+   await shot('modelGun');
+   const cache=room.stage.asset;
+   const seq=arena.r.info.render.frame;
+   for(let i=0;i<240;i++)room.refresh(.15,1/120,-.11);
+   ok(arena.r.info.render.frame===seq,'no additional graphics passes on idle drift');
+   room.refresh(.8,.04,.49);
+   ok(room.place===-1&&room.az!==-66&&room.el!==13,'inspect both stick axes');
+   for(let i=0;i<6;i++){
+    action('view:'+i);await see();
+    ok(room.place===i&&room.stage.asset===cache&&all('.exViews [aria-pressed=true]').length===1,'rotate without rebuilding angle '+i);
+   }
+   go(B.rt);ok(room.scale>1,'controller detail zoom');
+   go(B.lt);ok(room.scale===1,'controller reverse zoom');
+   q('#exView').dispatchEvent(new WheelEvent('wheel',{deltaY:-200}));
+   ok(room.scale>1,'inspection wheel zoom');action('reset');
+   go(B.a);ok(room.spin,'turntable begins');await wait(240);
+   go(B.a);ok(!room.spin&&room.az!==-66,'turntable stops after a rotation');
+   const oldAspect=arena.hand.aspect,oldLens=arena.cam.aspect,oldBox=arena.box;
+   go(B.ls);await see();ok(room.pov&&room.place===7&&room.stage.pov.g.zoom===1,'first-person ADS');
+   ok(arena.hand.aspect===oldAspect&&arena.cam.aspect===oldLens&&arena.box===oldBox,'separate aim preview restores camera ratios');
+   const snapshot=display().getImageData(Math.floor(room.canvas.width/2)-3,Math.floor(room.canvas.height/2)-3,6,6);
+   ok(snapshot.data.some((v,i)=>i%4!==3&&v>55),'reticle region has pixels');
+   await shot('modelADS');go(B.a);await see();
+   ok(room.place===6&&room.stage.pov.g.zoom===0,'first-person hip');await shot('modelHip');
+   go(B.down);await see();ok(room.c.optic!==0&&room.stage.pov.g.c.optic===room.c.optic,'change sight on live preview');
+   go(B.rb);await see();go(B.lb);await see();ok(room.c.weapon===0&&room.c.optic!==0,'individual inspection lenses remembered');
+   go(B.y);await see();
+   ok(room.target&&all('.exViews button').length===6,'target turntable');
+   action('view:1');go(B.x);go(B.x);go(B.x);await see();
+   ok(room.c.outfit===3&&room.stage.target.outfit===3,'select fourth training kit');
+   await shot('modelBot');
+   go(B.down);go(B.rb);await see();
+   const pos=room.stage.center.clone(),size=room.stage.span.clone();
+   ok(room.stance===1&&room.c.body===1&&room.stage.target.duck===1,'crouched light body');
+   await shot('modelCrouch');go(B.ls);await see();
+   ok(room.diagram&&room.stage.asset.root.children.length===19&&room.stage.center.equals(pos)&&room.stage.span.equals(size),'nineteen live regions, unchanged framing');
+   await shot('modelHit');
+   for(let i=0;i<5;i++){
+    go(B.down);await see();ok(room.stance===(i+2)%5&&room.stage.asset.root.children.length===19,'poses and hit volumes '+i);
+   }
+   go(B.ls);go(B.rb);go(B.down);go(B.left);await see();
+   send('compact');await wait(430);
+   ok(fit('.exMain')&&fit('.exSpec')&&fit('.exhibit .foot')&&fit('.exViews'),'target room fits 800 px window');
+   await shot('modelSmall');
+   go(B.y);await see();ok(fit('.exMain')&&fit('.exViews')&&fit('.exhibit .foot'),'gun room fits 800 px window');
+   await shot('modelCompactGun');
+   go(B.b);ok(!bench.exhibit&&!room.canvas&&!room.stage.asset&&q('#turntable')&&plan===JSON.stringify(bench.t),'leaving disposes the inspection and preserves loadout');
+   send('wide');await wait(380);
+   ok(before===JSON.stringify(c),'inspection does not alter user configuration');
+   go(B.ls);go(B.rb);go(B.rs);
+   ok(!bench.exhibit&&bench.t.weapon===1&&JSON.stringify(c)===before,'select returns to armory without equipping');
+   go(B.ls);go(B.y);go(B.rb);go(B.x);go(B.rs);
+   ok(c.body===1&&c.outfit===1,'explicit target apply');
+   go(B.b);go(B.b);a.set('body',oldBody);a.set('outfit',oldOutfit);
+   q('#toast').classList.remove('show');
+   ok(a.view()==='home'&&JSON.stringify(c)===before,'return to home with original settings');
+  }
+
+
+  {
    const backUp=JSON.stringify(c),stationHistory=localStorage.getItem('pr1.history');
    go(B.lt);
    ok(a.view()==='range'&&all('.rCourse').length===6,'LT opens the native range without starting a program');

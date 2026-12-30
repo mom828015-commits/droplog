@@ -1,6 +1,6 @@
 // Pulse Range | articulated training suit. Local +Z faces the shooter.
 // Bind geometry uses millimetres. Runtime transforms use the metres in anatomy.js.
-// All three outfits share the target's joint positions and hit volumes.
+// All four outfits share the target's joint positions and hit volumes.
 import * as T from './three.module.min.js';
 import {clamp} from './controls.js';
 import {group,mat,add,block,panel,cylinder,sweep,shadow,finishMaterial} from './art.js';
@@ -794,17 +794,128 @@ function flatten(parts){
  g.setIndex(new T.BufferAttribute(index,1));
  return g;
 }
+// Open-frame training machine. Segmented yokes rotate with the same joints as
+// the suits. No visual actuator, shell or weapon changes the scoring volumes.
+function rangeMachine(node,m){
+ const {light,heavy,rubber:black,shell:red,trim:copper,knit:dark,edge:white,signal:lit}=m;
+ const steel=0x748496,silver=0xc4cace,ink=0x111823,hot=0xff8541;
+ const ring=(p,c,x,y,z,r,h,side=false,n=16)=>cylinder(p,c,x,y,z,r,r,h,n,side?0:half,0,side?half:0);
+ const pivotRing=(p,x,y,z,r,s=1)=>{
+  for(const [f,w,c,h] of [[0,1,ink,.99],[.54,.93,steel,.2],[.69,.72,black,.14],[.8,.55,copper,.1],[.87,.41,dark,.08],[.93,.2,lit,.045]]){
+   ring(p,c,x+s*f*r,y,z,w*r,h*r,true,12);
+  }
+ };
+ const bull=(p,x,y,z,r,s=1)=>{
+  for(const [f,w,c,h] of [[0,1,ink,.37],[.17,.92,copper,.16],[.25,.8,red,.105],[.32,.61,white,.08],[.38,.45,red,.08],[.425,.235,lit,.06]]){
+   ring(p,c,x,y,z+s*r*f,r*w,h*r,false,22);
+  }
+ };
+ const head=node[6],neck=node[5],chest=node[4],lumbar=node[3],pelvis=node[1];
+ // Chin cradle, crowned shield, recessed sight block and twin temple spindles.
+ shell(head,dark,[[0,41,-79,47],[25,68,-99,73],[87,88,-124,81],[150,79,-104,61],[175,57,-89,38],[185,35,-63,20]],16,.69);
+ shell(head,red,[[103,90,-126,78],[138,88,-115,66],[171,71,-93,47],[185,48,-74,29],[190,29,-56,13]],14,.8);
+ shell(head,copper,[[100,91,-129,82],[109,91,-128,79]],16,.68);
+ const visor=shell(head,0x152337,[[42,54,-63,85],[53,81,-91,100],[91,96,-94,105],[102,92,-83,90]],24,.68,-1.51,1.51);
+ visor.userData.polish=true;
+ shell(head,lit,[[75,90,-90,103],[82,93,-88,105]],16,.73,-1.28,1.28);
+ plate(head,ink,[-25,91,25,91,30,74,12,54,-12,54,-30,74],100,5,2);
+ ring(head,steel,0,76,106,15,5);ring(head,lit,0,76,110,10,4);
+ for(const s of both){
+  pivotRing(head,78*s,77,-27,34,s);
+  plate(head,red,[s*11,3,s*47,9,s*78,49,s*90,83,s*71,52,s*42,33,s*25,35],61,18,2);
+  link(head,white,[s*39,173,36],[s*61,115,73],4.8);
+  for(let i=0;i<3;i++)pad(head,black,s*(31+i*7),127+i*8,69-i*4,9,4,4,0,0,0,.38*s);
+  link(neck,copper,[s*65,-42,4],[s*43,89,27],10.5);
+  link(neck,silver,[s*38,-62,-33],[s*45,73,-40],8.5);
+ }
+ for(let i=0;i<7;i++)cylinder(neck,i%2===0?dark:steel,0,-37+20*i,0,61-i,58-i,20,12);
+ // Angled thorax with a front scoring badge, louvred pack and exposed spine.
+ const w=light?.9:heavy?1.09:1;
+ const body=pivot(chest,0,0,0);
+ body.scale.x=w;
+ shell(body,black,[[-98,95,-88,100],[-26,148,-125,129],[83,174,-127,141],[141,159,-103,102],[180,85,-81,67]],14,.76);
+ shell(body,red,[[-43,125,-123,133],[2,159,-134,142],[91,187,-138,148],[149,152,-101,106],[168,105,-86,76]],12,.67);
+ plate(body,black,[-91,106,-62,132,62,132,91,106,62,-24,0,-64,-62,-24],108,30,4);
+ bull(body,0,49,152,77);
+ pad(body,dark,0,41,-141,192,196,67,18);
+ pad(body,copper,0,45,-177,160,166,19,10);
+ pad(body,red,0,45,-187,151,157,18,7);
+ bull(body,0,61,-198,53,-1);
+ for(let i=0;i<4;i++)pad(body,ink,0,-20+i*8,-199,104,5,5,0);
+ for(const s of both){
+  const shoulder=pivot(body,s*123,60,94,0,.46*s);
+  plate(shoulder,white,[-36,2,-30,57,18,77,48,63,31,-37,-14,-82,-33,-67],0,16,4);
+  for(let k=0;k<3;k++)pad(shoulder,dark,-5+k*5,8+k*17,20,53,8,5,1,0,0,.25*s);
+  link(chest,steel,[s*88,142,0],[s*211,158,s*43],49,10,35);
+  link(body,copper,[s*132,-39,-84],[s*151,78,-97],10);
+  pad(body,lit,s*103,55,-148,13,104,8,0);
+ }
+ cylinder(lumbar,ink,0,-88,0,76,61,247,12);
+ for(let k=0;k<5;k++){
+  const y=-168+k*43,r=83+k*4;
+  shell(lumbar,k%2?steel:dark,[[y-9,r-3,-r+6,r],[y,r,-r,r+3],[y+15,r,-r,r+2],[y+20,r-4,-r+5,r-2]],12);
+  if(k%2===0)pad(lumbar,lit,0,y+5,r+3,52,6,6,0);
+ }
+ for(const s of both){
+  link(lumbar,copper,[s*113,-164,-44],[s*124,-10,-55],13);
+  link(lumbar,silver,[s*111,-132,38],[s*139,9,81],10);
+ }
+ shell(pelvis,black,[[-94,57,-68,79],[-21,135,-91,101],[59,149,-103,111],[96,117,-87,94]],12);
+ shell(pelvis,red,[[-22,147,-103,105],[33,167,-119,112],[72,131,-111,104]],12,.73);
+ pad(pelvis,dark,0,29,111,128,73,18,8);pad(pelvis,copper,0,27,124,91,39,10,4);
+ pad(pelvis,lit,0,27,130,54,12,6,1);
+
+ // Exposed telescopic links sit inside the four independently moving guards.
+ for(const s of both){
+  const a=s>0?8:12,t=s>0?15:18,knee=node[s>0?21:22],foot=node[t+2];
+  for(const [index,L,r,S] of [[a,260,69,1],[a+1,290,55,0],[t,451,84,1],[t+1,451,66,0]]){
+   const U=node[index],leg=L===451;
+   pivotRing(U,0,0,0,r,s);
+   const h=(S?.45:.49)*L;
+   link(U,ink,[0,-r*.53,0],[0,-L,0],r*.515,10,r*.38);
+   for(const d of both){
+    const x=d*r*.48;
+    link(U,steel,[x,-r*.53,-13],[x,-L*.8,-15],r*.23,10);
+    link(U,silver,[x,-h,-13],[x,-L+21,-10],r*.15,10);
+    link(U,copper,[x,-r*.66,21],[x,-h-29,9],r*.145,8);
+   }
+   const guard=pivot(U,0,-h+23,leg?9:0,0,.22*s);
+   const len=L*(S?.238:.297);
+   shell(guard,dark,[[-len,r*.53,-r*.65,r*.64],[-len*.56,r*.79,-r*.71,r*.78],[len*.52,r*.89,-r*.8,r*.82],[len*.89,r*.76,-r*.62,r*.71]],10,.85);
+   shell(guard,S?red:white,[[-len*.87,r*.63,-r*.75,r*.79],[-len*.58,r*.85,-r*.78,r*.99],[len*.5,r*.98,-r*.89,r*1.03],[len,r*.75,-r*.7,r*.76]],12,.68,-1.72,1.72);
+   pad(guard,black,0,0,r*1.024,r*.85,len*1.24,12,5);
+   pad(guard,S?white:red,0,0,r*1.136,r*.54,len,8,2);
+   for(let k=0;k<3;k++)pad(guard,black,0,-len*.32+k*12,r*1.193,r*.55,6,4,0);
+   link(U,steel,[0,-L+38,0],[0,-L+6,0],r*.69,10,r*.64);
+  }
+  shell(node[a],red,[[-66,74,-72,72],[-17,89,-94,88],[37,91,-92,86],[71,69,-71,68],[85,34,-36,39]],12,.85);
+  const shoulder=pivot(node[a],s*84,17,0,0,s*half);
+  bull(shoulder,0,0,1,44);
+  shell(knee,dark,[[-61,37,-48,43],[-24,61,-59,63],[39,59,-52,61],[61,40,-40,53]],12);
+  bull(knee,0,3,72,51);
+  pivotRing(knee,32*s,0,0,37,s);
+  boot(foot,s,m);
+ }
+}
+
+
 const jointCount=23;
 function equipment(id,armor){
  const key=id+3*armor;
  if(equipmentCache[key])return equipmentCache[key];
  const mounts=Array.from({length:jointCount},()=>new T.Group());
  const m=finishes(id,armor);
+ if(armor===3){
+  Object.assign(m,{shell:0xc84931,edge:0xebe3ce,knit:0x27333f,web:0x435161,trim:0xd38b59,
+   fabric:0x506172,rubber:0x17212c,accent:0xff7846,signal:0xffcb76});
+  rangeMachine(mounts,m);
+ }else{
  helmet(mounts[6],m);neck(mounts[5],m);torso(mounts[4],m);midriff(mounts[3],m);waist(mounts[1],m);
  for(const s of both){
   const a=s>0?8:12,t=s>0?15:18;
   arm(mounts[a],mounts[a+1],s,m);
   leg(mounts[t],mounts[t+1],mounts[s>0?21:22],mounts[t+2],s,m);
+ }
  }
  carbine(mounts[14],mounts[10],m);
  const parts=[[],[],[]];
@@ -983,5 +1094,15 @@ export function createSuit(scene,id,armor=0){
   smudge.position.set(t.x-.085,.019,t.z+.043);smudge.scale.set(1.66*h,1.15*h,1);
   smudge.material.opacity=.76/(1+t.y);
  }
- return {root,show,pose};
+ function hideShadows(){
+  smudge.visible=feet[0].visible=feet[1].visible=cast.mesh.visible=false;
+ }
+ function dispose(){
+  root.removeFromParent();
+  // The three skin buffers, ground texture and contact planes are cached globally.
+  for(const layer of [smudge,...feet,cast.mesh]){layer.removeFromParent();layer.material.dispose()}
+  cast.mesh.geometry.dispose();palette.dispose();
+  for(const m of surfaces)m.dispose();
+ }
+ return {root,show,pose,hideShadows,dispose};
 }

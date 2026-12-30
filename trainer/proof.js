@@ -1,3 +1,4 @@
+import {drawPreview} from './exhibit.js';
 // Range-side instrument panel. Uses the same launch samples and action
 // clocks as the drill. No external input, match, video or device is read.
 import {Drill} from './simulation.js';
@@ -581,12 +582,7 @@ export class CheckDesk{
    const ratio=Math.min(1.6,devicePixelRatio||1);
    const nw=Math.max(2,Math.round(cv.clientWidth*ratio)),nh=Math.max(2,Math.round(cv.clientHeight*ratio));
    if(cv.width!==nw||cv.height!==nh){cv.width=nw;cv.height=nh}
-   const arena=this.api.arena;
-   arena.draw(v.g,v.g.time,0);
-   const ctx=cv.getContext('2d'),source=arena.el;
-   const aspect=source.width/source.height,draw=Math.min(nw/aspect,nh);
-   const ww=draw*aspect;
-   ctx.fillStyle=paper;ctx.fillRect(0,0,nw,nh);ctx.drawImage(source,(nw-ww)*.5,(nh-draw)*.5,ww,draw);
+   drawPreview(this.api.arena,v.g,cv);
    track.value=Math.round(this.time*1000);
    text('Heading',v.label);text('Status',tag+'　·　'+v.g.ammo+' 发');text('Clock',this.time.toFixed(2)+' s');
    if(!force&&!dirty&&this.playing)return;

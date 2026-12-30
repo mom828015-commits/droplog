@@ -1,3 +1,4 @@
+import {Exhibit} from './exhibit.js';
 import {BurstBook,CheckDesk} from './proof.js';
 import {B,clamp,syncConfig} from './controls.js';
 import {allowed,groups,scopeIndex,optics,resolution,zoomRatio,compatible} from './sights.js';
@@ -50,13 +51,13 @@ const tips={
 };
 export class Workshop{
  constructor(api){
-  this.book=new BurstBook();this.meter=null;
+  this.book=new BurstBook();this.meter=null;this.exhibit=null;
   this.a=api;this.distance=2;this.returnTo='home';this.angle=0;this.image=null;this.serial=0;
  }
  get family(){return this.pair?'PAIR':weapons[this.t.weapon].kind}
  get group(){return this.pair?paired.map(i=>weapons[i]):weapons.filter(w=>w.kind===this.family)}
  open(from){
-  this.meter=null;
+  this.exhibit?.dispose();this.exhibit=null;this.meter=null;
   if(from!=='trace'){
    this.pair=false;this.returnTo=from;this.openedGun=this.a.config.weapon;this.t={...this.a.config};this.angle=0;
   }
@@ -90,7 +91,7 @@ export class Workshop{
     <div class="benchGrid"><aside class="models">${this.group.map(tile).join('')}</aside>
     <div class="gunCard"><div class="product"><div class="split"><h2>${w.name}</h2><span class="pill">${w.variant?w.alt:w.mode}</span></div>
       <canvas aria-label="可拖动旋转的训练武器模型" id="turntable"></canvas>
-      <div class="split"><span>${w.code}　/　${w.kind}</span><small>右杆 / 拖动旋转</small></div></div>
+      <div class="split"><span>${w.code}　/　${w.kind}</span><button class="seeModel" data-cmd="bench:inspect">模型检视　${key('LS / G')}</button></div></div>
       <div class="figures">${stat('直击伤害',damage(w,25,1)+(w.pellets>1?' × '+w.pellets:''))}${stat(w.burst>1?'连发内射速':'射速',Math.round(w.rpm)+' RPM')}${stat(ammo,w.capacity)}${stat(caption,trajectory(w,100).v.toFixed(1)+' m/s')}</div>
       <div class="split scopeText"><b>瞄准镜</b><span>${scope}　·　开镜满杆 ${rate.toFixed(1)}°/s　·　视野缩放 ${zoomRatio(c).toFixed(2)}×</span></div>
       <div class="chips">${cand}</div>
@@ -112,7 +113,8 @@ export class Workshop{
   this.origin=null;cv.onpointerup=cv.onlostpointercapture=cv.onpointercancel=()=>{this.origin=null};
   $('.models .active')?.scrollIntoView({block:'nearest'});
  }
- refresh(x=0,dt=0){
+ refresh(x=0,dt=0,y=0){
+  if(this.exhibit&&this.a.view==='armory'){this.exhibit.refresh(x,dt,y);return}
   if(this.meter&&this.a.view==='armory'){this.meter.refresh(dt);return}
   if(this.a.view==='armory'){
    // Hardware drift must not keep the inspection scene rendering at rest.
@@ -141,6 +143,7 @@ export class Workshop{
   toast((second?'副武器':'主武器')+'已装备　'+weaponFor(t).label+'　·　'+optics[t.optic]);
  }
  back(){
+  if(this.exhibit){this.exhibit.dispose();this.exhibit=null;this.show();return}
   if(this.meter){this.meter=null;this.show();return}
   if(this.a.view==='trace'){
    this.clearBitmap();
@@ -150,7 +153,9 @@ export class Workshop{
   if(this.returnTo==='settings')this.a.settings();else this.a.home(1);
  }
  pad(k,axis,h,side,confirm,boost){
+  if(this.exhibit)return this.exhibit.pad(k,axis,h,side,confirm);
   if(this.meter)return this.meter.pad(k,axis,h,side,confirm);
+  if(this.a.view==='armory'&&k&B.ls)return this.handle('inspect');
   if(this.a.view==='armory'&&k&B.rs)return this.handle('meter');
   if(this.a.view==='trace'){
    if(k&B.x)this.handle('undo');
@@ -177,7 +182,11 @@ export class Workshop{
   const [op,n]=cmd.split(':'),v=Number(n),c=this.t,a=this.a;
   const editing=a.view==='trace';
   if(!c||(!editing&&a.view!=='armory'))return;
+  if(this.exhibit){if(cmd.startsWith('ex:'))this.exhibit.handle(cmd.slice(3));return}
   if(this.meter){if(cmd.startsWith('meter:'))this.meter.handle(cmd.slice(6));return}
+  if(!editing&&cmd==='inspect'){
+   a.arena.releaseInspect();this.exhibit=new Exhibit(this);return;
+  }
   if(!editing&&cmd==='meter'){
    a.arena.releaseInspect();
    this.meter=new CheckDesk(this,this.book);return;

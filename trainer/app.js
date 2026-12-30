@@ -135,7 +135,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button data-cmd="import">读取本机设置</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.7.0</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.7.1</span></div>
  </section>`,f);
  choose(f);
 }
@@ -1311,7 +1311,7 @@ function frame(stamp){
  if(!active()){
   if(film||station||view==='settings')return;
   if(view==='film3'){reviewCache.player.tick(dt);return}
-  if(view==='armory'||view==='trace'){workshop.refresh(p.rx,dt);return}
+  if(view==='armory'||view==='trace'){workshop.refresh(p.rx,dt,p.ry);return}
   if(now-background>=(view==='home'?1000/24:125)){
    const elapsed=Math.min((now-background)/1000,.12);background=now;
    arena.draw(game&&(view==='pause'||view==='recap')?game:null,now/1000,elapsed);

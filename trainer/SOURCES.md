@@ -1,6 +1,15 @@
-# 脉场 2.7.0 的数据与素材
+# 脉场 2.7.1 的数据与素材
 
 资料核对至 2026 年 12 月 30 日（北京时间）。数值随版本固定，平衡调整以游戏公告和实际靶场为准。练习不需要联网。
+
+## 2.7.1 模型检视与命中区
+
+- 检视页使用训练器的实时模型。斜侧、左、右、上、前、后六个视角为正交投影。第一人称使用透视投影，按当前配置显示腰射与瞄准。外观自动取景，不能据图比较武器实际尺寸。
+- `anatomy.js` 的 26 个关节点和 19 个胶囊体同时供命中测试与检视页使用。四套外观共用判定。头部为橙色，躯干与手臂为青色，腿部为蓝紫色。检视图不含弹丸半径、散布和运动外推，仅代表训练器的判定范围。
+- 用提供的靶场录像核对 R-99 的后盖与 1 倍瞄准窗、哈沃克机瞄及弹药窗的高度、2–4 倍镜的框径和长弓上导轨的走向。镜框以 4∶3 拉伸后的画面为参考。未拍到的部分自行设计。取景变化不参与右摇杆转速、弹道和目标补偿计算。
+- [多角度图册](https://github.com/mom828015-commits/droplog/tree/v5.4.14/docs/atlas)由本地训练模型渲染，检视功能离线可用。图册不含原始录像、第三方图片、游戏文件或账号资料。
+- 对照资料可查看 [Ryan Lastimosa 的 R-99](https://brockhaurd.artstation.com/projects/1nX1wX)、[Dallas Doan 的作品展示](https://dallasdoan.artstation.com/projects/xJ4n4W)、[Mirco Bürger 的哈沃克](https://mircobrg.artstation.com/projects/GXWkV4)、[Stevo Chang 的长弓概念稿](https://stevochang.artstation.com/projects/oAPw9L)和[靶场设计展示](https://www.artstation.com/artwork/Xgdx9L)。这些作品各有版本和造型差异，只作参考链接。
+- 关节动作、机体布局和动态持枪的参考资料包括 [Quaternius 的动作库](https://quaternius.com/packs/universalanimationlibrary.html)、[Atlas 机器人](https://bostondynamics.com/products/atlas)、[程序化第一人称动作](https://www.devunallocated.com/projects/project-killhouse/procedural-weapon-animations)。未打包上述作品的网格、贴图、绑定和动画文件。
 
 ## 2.7 射击校验的数据口径
 
@@ -383,5 +392,5 @@ freely, subject to the following restrictions:
 
 ## 美术和代码许可
 
-- `rig.js` 按关节位置构建三种体型、三套外观和独立动作。`foundry.js` 分别构建 29 件离线练习器材。`hardware.js` 负责手套、瞄具和握点，`actions.js` 按装填节点、射击间隔和收放时间驱动活动部件。用户提供的画面用作部分配色、构图和节奏参照。素材中不含对照录像和游戏资源。外观变化不改变命中体积。
+- `rig.js` 按关节位置构建三种体型、四套外观和独立动作。`foundry.js` 分别构建 29 件离线练习器材。`hardware.js` 负责手套、瞄具和握点，`actions.js` 按装填节点、射击间隔和收放时间驱动活动部件。用户提供的画面用作部分配色、构图和节奏参照。素材中不含对照录像和游戏资源。外观变化不改变命中体积。
 - [Three.js r180](https://github.com/mrdoob/three.js/tree/r180) 的两个模块按 [MIT 许可](THREE-LICENSE.txt)分发。WebView2 适用随包附带的 Microsoft 许可。Apex Legends 及武器名称用于说明对照关系。脉场为独立训练工具，与 EA、Respawn 及上述资料站无隶属关系。
