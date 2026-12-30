@@ -34,7 +34,8 @@ sealed class RangeWindow:Form {
         Size=new Size(Math.Min(1540,area.Width*87/100),Math.Min(940,area.Height*87/100));
         folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PulseRange");
 #if CHECK
-        ShowInTaskbar=false;Opacity=0;folder=Path.GetFullPath("practice-test");
+        // Only the isolated harness drives this form. Do not take foreground focus.
+        Enabled=false;ShowInTaskbar=false;Opacity=0;folder=Path.GetFullPath("practice-test");
         Size=new Size(1440,900);
 #endif
         browser.Dock=DockStyle.Fill;browser.DefaultBackgroundColor=BackColor;
@@ -92,7 +93,7 @@ sealed class RangeWindow:Form {
                     if(Regex.IsMatch(key,@"^(?:index\.html|range\.css|(?:arena|app|sights|rig|anatomy|catalog|hardware|contact|mastery|debrief|sound|foley|armory|art|surface|foundry|handling|dynamics|actions|exhibit|proof|controls|simulation|settings|calibration|scoreboard|native|loadout|workshop|hud|three\.module\.min|three\.core\.min)\.js|THREE-LICENSE\.txt)$")){
                         var content=EntryPoint.Asset(key);
 #if CHECK
-                        if(key=="app.js")content=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(content).Replace("/* QA_ENTRY */","let mock=blank();input.read=()=>{input.changed=input.prev.source!==mock.source||input.prev.slot!==mock.slot;const fresh={...mock};input.prev=fresh;mock.edge=0;return fresh};window.qaBridge={arena,sound,clip:()=>film,config,input,workshop,set,command,navigate,settings,home,frame,previewProfile,finish,pause,begin,resume,signature,play:mapPlay,Drill,Input,blank,B,fromProfile,sanitize,timing,history:()=>history,g:()=>game,view:()=>view,forcePlay:()=>{count=0},elapsed:()=>fps,link:q=>{mock={...blank(),...q}},pad:()=>p};"));
+                        if(key=="app.js")content=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(content).Replace("/* QA_ENTRY */","let mock=blank();input.read=()=>{input.changed=input.prev.source!==mock.source||input.prev.slot!==mock.slot;const fresh={...mock};input.prev=fresh;mock.edge=0;return fresh};window.qaBridge={arena,sound,clip:()=>film,config,input,workshop,set,command,navigate,settings,home,frame,previewProfile,surveyProfile,finish,pause,begin,resume,signature,play:mapPlay,Drill,Input,blank,B,fromProfile,sanitize,timing,history:()=>history,g:()=>game,view:()=>view,forcePlay:()=>{count=0},elapsed:()=>fps,link:q=>{mock={...blank(),...q}},pad:()=>p};"));
 #endif
                         string type=key.EndsWith(".html")?"text/html":key.EndsWith(".css")?"text/css":key.EndsWith(".js")?"text/javascript":"text/plain";
                         string policy="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; media-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'";
@@ -166,12 +167,12 @@ sealed class RangeWindow:Form {
 #else
             SendPad();
 #endif
-            Notice(new {kind="ready",version="2.7.1"});
+            Notice(new {kind="ready",version="2.8.0"});
         }
         else if(s=="fast"||s=="idle"){if(sampler!=null)sampler.FullRate=s=="fast";}
         else if(s=="full")ScreenMode();
         else if(s=="rangeSteam"||s=="rangeEA")LaunchClient(s=="rangeSteam");
-        else if(s=="profile"||s=="repair"){
+        else if(s=="survey"||s=="profile"||s=="repair"){
 #if CHECK
             Notice(new {kind=s,values=new {gamepad_aim_speed=3,gamepad_aim_speed_ads_0=1,gamepad_look_curve=4}});
 #else

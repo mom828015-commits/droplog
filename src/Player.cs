@@ -67,7 +67,7 @@ sealed class Player {
             next=DateTime.UtcNow.AddMilliseconds(als?2200:650);
             ServicePointManager.SecurityProtocol=SecurityProtocolType.SystemDefault;
             var req=(HttpWebRequest)WebRequest.Create((als?"https://api.apexlegendsstatus.com/":"https://api.apexbantracker.com/api/v1/")+endpoint);
-            req.Proxy=null;req.Method="GET";req.Accept="application/json";req.UserAgent="DroplogApex/5.4.14-beta.1";
+            req.Proxy=null;req.Method="GET";req.Accept="application/json";req.UserAgent="DroplogApex/5.4.15-beta.1";
             req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.CookieContainer=null;
             req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             req.Headers[HttpRequestHeader.Authorization]=(als?"":"Bearer ")+key;

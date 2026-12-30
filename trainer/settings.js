@@ -8,7 +8,7 @@ import {speedGain,gainText,cutoff} from './contact.js';
 const on=['关闭','开启'],hold=['按住','切换'];
 export const levels=['入门','标准','进阶','极限'],caps=[0,60,120,144,240,165,360];
 export const fmt={
- preset:options,curve:curves,baseCurve:curves.slice(0,5),optic:optics,backupOptic:optics,weapon:weapons.map(w=>w.name),backup:weapons.map(w=>w.name),drill:drills.map(d=>d[0]),
+ turnModel:['旧版','分段'],preset:options,curve:curves,baseCurve:curves.slice(0,5),optic:optics,backupOptic:optics,weapon:weapons.map(w=>w.name),backup:weapons.map(w=>w.name),drill:drills.map(d=>d[0]),
  duration:lengths.map(t=>t?t+' 秒':'自由练习'),level:levels,life:lives.map(l=>l===999999?'无限':l?l+' HP':'项目默认'),
  distance:ranges.map(r=>r?r+' 米':'项目默认'),botStyle:['标准变向','缓速横移','多蹲跳','静止','加速变向'],
  toggle:hold,crouch:hold,stick:['默认','左撇子','经典布局','经典左撇子'],layout:['默认','进化 · 旧方案','肩键开火','肩键跳蹲','自定义','按键跳跃者','按键拳手','进化','忍者','右肩跳跃','掷弹兵 · 射击键'],
@@ -42,7 +42,7 @@ export function display(k,v,c){
  if(k==='vibrate'&&v===0)return '关闭';
  if(c&&k==='fov'&&c.fovFine)return +(c.fov+c.fovFine*.001).toFixed(3)+'°';
  if(/delay|ramp/.test(k))return +(v/10).toFixed(1)+'%';
- if(/^o\d$/.test(k))return (v/100).toFixed(v%10===0?1:2);
+ if(/^o\d$/.test(k))return (v/100).toFixed(!Number.isInteger(v)?3:v%10===0?1:2);
  return fmt[k]?.[v]??v+suf(k);
 }
 const scopeLabel=i=>i===0?'1× 光学缩放 / 瞄具':i===7?'希尔被动':groups[i]+' 光学缩放';
@@ -50,10 +50,10 @@ export const sections=[
  ['控制器','设置视角灵敏度、响应曲线与按键。自定义视角控制优先于普通档位。',[
   ['@branch:2','按键布局…'],['stick','摇杆布局'],['modeTap','互动 / 装填按钮'],['crouch','蹲下按钮'],['toggle','瞄准按钮'],['vibrate','振动'],['triggerMode','扳机键盲区'],['pointerSpeed','菜单指针速度'],
   ['look','视线灵敏度'],['zoom','视线灵敏度 (ADS)'],['@scopes:0','每项视觉设置…'],['baseCurve','响应曲线'],['baseDead','视野死角'],['moveZone','移动死角'],['invert','反向视角'],['@branch:3','高级视角控制…'],
-  ['@profile','预览本机 Apex 设置'],['preset','手感预设'],['trigger','扳机激活位置'],['moveDead','移动激活位置'],['autoSprint','自动冲刺'],['sprintHold','冲刺按钮'],['@branch:1','校准与方案…']
+  ['@profile','同步本机手感'],['preset','手感预设'],['trigger','扳机激活位置'],['moveDead','移动激活位置'],['autoSprint','自动冲刺'],['sprintHold','冲刺按钮'],['@branch:1','校准与方案…']
  ]],
  ['校准与方案','分别校准腰射与开镜转速。摇杆中心偏移按设备槽位保存。',[
-  ['device','控制器来源'],['@center','摇杆中心校准'],['@zero','清除当前中心校准'],['@spin','空场试转'],['@film:0','用靶场录像测转速'],['@turn','整圈计时校准'],['@audit','核对各镜转速'],['@trimzero','重置当前瞄具校正'],['scale','腰射速度校正'],['ascale','开镜速度校正'],['vertical','腰射纵向校正'],['verticalAds','开镜纵向校正'],
+  ['device','控制器来源'],['@center','摇杆中心校准'],['@zero','清除当前中心校准'],['turnModel','满杆转向'],['@spin','空场试转'],['@film:0','用靶场录像测转速'],['@turn','整圈计时校准'],['@audit','核对各镜转速'],['@trimzero','重置当前瞄具校正'],['scale','腰射速度校正'],['ascale','开镜速度校正'],['vertical','腰射纵向校正'],['verticalAds','开镜纵向校正'],
   ['responseCal','分段手感校正'],['cal25','微调 · 输出 25%'],['cal50','中段 · 输出 50%'],['cal75','大转身 · 输出 75%'],['@save','保存到个人方案'],['@load','切换个人方案'],['@reset','恢复训练器默认设置']
  ]],
  ['按键布局','自定义按键或选择预设。瞄准时使用冲刺键切换倍率。',[
@@ -117,10 +117,10 @@ const fieldHelp={
  '@branch:3':'分别设置腰射与开镜的基础转速、额外转向和加速时间。',
  '@branch:1':'校准摇杆中心、腰射转速和单镜转速，或管理个人方案。',
  '@branch:5':'配置目标补偿的生效范围、相对速度和角速度门槛。',
- '@profile':'读取本机 Apex 手柄参数。确认后仅更新脉场设置，保留现有校准值。',
+ '@profile':'对照本机设置。可单次应用或启动时跟随。保留键位与校准，支持撤销。',
  '@center':'平放手柄并松开双杆。中心偏移按手柄槽位独立保存。',
  '@zero':'清除当前槽位的中心偏移。其他手柄的校准值保持不变。',
- '@spin':'空场测试腰射、开镜和变倍转速。水平满杆自动计圈，不记录成绩。',
+ '@spin':'水平转过 45°、90° 或 180° 后回中，显示偏差。持续满杆可测匀速圈。',
  '@turn':'按完整圈数和总用时校准。腰射与开镜可分别测量。',
  '@audit':'对比各瞄具在 25%、50% 和满杆输入下的水平转速。',
  '@ads':'仅校准当前瞄具和倍率。变倍镜的不同倍率分别保存。',
@@ -154,6 +154,7 @@ const fieldHelp={
  ascale:'按比例校正所有开镜转速。单个瞄具的误差可用「单镜整圈计时」校正。',
  vertical:'仅校正腰射垂直转速，水平转速保持不变。',
  verticalAds:'仅校正开镜垂直转速，水平转速保持不变。',
+ turnModel:'标准档分三段加速，退镜后从腰射基础速度起转。高级视角用直线加速。旧版转速跟随镜头动画。',
  responseCal:'在 25%、50%、75% 三处分别校正摇杆响应，满杆端点保持不变。',
  layout:'切换控制器按键布局。手动调整单个按键时自动切换为自定义布局。',
  expo:'数值越高，小幅推杆时的基础转速越低。0 对应线性响应。',
@@ -248,7 +249,7 @@ export function describe(c,k){
  if(/^o\d$/.test(k)){
   if(k==='o7')return '仅保存希尔被动倍率，不参与枪械转速换算。';
   const i=+k[1],matching=scopeIndex[c.optic]===i;
-  return groups[i]+' 的 ADS 系数为 '+(c[k]/100).toFixed(2)+'。'+(matching?'当前瞄具使用该系数。':'仅对该倍率组生效。');
+  return groups[i]+' 的 ADS 系数为 '+(c[k]/100).toFixed(Number.isInteger(c[k])?2:3)+'。'+(matching?'当前瞄具使用该系数。':'仅对该倍率组生效。');
  }
  if(k==='scopeMode')return [
   '按录像标定换算，分镜倍率仅作用于基础开镜转速。额外转向单独计算。',
@@ -339,7 +340,7 @@ function dataRow(k,label,c,i){
  const arr=dir=>`<button type="button" class="chev ${dir>0?'right':'left'}" aria-label="${dir>0?'增加':'减少'}${label}" data-cmd="${dir>0?'next':'prev'}:${k}"${off}><i></i></button>`;
  const unit=binary?`<div class="choicePair">${fmt[k].map((name,n)=>`<button type="button" data-cmd="pick:${k}:${n}" data-chosen="${n}" aria-label="${label} ${name}" aria-pressed="${v===n}" class="${v===n?'lit':''}"${off}>${name}</button>`).join('')}</div>`:
  choice?`<div class="choiceStrip">${arr(-1)}<button type="button" aria-label="${label}" data-cmd="next:${k}" class="currentChoice"${off}><span class="value">${caption}</span>${notch?`<span class="notches">${Array.from({length:steps(k)},(_,j)=>`<i data-meter-notch="${j}" class="${(k==='vibrate'?Math.round(v/25):v-min)===j?'lit':''}"></i>`).join('')}</span>`:''}</button>${arr(1)}</div>`:
- `<div class="analog"><label class="track" style="--reference:${meterValue(k,ref)}%"><input type="range" min="${min}" max="${max}" value="${v}" step="1" aria-label="${label}" data-slider="${k}"${off}></label><button type="button" class="value numberBox" data-cmd="number:${k}" aria-label="输入${label}" title="直接输入数值"${off}>${caption}</button></div>`;
+ `<div class="analog"><label class="track" style="--reference:${meterValue(k,ref)}%"><input type="range" min="${min}" max="${max}" value="${v}" step="${/^o\d$/.test(k)?.1:1}" aria-label="${label}" data-slider="${k}"${off}></label><button type="button" class="value numberBox" data-cmd="number:${k}" aria-label="输入${label}" title="直接输入数值"${off}>${caption}</button></div>`;
  return `<div class="line ${choice?'wide':''}${locked?' locked':''}" data-row="${i}" data-setting="${k}" aria-disabled="${locked}" style="--pct:${meterValue(k,v)}%"><b>${label}</b>${unit}</div>`;
 }
 export function configPage(c,tab,fromGame,bank=-1){
@@ -361,7 +362,7 @@ export function configPage(c,tab,fromGame,bank=-1){
   <button type="button" class="deskFull" data-cmd="full" title="切换全屏 F11" aria-label="全屏">⛶</button>
  </nav>
  <div class="branchRow"><div class="rail" aria-label="当前分类">${sub}</div>
-  <div class="deskTag">${ocular?`<button class="${bank?'':'tagOn'}" data-cmd="scopes:0">普通分镜</button><button class="${bank?'tagOn':''}" data-cmd="scopes:1">高级分镜</button>`:`<button data-cmd="profile">读取本机设置</button>`}</div>
+  <div class="deskTag">${ocular?`<button class="${bank?'':'tagOn'}" data-cmd="scopes:0">普通分镜</button><button class="${bank?'tagOn':''}" data-cmd="scopes:1">高级分镜</button>`:`<button data-cmd="profile">同步手感</button>`}</div>
  </div>
  <div class="deskBody">
   <div class="tabs" data-scale="${bank}" aria-label="${edition}">${pageRows}${banner}</div>

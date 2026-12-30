@@ -1,13 +1,22 @@
-# 脉场 2.7.1 的数据与素材
+# 脉场 2.8.0 的数据与素材
 
-资料核对至 2026 年 12 月 30 日（北京时间）。数值随版本固定，平衡调整以游戏公告和实际靶场为准。练习不需要联网。
+资料核对至 2026 年 12 月 31 日（北京时间）。数值随版本固定，平衡调整以游戏公告和实际靶场为准。练习不需要联网。
+
+## 2.8.0　转向、分镜与输入计时
+
+- 标准档的基础速度、额外转速、启动延迟和加速时长参考[社区档位表与加速曲线](https://www.reddit.com/r/CompetitiveApex/comments/wvr1w8/values_for_standard_sensitivities_from_vpk_files/)。标准档以三段折线近似额外转速，对每段采样区间积分。4 档腰射水平满杆由 240°/s 在 300 ms 内升至 460°/s。忽略补偿和人工校正，起步到 180° 约需 480 ms，稳定后一圈约 783 ms。两者起算点不同。社区数据不能证明当前版本的内部算法。
+- 从本机提供的 60 帧靶场片段读取指南针，选取两次转身中的退镜过程。按水平持续满杆回放，用第一帧作角度原点。4 倍退镜共 29 个读数，累计转角的平均绝对偏差从 5.19° 降到 1.25°。1 倍退镜共 17 个读数，从 5.80° 降到 1.37°。合计 46 点，按点加权为 5.41° 和 1.30°。录像没有同步摇杆读数，取样包含视觉读数误差。这里是两段调校样本的拟合，不代表其他玩家、按法或武器的误差。未将录像、截图和个人路径写入软件或仓库。
+- 合成回放涵盖 30 至 360 Hz 的九种显示节奏、2 和 4 ms 两种轮询间隔、固定和抖动帧长、六个起点，以及短推、反向、正弦扫动和连续小幅反打。参考值为真实采样间隔内保持上一读数的角度积分。864 组水平输入的最终角度平均绝对偏差从 0.325° 降到 0.006°，最大偏差从 3.420° 降到 0.185°。这组数据描述训练器内部时序，不能换算成主机输入延迟或游戏匹配度。
+- 空场测量的起点取有效水平杆量首次达到 5% 的采样，回到 3.5% 内持续 45 ms 完成一次。记录用时不含最后的回中等待。垂直分量超过 20%、明显反向或镜头变倍时放弃本次落点。门槛只用于读数，零死区时的小幅输入仍然转动视角。
+- 仅识别已列入白名单的本机数字设置。次级 ADS 档位的 -1 沿用基础档。普通分镜与高级分镜可分别开关，倍率按千分位存储。显示表的起转数据按稳定镜头、瞬间推满、无目标补偿计算。实际手柄从中心推到边缘的时间会反映在实测中。
+- 运行 `node --test ./trainer/verify.mjs` 可复核分段积分、不同帧率下的实际转身、扳机连按、断连和本机设置合并。所有训练和测试都在本机进行。程序不向外发送控制器输入。
 
 ## 2.7.1 模型检视与命中区
 
 - 检视页使用训练器的实时模型。斜侧、左、右、上、前、后六个视角为正交投影。第一人称使用透视投影，按当前配置显示腰射与瞄准。外观自动取景，不能据图比较武器实际尺寸。
 - `anatomy.js` 的 26 个关节点和 19 个胶囊体同时供命中测试与检视页使用。四套外观共用判定。头部为橙色，躯干与手臂为青色，腿部为蓝紫色。检视图不含弹丸半径、散布和运动外推，仅代表训练器的判定范围。
 - 用提供的靶场录像核对 R-99 的后盖与 1 倍瞄准窗、哈沃克机瞄及弹药窗的高度、2–4 倍镜的框径和长弓上导轨的走向。镜框以 4∶3 拉伸后的画面为参考。未拍到的部分自行设计。取景变化不参与右摇杆转速、弹道和目标补偿计算。
-- [多角度图册](https://github.com/mom828015-commits/droplog/tree/v5.4.14/docs/atlas)由本地训练模型渲染，检视功能离线可用。图册不含原始录像、第三方图片、游戏文件或账号资料。
+- [多角度图册](https://github.com/mom828015-commits/droplog/tree/v5.4.15/docs/atlas)由本地训练模型渲染，检视功能离线可用。图册不含原始录像、第三方图片、游戏文件或账号资料。
 - 对照资料可查看 [Ryan Lastimosa 的 R-99](https://brockhaurd.artstation.com/projects/1nX1wX)、[Dallas Doan 的作品展示](https://dallasdoan.artstation.com/projects/xJ4n4W)、[Mirco Bürger 的哈沃克](https://mircobrg.artstation.com/projects/GXWkV4)、[Stevo Chang 的长弓概念稿](https://stevochang.artstation.com/projects/oAPw9L)和[靶场设计展示](https://www.artstation.com/artwork/Xgdx9L)。这些作品各有版本和造型差异，只作参考链接。
 - 关节动作、机体布局和动态持枪的参考资料包括 [Quaternius 的动作库](https://quaternius.com/packs/universalanimationlibrary.html)、[Atlas 机器人](https://bostondynamics.com/products/atlas)、[程序化第一人称动作](https://www.devunallocated.com/projects/project-killhouse/procedural-weapon-animations)。未打包上述作品的网格、贴图、绑定和动画文件。
 
@@ -68,7 +77,7 @@
 
 ## 2.6 原生靶场、设备与离线练习
 
-资料核对至 2026 年 12 月 30 日（北京时间）。离线输入模型、录像复盘和原生靶场互相独立。
+资料核对至 2026 年 12 月 31 日（北京时间）。离线输入模型、录像复盘和原生靶场互相独立。
 
 - [EA 目标补偿说明](https://help.ea.com/en/articles/apex-legends/aim-assist/)确认游戏靶场沿用玩家开启的补偿。[EA 靶场介绍](https://forums.ea.com/blog/apex-legends-game-info-hub-en/new-updates-coming-with-apex-legends%E2%84%A2-arsenal/9466209)说明动态统计、重置与假人设置。启动入口使用 [Steam App 1172470](https://store.steampowered.com/app/1172470/Apex_Legends/) 或 EA app，玩家在游戏中选模式并操作。
 - [EA Shockwave 公告](https://www.ea.com/games/apex-legends/apex-legends/news/shockwave-patch-notes)提供历史调整幅度。[2026 年调整报道](https://apexranked.com/apex-legends-aim-assist-nerf-anti-cheat)中的群体命中率变化不等同于补偿系数。[三区演示](https://www.bilibili.com/video/BV1zaZFBCEcg)和[相对速度演示](https://www.youtube.com/watch?v=Te0bpjClJZ0)仅供观察。不能据此反推出当前引擎曲线、精确边界或满效速度。

@@ -893,3 +893,26 @@ body[data-view=range] #toast{bottom:auto;top:4vh;max-width:48vw;pointer-events:n
 .exhibit .foot [data-cmd$=":keep"]:hover{background:#225550}
 @media(max-width:1190px){.exhibit .foot .exPan{display:none}.exhibit .foot{gap:.88em}}
 @media(max-width:880px){.exhibit .foot .smallbtn{padding:.63em}.exhibit .foot{gap:.61em}}
+
+/* Local controller profile: two stable columns, current values left. */
+#aimHome.pending{color:#ffcc98}
+.aimDialog.modal{width:min(850px,96vw);padding:clamp(14px,2vw,28px);gap:.72em}
+.aimDialog .eyebrow{display:none}
+.aimDialog h2{font-size:1.64em}
+.aimDiff th,.aimDiff td{width:36%;white-space:normal;overflow-wrap:anywhere}
+.aimDiff th:first-child{width:28%}
+.aimDiff tr.diff td:last-child{color:#90f5dc;font-weight:650;background:#183931}
+.aimDiff tr.diff th{border-left:3px solid #69ccba}
+.aimDiff tr:not(.diff) th{border-left:3px solid transparent}
+.aimDiff td:nth-child(2){color:#b9cdd5}
+.aimDialog .stacked button{white-space:normal}
+@media(max-width:800px){
+ .aimDiff table{font-size:12px}
+ .aimDialog.modal .stacked button{padding:.3em;font-size:.93em}
+}
+/* Full-throw comparison */
+.modal:has(#turnTable){width:min(920px,96vw)}
+#turnTable th,#turnTable td{padding-left:clamp(3px,.7vw,9px);padding-right:clamp(3px,.7vw,9px)}
+@media(max-width:825px){#turnTable table{font-size:12px}#turnTable th:first-child{white-space:normal}}
+.cupRow.otherModel strong,.cupRow.otherModel span:last-child{color:#f4c799}
+.cupRow.otherModel .meter3 i{background:#b79260}

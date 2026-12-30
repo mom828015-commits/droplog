@@ -145,7 +145,7 @@ function zoneStep(g,u,ct,dt){
  const speed=ct?.relativeSpeed||0;
  let x=0,y=0,boost=0;
  if(w>0&&z.gold>0&&c.adhere&&s.r>0){
-  const r=turnRate(c,s,g.lens.response(g.zoom),0,0,0,0,g.lens.active);
+  const r=turnRate(c,s,g.manualZoom??g.lens.response(g.zoom),0,0,0,0,g.lens.active);
   // The scoring mark (ct.ay) is higher than the amber zone centre.
   // Use the same signed offset for both eligibility and inward motion.
   const verticalOffset=ct.signedY;

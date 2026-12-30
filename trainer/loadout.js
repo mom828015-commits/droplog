@@ -70,15 +70,19 @@ export function stepped(c,k,n,range){
  else if(k==='fps')arr=[0,1,2,3,5,4,6];
  if(arr)return arr[(Math.max(0,arr.indexOf(c[k]))+arr.length+n)%arr.length];
  const [a,b]=range;
+ if(/^o\d$/.test(k)){
+  const next=Math.round((c[k]+n)*10)/10;
+  return next>b?a:next<a?b:next;
+ }
  return (c[k]+n-a+b+1-a)%(b+1-a)+a;
 }
 export const matchKeys=['drill','weapon','alt','optic','backup','backupOptic','backupAlt','magLevel','barrel','duration','level','distance','life','body','outfit','stance','botStyle','speed','kick','spread','smoothing','scatter','calibrated','autoReload'];
-export const controlsKeys=['preset','look','zoom','baseCurve','baseDead','alc','dead','outer','moveDead','moveZone','curve','expo','trigger','triggerMode','stick','invert','toggle','crouch','layout','modeTap','yaw','pitch','extra','extraY','delay','ramp','ayaw','apitch','aextra','aextraY','adelay','aramp','standardOptic','useOptic','scopeMode','scale','ascale','assist','adhere','targetComp','meleeComp','compStyle','bubble','near','hipReach','fov','fovType','mouse','vertical','verticalAds','responseCal','cal25','cal50','cal75','autoSprint','sprintHold','assistHip','assistAds','assistHighHip','assistHighAds','vibrate','assistGuide','stickGuide'];
+export const controlsKeys=['turnModel','preset','look','zoom','baseCurve','baseDead','alc','dead','outer','moveDead','moveZone','curve','expo','trigger','triggerMode','stick','invert','toggle','crouch','layout','modeTap','yaw','pitch','extra','extraY','delay','ramp','ayaw','apitch','aextra','aextraY','adelay','aramp','standardOptic','useOptic','scopeMode','scale','ascale','assist','adhere','targetComp','meleeComp','compStyle','bubble','near','hipReach','fov','fovType','mouse','vertical','verticalAds','responseCal','cal25','cal50','cal75','autoSprint','sprintHold','assistHip','assistAds','assistHighHip','assistHighAds','vibrate','assistGuide','stickGuide'];
 export const keep=k=>k.startsWith('bind_')||k.startsWith('custom_')||k.startsWith('trim')||['zoneModel','zoneNear','cutoffScale','fullSpeed','fovFine','sightRGB','accent','reticle'].includes(k)||controlsKeys.includes(k)||/^[os]\d$/.test(k);
 export const carry=k=>!matchKeys.includes(k);
 export function signature(c){
  const equipment=matchKeys.map(k=>c[k]).join('/');
- const input=Object.keys(c).filter(k=>keep(k)&&!['vibrate','assistGuide','stickGuide'].includes(k)).sort().map(k=>c[k]).join('/');
+ const input=Object.keys(c).filter(k=>keep(k)&&(k!=='turnModel'||c.turnModel)&&!['vibrate','assistGuide','stickGuide'].includes(k)).sort().map(k=>c[k]).join('/');
  const path=(i,v)=>c.calibrated?tunedPaths.get(recoilKey(weaponFor(c,i,v))):null;
  // Limit records to a small fair-comparison key. No pixels or raw marks in history.
  const content=JSON.stringify([path(c.weapon,c.alt),path(c.backup,c.backupAlt)]);

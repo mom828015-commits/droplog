@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.14 -ValidateOnly -Version 5.4.14
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.15 -ValidateOnly -Version 5.4.15
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -127,14 +127,14 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.14 随附脉场 2.7.1，保留手柄按键与训练方案。
+          跃点 5.4.15 随附脉场 2.8.0，保留训练键位和个人方案。
 
-          - 模型检视　从脉场首页按两次左摇杆或 G。29 件武器支持多角度旋转、腰射和开镜。调整 R-99、哈沃克和长弓的第一人称细节。
-          - 人形靶　按 Y 切换，LB / RB 换体型，X 换外观，上下切姿势。按左摇杆或 G 查看实际训练命中区，比较头部中心高度。
-          - 多角度图册　41 张图页另收录在 [源码包](https://github.com/mom828015-commits/droplog/archive/refs/tags/v5.4.14.zip) 的 docs/atlas。打开 index.html 可离线检索，也能[直接看图](https://github.com/mom828015-commits/droplog/tree/v5.4.14/docs/atlas)。
-          - 性能　复用渲染器，检视静止时停止重绘。合并模型重复顶点，保留法线与颜色边界。
+          - 首页按 RT 或 F4 预览手感差异。普通档位和高级分镜分别读取，倍率保留三位小数。可选「应用一次」或「应用并跟随」。
+          - 按采样时间处理 XInput 反打和短推。标准档使用分段加速。退镜时摇杆先恢复腰射基础速度，画面继续过渡。
+          - 按 Y 进入「校准与方案 → 空场试转」。水平转过 45°、90° 或 180° 后回中，查看落点和耗时。持续满杆测匀速圈。
+          - 在「满杆转向」切回旧版对照。不同转向方式各自计分，已存成绩保留。
 
-          离线模型、弹道和目标补偿为独立训练模拟。需要游戏原生手感和声音可按 LT 或 F6 打开原生靶场训练计划。
+          离线手感为独立近似。需要游戏原生手感与声音可按 LT 或 F6 进入原生靶场训练计划。查看[手感调校说明](https://github.com/mom828015-commits/droplog/blob/v5.4.15/trainer/README.md)。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

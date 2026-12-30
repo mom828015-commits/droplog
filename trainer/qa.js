@@ -301,6 +301,7 @@
     g.advance(1/60,cmd);g.fx.length=0;
    }
    const seen=await waitFor(()=>a.view()==='review3',3000);
+   if(!seen)log('timeout '+JSON.stringify({view:a.view(),visible:document.visibilityState,focus:document.hasFocus(),time:g.time,done:g.done,size:g.shots.length,renderer:q('#failure code')?.innerText,reason:q('.modal .sub')?.innerText}));
    ok(seen&&fits3()&&q('.cupScore').innerText.endsWith('分')&&!q('.cupScore').innerText.includes('未'),'simulation completes '+i+' '+q('.cupCoach')?.innerText);
   };
   for(const i of [0,2,3,4,5]){
@@ -349,6 +350,10 @@
   await waitFor(()=>a.view()==='run');await closeSession(a.g(),4);
   ok(localStorage.getItem('pr1.control3')===store3&&q('.cupFoot').innerText.includes('已关闭'),'private practice does not persist a new score');
   const privateSeed=a.g().lesson.seed;
+  for(let run=0;run<48;run++){
+   go(B.y);a.forcePlay();await waitFor(()=>a.view()==='run');await closeSession(a.g(),4);
+   ok(a.g().lesson.seed===privateSeed&&a.g().lesson.raw===(run%2===0)&&localStorage.getItem('pr1.control3')===store3,'switch stress round '+(run+1));
+  }
   go(B.y);a.forcePlay();await waitFor(()=>a.view()==='run');await closeSession(a.g(),4);
   ok(a.g().lesson.seed===privateSeed&&q('.cupMeta').innerText.includes('同轨有补偿')&&localStorage.getItem('pr1.control3')===store3,'private paired comparison stays in memory');
   go(B.rs);ok(q('#zoneBlue').innerText==='补偿关闭'&&!q('#zoneGold').textContent&&!q('#zoneBrake').textContent,'raw replay shows no active assist');go(B.a);ok(a.g().lesson.raw&&!a.g().c.targetComp,'practice an unassisted clip');
@@ -679,6 +684,32 @@
    sample['gamepad_aim_speed_ads_'+i]=[1,2,2,2,2,2,3,3][i];
   }
   for(const field of ['ads','hip'])for(const n of ['yaw','pitch','turn_yaw','turn_pitch','turn_delay','turn_time'])sample['gamepad_custom_'+field+'_'+n]=0;
+  {
+   const local={...sample,gamepad_deadzone_index_move:1,gamepad_deadzone_index_look:0,gamepad_trigger_threshold:0,cl_fovScale:1.55,
+    gamepad_ads_advanced_sensitivity_scalar_0:2.055,gamepad_ads_advanced_sensitivity_scalar_2:2.37,gamepad_button_layout:5};
+   const before={...c};
+   a.home();a.surveyProfile(local);
+   ok(q('#aimHome')?.classList.contains('pending')&&c.o0===before.o0,'home offers local values without applying');
+   go(B.rt);await waitFor(()=>q('.aimDiff'));
+   ok(a.view()==='dialog'&&!q('[data-cmd=follow]'),'RT opens comparison and incomplete configs cannot follow');
+   go(B.b);a.previewProfile(local);
+   ok(q('.aimDiff').textContent.includes('2.055')&&q('.aimDiff').textContent.includes('108.5'),'profile retains exact optic and FOV');
+   q('#toast').classList.remove('show');await shot('sync');
+   const box=q('.aimDiff');go(B.rb);await wait(80);
+   ok(box.scrollTop>0||box.scrollHeight<=box.clientHeight,'compare all local rows with bumpers');
+   go(B.lb);cmd('follow');
+   ok(c.o0===205.5&&c.layout===before.layout&&c.scale===before.scale&&c.turnModel===1,'follow leaves calibration and controls intact');
+   const other={...local,gamepad_ads_advanced_sensitivity_scalar_0:2.125};
+   a.home();a.surveyProfile(other);
+   ok(c.o0===212.5&&!q('#aimHome').classList.contains('pending'),'second clean sync applies new source');
+   a.set('o0',221.5);a.home();a.surveyProfile(other);
+   ok(c.o0===221.5&&q('#aimHome').textContent.includes('微调'),'manual edits pause follow');
+   a.set('o0',212.5);a.settings(0,0);a.previewProfile(other);
+   ok(q('[data-cmd=undoAim]')&&q('[data-cmd=unfollow]'),'offer restore and stop');
+   cmd('undoAim');
+   ok(c.o0===205.5&&!JSON.parse(localStorage.getItem('pr1.aimRule')).follow,'one-step restore clears automatic changes');
+   Object.assign(c,before);a.settings(0,0);
+  }
   a.previewProfile(sample);await shot('import42');go(B.a);
   ok(c.look===4&&c.zoom===2&&c.useOptic&&!c.standardOptic&&!c.alc&&c.accent===4&&c.sightRGB===0xff08dd,'4-2 independent switches and RGB');
   go(B.b);go(B.rs);q('#toast').classList.remove('show');
@@ -703,6 +734,8 @@
   ok(a.view()==='dialog'&&c.o2===230,'out of bounds optical value rejected');
   input2.value='2.37';cmd('setnumber:o2');
   ok(c.o2===237&&q('[data-slider="o2"]').value==='237'&&q('[data-setting="o2"] .value').textContent==='2.37','exact slider, value label and config all agree');
+  q('[data-cmd="number:o2"]').click();q('#directValue input').value='2.365';cmd('setnumber:o2');
+  ok(c.o2===236.5&&q('[data-slider="o2"]').value==='236.5'&&q('[data-setting="o2"] .value').textContent==='2.365','thousandth optic readout stays exact');
   a.set('o2',230);go(B.b);ok(q('.controlDesk')?.dataset.screen==='3','optic subpage returns to custom looks');
   cmd('tab:3');cmd('next:alc');ok(c.yaw===240&&c.ayaw===60&&c.o2===230,'return to normal with scope values');
   cmd('tab:0');cmd('scopes:0');ok(q('.tabs .active')?.dataset.setting==='standardOptic','normal optic entry');
@@ -712,10 +745,17 @@
   ok(!c.wideSettings&&q('.tabs .active')?.dataset.setting==='standardOptic','details panel reopens at the same selection');
   a.set('weapon',7);a.set('optic',2);cmd('audit');
   ok(q('.ratebox tr.active')?.textContent.includes('42.4'),'calibrated 3x in rate preview');await shot('rates');
+  ok(q('#turnTable tbody tr').textContent.includes('0.480')&&q('#turnTable').scrollWidth<=q('#turnTable').clientWidth+1,'launch time includes standard ramp and fits the table');
   const historySize=a.history().length;
   cmd('spin');a.link({...device,rx:1,rt:1,buttons:B.rt});
   ok(await waitFor(()=>a.g()?.trial?.lap>0)&&Math.abs(a.g().trial.lap-360/460)<.001,'bench measures actual horizontal revolution');
   ok(a.g().targets.length===0&&a.g().stats.shots===0,'bench ignores combat');
+  ok(Math.abs(a.g().trial.flick.at180-.47954)<.001,'live stick meter includes the acceleration phase');
+  a.link(device);await wait(100);a.g().startTrial();a.link({...device,rx:-1});
+  await waitFor(()=>a.g().trial.flick.arc>=85);
+  a.link(device);await waitFor(()=>a.g().trial.flick.result);
+  ok(a.g().trial.flick.result?.dir===-1&&a.g().trial.flick.result?.target===90,'recenter captures left turn landing');
+  q('#toast').classList.remove('show');await shot('landing');
   a.link({...device,rx:1,lt:1,buttons:B.lt});await wait(790);
   ok(a.g()?.zoom===1&&Math.abs(a.g().trial.x-42.43)<.15&&a.g().trial.lap===0,'bench resets on ADS');
   await shot('spin');a.link(device);cmd('pause');

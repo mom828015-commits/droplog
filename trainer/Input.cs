@@ -11,9 +11,9 @@ using System.Collections.Generic;
 
 [assembly: AssemblyTitle("脉场 · Pulse Range")]
 [assembly: AssemblyProduct("脉场 / PULSE RANGE")]
-[assembly: AssemblyVersion("2.7.1.0")]
-[assembly: AssemblyFileVersion("2.7.1.0")]
-[assembly: AssemblyInformationalVersion("2.7.1")]
+[assembly: AssemblyVersion("2.8.0.0")]
+[assembly: AssemblyFileVersion("2.8.0.0")]
+[assembly: AssemblyInformationalVersion("2.8.0")]
 
 static class EntryPoint {
     internal static byte[] Asset(string key){
@@ -163,9 +163,13 @@ static class ProfileSettings {
                         if(r<=255&&g<=255&&b<=255)result["sightRGB"]=(r<<16)|(g<<8)|b;
                         continue;
                     }
-                    var m=Regex.Match(line.Trim(),"^([a-zA-Z0-9_]+)\\s+\"?([0-9]{1,4}(?:\\.[0-9]{1,10})?)\"?$");
+                    var m=Regex.Match(line.Trim(),"^([a-zA-Z0-9_]+)\\s+\"?(-?[0-9]{1,4}(?:\\.[0-9]{1,10})?)\"?$");
                     double v;
-                    if(m.Success&&Regex.IsMatch(m.Groups[1].Value,Fields)&&Double.TryParse(m.Groups[2].Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out v))result[m.Groups[1].Value]=v;
+                    if(m.Success&&Regex.IsMatch(m.Groups[1].Value,Fields)&&Double.TryParse(m.Groups[2].Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out v)){
+                        var field=m.Groups[1].Value;
+                        // -1 means "inherit" only in secondary ADS tiers.
+                        if(v>=0||(v==-1&&Regex.IsMatch(field,@"^gamepad_aim_speed_ads_[1-7]$")))result[field]=v;
+                    }
                 }
             }
             var video=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@"Saved Games\Respawn\Apex\local\videoconfig.txt");

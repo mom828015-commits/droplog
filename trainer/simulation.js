@@ -39,7 +39,7 @@ export class Drill {
   this.slots=[c.weapon,c.backup===c.weapon?(c.weapon+1)%weapons.length:c.backup];
   this.slotOptics=[this.c.optic,c.backupOptic];this.slotAlt=[this.c.alt,c.backupAlt];
   this.spec=weaponFor(this.c);
-  this.lens=new OpticDrive(this.c);this.adsHold=0;this.stickX=0;this.stickY=0;this.eyeSpeed=0;this.spin=0;this.power=0;
+  this.lens=new OpticDrive(this.c);this.manualZoom=null;this.adsHold=0;this.stickX=0;this.stickY=0;this.eyeSpeed=0;this.spin=0;this.power=0;
   this.savedEnergy=0;this.cool=0;this.swapView=null;this.loadState=null;
   this.accuracy=0;this.walkBloom=0;this.shotSerial=0;
   this.slotState=[null,null];this.burstQueue=0;this.loadHold=0;this.swapTotal=1;this.loadTotal=1;
@@ -170,7 +170,7 @@ export class Drill {
  startTrial(){
   this.duration=this.left=0;this.targets.length=0;this.pitch=this.yaw=0;
   this.hold=this.adsHold=0;
-  this.trial={key:-2,x:0,r:0,sign:0,arc:0,elapsed:0,lap:0,laps:0,ready:false,hint:''};
+  this.trial={flick:emptyTurn(),key:-2,x:0,r:0,sign:0,arc:0,elapsed:0,lap:0,laps:0,ready:false,hint:''};
  }
  trialStep(st,edge,speed,dt){
   const v=this.trial,z=this.zoom===1,key=z?this.optic:-1;
@@ -179,6 +179,9 @@ export class Drill {
   const hold=z?this.adsHold:this.hold;
   const sign=Math.sign(speed);
   v.x=speed;v.r=st.r;
+  const tracking=v.flick.dir;
+  measureTurn(v.flick,st,speed,dt,transition||v.key!==-2&&v.key!==key);
+  if(!tracking&&v.flick.dir)v.flick.origin=this.yaw-speed*dt*rad;
   if(v.key!==key){v.key=key;v.lap=v.laps=0}
   const hint=transition?'等待倍率稳定':!edge?'水平推满视角摇杆':Math.abs(st.y)>.10?'保持水平输入':hold<delay+dt*1000-1e-6?'正在加速':Math.abs(speed)<.01?'水平转速为零':'';
   if(hint||sign!==v.sign){v.arc=v.elapsed=0;v.sign=sign}
@@ -199,12 +202,17 @@ export class Drill {
   const flip=this.stickX*st.x+this.stickY*st.y<-.22;
   // Hold the rim over tiny contact noise, release on a genuine deflection.
   // No buffering of central motion. A direction reversal starts a new ramp.
-  const edge=st.edge||(!flip&&this.hold>0&&st.r>=.981);
+  const edge=st.edge||(!flip&&(this.hold>0||this.adsHold>0)&&st.r>=.981);
   const blocked=help.extraFactor<.35;
-  this.hold=edge&&!blocked?(flip?0:this.hold)+dt*1000:0;
-  this.adsHold=edge&&!blocked&&this.zoom>0?(flip?0:this.adsHold)+dt*1000:0;
+  const rateZoom=this.manualZoom??this.lens.response(this.zoom);
+  // Once the sight is engaged, hip extra speed is no longer accumulating.
+  // Letting go of ADS returns the stick to base hip speed immediately, even
+  // though the weapon and the optical projection are still lowering.
+  this.hold=edge&&!blocked&&(!c.turnModel||rateZoom<1)?(flip?0:this.hold)+dt*1000:0;
+  this.adsHold=edge&&!blocked&&(c.turnModel?rateZoom>0:this.zoom>0)?(flip?0:this.adsHold)+dt*1000:0;
   this.stickX=st.x;this.stickY=st.y;
-  const rate=turnRate(c,edge===st.edge?st:{...st,edge},this.lens.response(this.zoom),this.hold,dt*1000,this.adsHold,blocked?0:help.extraFactor,this.lens.active);
+  const rate=turnRate(c,edge===st.edge?st:{...st,edge},rateZoom,this.hold,dt*1000,this.adsHold,blocked?0:help.extraFactor,this.lens.active);
+  if(c.turnModel&&this.zoom===1)this.hold=0;
   const hx=rate.x*rad*help.friction+help.x,hy=rate.y*rad*help.friction+help.y;
   this.appliedX=hx*deg;this.appliedY=hy*deg;
   const before=this.pitch;
@@ -228,7 +236,7 @@ export class Drill {
  }
  setupGun(){
   const c=this.c;c.weapon=this.gun;c.alt=this.slotAlt[this.slot];c.optic=compatible(c,this.slotOptics[this.slot]);
-  this.optic=c.optic;this.slotOptics[this.slot]=this.optic;syncConfig(c);this.lens.reset(c);
+  this.optic=c.optic;this.slotOptics[this.slot]=this.optic;syncConfig(c);this.lens.reset(c);this.manualZoom=null;
   this.spec=weaponFor(c);this.rounds[this.gun]=Math.min(this.ammo,this.weapon.capacity);
   this.clearTrigger();this.adsHold=0;this.series=0;this.power=0;this.savedEnergy=0;
   this.bloom=0;this.accuracy=0;this.zoom=0;this.lastShot=-5;this.nextShot=0;this.cool=0;
@@ -341,7 +349,14 @@ export class Drill {
   }
   if(!this.ammo&&!this.reload&&!this.swapping&&(this.c.autoReload||w.manual||this.overheat))this.startReload();
   const up=adsOn&&!this.reload&&!this.swapping&&!this.meleeTime;
+  const previousZoom=this.zoom;
   this.zoom=clamp(this.zoom+(up?dt/Math.max(.01,w.zoom):-dt/Math.max(.01,w.zoomOut)),0,1);
+  // A short tap before magnification starts must not restart acceleration.
+  // When releasing partway in, only retain unconsumed hip acceleration.
+  if(this.c.turnModel&&!up&&this.manualZoom>0&&this.hold){
+   this.hold=Math.min(this.hold,this.c.delay+this.c.ramp)*(1-this.lens.response(previousZoom));
+  }
+  this.manualZoom=this.c.turnModel?(up?this.lens.response((previousZoom+this.zoom)*.5):0):null;
   if(id==='30-30'||id==='peacekeeper'||id==='triple-take'){
    this.power=up&&this.zoom>.82&&this.time-this.lastShot>.095?Math.min(1,this.power+dt/(id==='30-30'?.25:id==='peacekeeper'?.9:.75)):0;
   }
@@ -595,4 +610,44 @@ export class Drill {
   return {ts:Date.now(),seed:this.seed,drill:this.kind,gun:this.primary,version:2,zoneModel:this.c.zoneModel,assistSec:Math.round(this.helpTime*10)/10,assistArc:Math.round(this.helpArc),fullSec:round(this.fullTime*10)/10,fullSpeed:this.c.fullSpeed,melee:s.melee,tier:this.c.level,duration:this.duration,assist:this.c.assist,score,secs:round(secs),accuracy:round(accuracy*10)/10,follow:round(follow*10)/10,
    shots:s.shots,hits:s.hits,heads:s.heads,kills:s.kills,damage:s.damage,streak:s.best,move:round(s.steps*100/secs),delay:round(median(this.latencies)||0),chart:chart.slice(-46)};
  }
+}
+
+// Isolated free-turn meter. Noise thresholds are measurement gates only:
+// the simulator always gets the original look-stick sample, even at zero DZ.
+export function emptyTurn(){
+ return {armed:true,dir:0,idle:0,arc:0,time:0,at90:0,at180:0,result:null};
+}
+const marks=[45,90,180,360];
+export function measureTurn(v,st,speed,dt,transition){
+ if(transition){
+  v.armed=false;v.dir=v.idle=v.time=v.arc=v.at90=v.at180=0;v.result=null;return;
+ }
+ const rest=st.r<.035;
+ if(rest){
+  v.idle+=dt;
+  if(v.idle>=.045){
+   if(v.dir&&v.arc>=15&&v.arc<=425){
+    const target=marks.reduce((a,b)=>Math.abs(v.arc-b)<Math.abs(v.arc-a)?b:a);
+    v.result={angle:v.arc,error:v.arc-target,target,time:v.time,at90:v.at90,at180:v.at180,dir:v.dir};
+   }
+   v.dir=0;v.armed=true;
+  }
+  return;
+ }
+ if(v.dir)v.time+=v.idle;
+ v.idle=0;
+ if(Math.abs(st.y)>.2||v.dir*st.x<-.055){
+  v.dir=0;v.armed=false;v.result=null;return;
+ }
+ if(!v.dir){
+  if(!v.armed||Math.abs(st.x)<.05)return;
+  v.dir=Math.sign(st.x);v.armed=false;v.result=null;
+  v.time=v.arc=v.at90=v.at180=0;
+ }
+ const before=v.arc;
+ v.arc+=speed*dt*v.dir;
+ // The flow is sampled in substeps. Interpolate the crossing, not the HUD tick.
+ if(before<90&&v.arc>=90&&!v.at90)v.at90=v.time+dt*(90-before)/(v.arc-before);
+ if(before<180&&v.arc>=180&&!v.at180)v.at180=v.time+dt*(180-before)/(v.arc-before);
+ v.time+=dt;
 }

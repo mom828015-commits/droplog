@@ -43,6 +43,10 @@
 - 运行 `./test-profiles.ps1 -Suite replayrank -FfmpegPath 'D:\tools\ffmpeg.exe'` 可在独立目录生成测试片段，检查变分定位、原片完整性和取消。请使用可信且支持 libx264 的 FFmpeg。
 - 请提交可复现的合成样本。真实比赛截图、原始识别文本、个人录像和档案文件请保留在本机。
 
+## 手柄计时
+
+修改 `trainer/controls.js`、`trainer/simulation.js` 或 `trainer/contact.js` 时，用 `node --test ./trainer/verify.mjs` 验证起转、匀速、短按、断连和分镜校正。测试仅用合成输入。手柄时间戳不能增加训练时长，默认不更改键位或向游戏发送指令。变更导入项时要同步核对数值白名单、撤销和手动调整保护。
+
 ## 模型检视与图册
 
 检视和训练共用 `trainer/foundry.js`、`trainer/rig.js` 及 `trainer/anatomy.js`。检视角度、姿势与瞄具的预览状态应保持独立。请为每种体型和姿势核对头部中心、胶囊体和释放资源的行为。图册只接受本项目模型的渲染图，更新后核对 `docs/atlas/SHA256.txt`。个人媒体和游戏文件请保留在本机。
@@ -92,14 +96,14 @@ node --test ./trainer/verify.mjs
 ./trainer/build.ps1 -Output .
 ./src/build.ps1 -WithTrainer -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.4.14
+./release.ps1 -Repository owner/droplog -Tag v5.4.15
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.4.14
-git push origin v5.4.14
+git tag v5.4.15
+git push origin v5.4.15
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

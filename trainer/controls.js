@@ -29,7 +29,7 @@ export const defaults={
  targetComp:1,meleeComp:1,assistHip:1,assistAds:1,assistHighHip:1,assistHighAds:1,compStyle:0,bubble:100,assistGuide:0,near:30,hipReach:33,fovType:0,
  zoneModel:1,zoneNear:10,cutoffScale:100,fullSpeed:27,body:0,outfit:0,alt:0,magLevel:0,barrel:0,backup:1,backupOptic:0,backupAlt:0,
  aspect:0,res:0,width:1920,height:1080,fit:0,vibrate:0,autoSprint:0,sprintHold:1,responseCal:0,cal25:100,cal50:100,cal75:100,
- vertical:100,verticalAds:100,stickGuide:0,smoothing:1,scatter:0,hpLabel:1,
+ turnModel:1,vertical:100,verticalAds:100,stickGuide:0,smoothing:1,scatter:0,hpLabel:1,
  modeTap:0,stance:0,drawTrace:0,calibrated:1
 };
 for(const [i,k] of actions.entries())defaults['bind_'+k]=k==='switchMode'?12:i;
@@ -81,9 +81,15 @@ export function syncConfig(c){
  if(!resolutionList(c).includes(c.res))setRatio(c,c.aspect);
  return c;
 }
+// Scalars use hundredths internally to keep old profiles and saved slots valid.
+// A fractional tenth of that unit retains the menu's 0.005 increments.
+export function settingNumber(key,value){
+ const units=/^o\d$/.test(key)?10:1;
+ return clamp(Math.round(value*units)/units,...bounds[key]);
+}
 export function sanitize(data,seed=defaults){
  const out={...seed};
- for(const [key,[a,b]] of Object.entries(bounds))if(Number.isFinite(data?.[key]))out[key]=clamp(Math.round(data[key]),a,b);
+ for(const key of Object.keys(bounds))if(Number.isFinite(data?.[key]))out[key]=settingNumber(key,data[key]);
  if(new Set(actions.map(k=>out['bind_'+k])).size!==actions.length){
   const used=new Set();
   for(const k of actions){
@@ -119,7 +125,7 @@ export function applyPreset(c,n){
 }
 export function updateSetting(c,k,value){
  if(!Object.hasOwn(bounds,k)||!Number.isFinite(value))return;
- value=clamp(Math.round(value),...bounds[k]);
+ value=settingNumber(k,value);
  if(k.startsWith('bind_')){
   if(c.layout!==4){
    const active=layoutFor(c);
@@ -179,8 +185,9 @@ export function fromProfile(data,current){
  d.standardOptic=num('use_per_scope_ads_settings',1,0);
  for(let i=0;i<8;i++){
   const s=val('ads_advanced_sensitivity_scalar_'+i,1);
-  d['o'+i]=Math.round(100*(s>0?s:1));
-  d['s'+i]=num('aim_speed_ads_'+i,7,d.zoom-1)+1;
+  d['o'+i]=Math.round(1000*(s>0?s:1))/10;
+  const tier=val('aim_speed_ads_'+i,-1);
+  d['s'+i]=tier<0?d.zoom:clamp(Math.round(tier)+1,1,8);
  }
  d.targetComp=num('custom_assist_on',1,1);
  d.meleeComp=num('aim_assist_melee',1,num('custom_assist_melee',1,d.meleeComp));
@@ -273,18 +280,37 @@ export function moveStick(raw,c){
  const a=axes(raw,c,false);
  return shape(a.x,a.y,c.moveDead*.01,.012);
 }
+// Integrate the speed envelope instead of sampling the end of a frame.
+// Normal tiers add speed in three stages. ALC and legacy use the straight ramp.
+// The stick transfer itself remains linear for Linear / ALC response curve 0.
+export function rampRate(u,staged=true){
+ if(u<=0)return 0;
+ if(u>=1)return 1;
+ if(!staged)return u;
+ return u<=.3?.5*u:u<=.6?.15+(u-.3)*(5/6):.4+(u-.6)*1.5;
+}
+export function rampArea(u,staged=true){
+ if(u<=0)return 0;
+ if(u>=1)return u-(staged?.615:.5);
+ if(!staged)return .5*u*u;
+ if(u<=.3)return .25*u*u;
+ if(u<=.6){const h=u-.3;return .0225+h*(.15+h*(5/12))}
+ const h=u-.6;
+ return .105+h*(.4+h*.75);
+}
+function rise(delay,ramp,hold,elapsed,staged){
+ const end=hold-delay,start=end-elapsed;
+ if(elapsed<=0)return end<0?0:ramp?rampRate(end/ramp,staged):1;
+ if(end<=0)return 0;
+ if(start>=ramp)return 1;
+ if(!ramp)return clamp(end/elapsed,0,1);
+ return clamp((rampArea(end/ramp,staged)-rampArea(start/ramp,staged))*ramp/elapsed,0,1);
+}
 export function turnRate(c,st,zoom,hold,elapsedMs=0,adsHold=hold,extraFactor=1,lens=null){
  const f=lens?0:scopeFactor(c),extra=lens?0:extraScale(c);
- // Exact integral of a delayed linear acceleration over this sample.
- const rise=(delay,ramp,h)=>{
-  const t=h-delay;
-  if(elapsedMs<=0)return t<0?0:ramp?clamp(t/ramp,0,1):1;
-  if(t<=0)return 0;
-  if(t-elapsedMs>=ramp)return 1;
-  const area=x=>x<=0?0:x>=ramp?x-ramp/2:x*x/(2*ramp);
-  return clamp((area(t)-area(t-elapsedMs))/elapsedMs,0,1);
- };
- const h=st.edge?rise(c.delay,c.ramp,hold)*extraFactor:0,z=st.edge?rise(lens?.delay??c.adelay,lens?.ramp??c.aramp,adsHold)*extraFactor:0;
+ const staged=c.turnModel===1&&!c.alc;
+ const h=st.edge&&zoom<1?rise(c.delay,c.ramp,hold,elapsedMs,staged)*extraFactor:0;
+ const z=st.edge&&zoom>0?rise(lens?.delay??c.adelay,lens?.ramp??c.aramp,adsHold,elapsedMs,staged)*extraFactor:0;
  return {
   x:st.x*mix((c.yaw+c.extra*h)*c.scale*.01,(lens?lens.x+lens.tx*z:c.ayaw*f+c.aextra*z*extra)*c.ascale*.01,zoom),
   y:st.y*(c.invert?-1:1)*mix((c.pitch+c.extraY*h)*c.scale*c.vertical*.0001,(lens?lens.y+lens.ty*z:c.apitch*f+c.aextraY*z*extra)*c.ascale*c.verticalAds*.0001,zoom)
@@ -504,6 +530,10 @@ export class Input {
    p.micros=v.getUint32(off+28,true);p.mask=v.getInt32(off+32,true);
    if(v.getInt32(off,true)!==n){p=null;break}
    addTriggers(p,c);
+   if(n>this.serial&&(!p.source||p.slot!==last.slot||p.source!==last.source)){
+    // A second device can be selected between two repaints.
+    this.batch.length=0;this.step=0;accumulated=0;
+   }
    if(n>this.serial&&p.source&&p.slot===last.slot&&p.source===last.source){
     p.edge=p.buttons&~last.buttons;
     accumulated|=p.edge;
@@ -589,8 +619,46 @@ export function mapPlay(p,c,keys,pressed){
 // The display clock owns the round clock. XInput intervals determine the
 // relative duration of each sample inside a frame, never extra game time.
 const noKey=new Set();
+// Repaint time still owns simulation time. Recover the sample phase at the
+// right edge of each frame from the unsigned native clock. A state persists
+// to the next poll, not for a frame-scaled copy of the *preceding* interval.
+// The newest edge is consumed in this repaint. Never queue a future frame.
+function timedSamples(game,input,p,dt,span,keys,pressed){
+ const prev=game.lastNative,age=game.nativeAge||0;
+ const us=dt*1e6,step=clamp(input.step*1000||2000,500,9000);
+ const continuous=prev&&prev.slot===p.slot&&((p.micros-prev.micros)>>>0)===span&&age<24000;
+ game.lastNative=p;
+ game.nativeAge=continuous?clamp(age+us-span,0,span?step*1.25:32000):0;
+ if(!continuous||span<=0)return false;
+ if(span>=67000||Math.abs(age+us-span)>Math.max(9000,step*3)){game.nativeAge=0;return false}
+ const batch=input.batch,tail=game.nativeAge;
+ let state=prev,start=0,sent=0,elapsed=0;
+ // Each changed sample must get a nonzero slice even if a poll was late.
+ const guard=Math.min(25,us/(batch.length+1)*.125);
+ for(let i=0;i<batch.length;i++){
+  const sample=batch[i];elapsed+=sample.span;
+  if(!sample.edge&&sample.buttons===state.buttons&&sample.rx===state.rx&&sample.ry===state.ry&&sample.lx===state.lx&&sample.ly===state.ly)continue;
+  const end=clamp(us-tail-(span-elapsed),start+guard,us-guard*(batch.length-i));
+  if(sent||state!==prev||end>guard){
+   const u=mapPlay(state===prev&&state.edge?{...state,edge:0}:state,game.c,keys,sent?noKey:pressed);
+   if(pressed.size)u.hasPad=false;
+   game.advance((end-start)*1e-6,u);sent++;start=end;
+  }
+  state=sample;
+ }
+ const u=mapPlay(state===prev&&state.edge?{...state,edge:0}:state,game.c,keys,sent?noKey:pressed);
+ if(pressed.size)u.hasPad=false;
+ game.advance((us-start)*1e-6,u);
+ return true;
+}
+
 export function advanceInput(game,input,p,dt,keys,pressed,dx=0,dy=0,mouse=false){
  const batch=input.batch,span=batch.reduce((s,v)=>s+v.span,0);
+ const timed=game.c.turnModel===1&&p.source==='XInput'&&Number.isFinite(input.step)&&!mouse&&!dx&&!dy&&dt>0&&dt<=.067;
+ if(timed){
+  if(input.changed)game.lastNative=null;
+  if(timedSamples(game,input,p,dt,span,keys,pressed))return;
+ }else if(game.lastNative){game.lastNative=null;game.nativeAge=0}
  const split=p.source==='XInput'&&!mouse&&!dx&&!dy&&batch.length>=2&&span<=80000&&dt>0&&span/1e6<dt*2.5+.003;
  if(!split){
   const u=mapPlay(p,game.c,keys,pressed);
@@ -611,4 +679,92 @@ export function advanceInput(game,input,p,dt,keys,pressed,dx=0,dy=0,mouse=false)
   if(pressed.size)u.hasPad=false;
   game.advance(available*m/span,u);previous++;i=j;
  }
+}
+
+// Only the local numeric view/trigger profile crosses this boundary. Keep
+// independent training calibration, slots, scores, gear and bindings intact.
+const aimKeys=[
+ 'sightRGB','accent','preset','look','zoom','baseCurve','baseDead','alc','invert','triggerMode','trigger','moveZone','moveDead',
+ 'targetComp','meleeComp','assistHip','assistAds','assistHighHip','assistHighAds',
+ 'fov','fovType','fovFine','standardOptic','useOptic','aspect','res','width','height','fit',
+ ...fields,...fields.map(k=>'custom_'+k),...Array.from({length:8},(_,i)=>['s'+i,'o'+i]).flat()
+];
+export function aimSnapshot(c){
+ return Object.fromEntries(aimKeys.map(k=>[k,c[k]]));
+}
+export function sameAim(a,b){
+ return !!a&&!!b&&aimKeys.every(k=>Number.isFinite(a[k])&&(a[k]===b[k]||(!a.alc&&!b.alc&&fields.includes(k))));
+}
+export function restoreAim(current,saved){
+ if(!saved||!aimKeys.every(k=>Number.isFinite(saved[k])&&settingNumber(k,saved[k])===saved[k]))return null;
+ const c=sanitize({...current,...aimSnapshot(saved)});
+ return sameAim(c,saved)?c:null;
+}
+// A partial profile may be previewed, but it never starts an automatic update.
+export function completeProfile(data){
+ if(!data)return false;
+ const ok=(name,lo,hi,integer=false)=>Number.isFinite(data[name])&&data[name]>=lo&&data[name]<=hi&&(!integer||Number.isInteger(data[name]));
+ const game=(k,lo,hi)=>ok('gamepad_'+k,lo,hi,true);
+ if(!ok('cl_fovScale',1,1.79)||!game('aim_speed',0,7)||!game('aim_speed_ads_0',0,7)||!game('look_curve',0,4)||
+    !game('deadzone_index_look',0,2)||!game('deadzone_index_move',0,2)||!game('trigger_threshold',0,4)||
+    !game('use_per_scope_sensitivity_scalars',0,1)||!game('use_per_scope_ads_settings',0,1)||!game('custom_enabled',0,1))return false;
+ for(let i=0;i<7;i++){
+  if(data.gamepad_use_per_scope_sensitivity_scalars&&!ok('gamepad_ads_advanced_sensitivity_scalar_'+i,.2,10))return false;
+  if(data.gamepad_use_per_scope_ads_settings&&!game('aim_speed_ads_'+i,-1,7))return false;
+ }
+ if(data.gamepad_custom_enabled){
+  for(const part of ['hip','ads'])for(const name of ['yaw','pitch','turn_yaw','turn_pitch','turn_delay','turn_time']){
+   const high=name==='yaw'||name==='pitch'?500:name==='turn_yaw'||name==='turn_pitch'?300:1000;
+   if(!ok('gamepad_custom_'+part+'_'+name,0,high))return false;
+  }
+  for(const name of ['curve','deadzone_in','deadzone_out'])if(!ok('gamepad_custom_'+name,0,name==='curve'?30:100))return false;
+  for(const part of ['hip','ads'])if(!['yaw','pitch','turn_yaw','turn_pitch'].some(k=>data['gamepad_custom_'+part+'_'+k]>0))return false;
+ }
+ return true;
+}
+export function aimProfile(data,current){
+ const parsed=fromProfile(data,current);
+ if(!parsed)return null;
+ const d={...current,...aimSnapshot(parsed)};
+ // Missing fields are not requests to clear a local adjustment.
+ const keep=(field,...keys)=>{if(!Number.isFinite(data[field]))for(const k of keys)d[k]=current[k]};
+ keep('gamepad_custom_enabled','alc','curve',...fields);
+ keep('gamepad_aim_speed_ads_0','zoom');
+ keep('gamepad_deadzone_index_look','baseDead');
+ keep('gamepad_deadzone_index_move','moveDead','moveZone');
+ keep('gamepad_trigger_threshold','trigger','triggerMode');
+ keep('joy_inverty','invert');
+ keep('gamepad_use_per_scope_ads_settings','standardOptic');
+ keep('gamepad_use_per_scope_sensitivity_scalars','useOptic');
+ keep('gamepad_custom_assist_on','targetComp');
+ for(let i=0;i<8;i++){
+  const s=data['gamepad_ads_advanced_sensitivity_scalar_'+i];
+  if(!Number.isFinite(s)||s<=0)d['o'+i]=current['o'+i];
+  keep('gamepad_aim_speed_ads_'+i,'s'+i);
+ }
+ if(!Number.isFinite(data.gamepad_custom_enabled))for(const k of fields)d['custom_'+k]=current['custom_'+k];
+ return sanitize(d);
+}
+export function syncDecision(data,current,rule){
+ const pending=aimProfile(data,current);
+ if(!pending)return 'unavailable';
+ if(!completeProfile(data))return 'partial';
+ if(sameAim(pending,current))return 'matched';
+ if(rule?.follow!==true)return 'offer';
+ if(!sameAim(rule.applied,current))return 'manual';
+ return 'sync';
+}
+
+// First turn from neutral, not an already accelerated revolution.
+// turnRate(...,ms,ms) integrates the whole interval, including any delay.
+export function launchTime(c,ads,angle){
+ if(!Number.isFinite(angle)||angle<=0)return null;
+ const st={x:1,y:0,edge:true},full=turnRate(c,st,+ads,9999).x;
+ if(!(full>0))return null;
+ let lo=0,hi=1000*angle/full+(ads?c.adelay+c.aramp:c.delay+c.ramp);
+ for(let i=0;i<36;i++){
+  const ms=(hi+lo)*.5,x=turnRate(c,st,+ads,ms,ms).x*ms*.001;
+  if(x>=angle)hi=ms;else lo=ms;
+ }
+ return hi*.001;
 }

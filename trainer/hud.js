@@ -312,7 +312,7 @@ export class Hud {
   const pad=24*u;
   if(g.trial){
    const v=g.trial,ready=v.ready,tag=g.zoom>.5?optics[g.optic]:'腰射';
-   const hint=ready?(v.x>0?'右转':'左转')+'　'+v.arc.toFixed(0)+'° / 360°':v.hint||'水平推满视角摇杆';
+   const hint=v.flick.result?'回中完成　·　再次推杆开始下一次':ready?(v.x>0?'右转':'左转')+'　'+v.arc.toFixed(0)+'° / 360°':v.hint||'水平推满视角摇杆';
    const y0=pad+20*u,edge=x-282*u;
    rect(edge,pad,564*u,86*u,coal,10);
    for(const [dx,label,value,col] of [
@@ -327,6 +327,37 @@ export class Hud {
    if(v.arc>.1)rect(edge+16*u,pad+74*u,532*u*(v.arc/360),4*u,teal,2);
    rect(x-183*u,pad+96*u,366*u,35*u);
    text(hint,x,pad+114*u,15,ready?teal:white,'center');
+   const f=v.flick,shot=f.result,ms=x=>x?Math.round(x*1000)+' ms':'—';
+   // Angle guides live in the empty trial only. Project their world bearing
+   // through the actual camera, including non-square / stretched canvases.
+   const post=(mark,dir)=>{
+    const origin=shot||f.dir?f.origin:g.yaw;
+    const delta=origin+mark*dir*rad-g.yaw;
+    if(Math.cos(delta)<.05)return;
+    const px=x+Math.tan(delta)*Math.cos(g.pitch)*fx;
+    if(px<36*u||px>w-36*u)return;
+    const ink=shot&&Math.abs(shot.error)>3?'#ffc68a':teal;
+    rect(px-27*u,y-98*u,54*u,24*u,coal,5);
+    text(mark+'°',px,y-86*u,14,ink,'center');
+    for(let k=-1;k<=1;k+=2){
+     line(px,y-70*u,px+k*5*u,y-63*u,coal,5);
+     line(px,y-70*u,px+k*5*u,y-63*u,ink,2);
+     line(px,y+k*16*u,px,y+k*50*u,coal,4);
+     line(px,y+k*16*u,px,y+k*50*u,ink,1.6);
+    }
+   };
+   if(shot)post(shot.target,shot.dir);
+   else if(f.dir&&f.arc<420){
+    for(const mark of [45,90,180,360])if(Math.abs(f.arc-mark)<85)post(mark,f.dir);
+   }else if(f.armed){post(45,-1);post(45,1)}
+   let info='水平转过 45°、90° 或 180° 后回中，查看落点偏差。';
+   if(shot){
+    const err=Math.abs(shot.error)<.05?'到位':(shot.error>0?'多':'少')+Math.abs(shot.error).toFixed(1)+'°';
+    info=(shot.dir>0?'右':'左')+'转 '+shot.angle.toFixed(1)+'°　/　目标 '+shot.target+'°　'+err+'　/　'+ms(shot.time);
+   }else if(f.dir)info='起步 '+Math.min(9999,f.arc).toFixed(1)+'°　　90°  '+ms(f.at90)+'　　 180°  '+ms(f.at180);
+   else if(!f.armed)info='保持水平，回中后再试';
+   rect(edge,h-pad-93*u,564*u,36*u,coal,7);
+   text(info,x,h-pad-75*u,15,shot&&Math.abs(shot.error)<=3?teal:white,'center');
    const controls=labelKey(layout.aim)+' 瞄准　'+(zoomSwap[op]!=null?labelKey(layout.sprint)+' 切倍率　':'')+'Back 归零　菜单 / Esc 返回';
    rect(edge,h-pad-52*u,564*u,52*u,coal,8);
    text(controls,x,h-pad-25*u,15,white,'center');

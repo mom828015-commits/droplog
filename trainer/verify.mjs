@@ -75,6 +75,7 @@ test('editable presets, scopes and ALC acceleration',()=>{
   }
  }
  pad.applyPreset(c,0);
+ c.turnModel=0; // Retain explicit coverage for the linear legacy envelope.
  const st=shape(1,0,0,.01);
  close(turnRate(c,st,0,0).x,240);close(turnRate(c,st,0,150).x,350);close(turnRate(c,st,0,340).x,460);
  c.delay=200;c.ramp=100;
@@ -140,17 +141,17 @@ test('opposite deflections cancel and a quick trigger tap reaches the simulation
 
 test('turn speed and shot rate stay stable across 30, 60, 120, 144, 240, 275 and 360 Hz',()=>{
  const hz=[30,60,120,144,240,275,360],errors=[];
- for(const f of hz){
-  const c={...defaults,drill:2,kick:0,targetComp:0,assist:0,adhere:0,spread:0};
+ for(const f of hz)for(const turnModel of [0,1]){
+  const c={...defaults,turnModel,drill:2,kick:0,targetComp:0,assist:0,adhere:0,spread:0};
   const g=new Drill(c),u=make(c,{rx:1,source:'XInput',buttons:B.rt});
   play(g,1,u,f);
-  const intended=240+220*(1-.3/2);
+  const intended=240+220*(1-.3*(turnModel?.615:.5));
   const d=Math.abs(g.yaw*deg+360-intended);
   errors.push(d);assert.ok(d<1e-6,'full turn '+d);
   assert.equal(g.stats.shots,18);assert.ok(g.reload>0);
   const scoped=new Drill(c);scoped.zoom=1;u.aim=true;u.shoot=false;
   play(scoped,1,u,f);
-  close(scoped.yaw*deg,110*scopeFactor(c)+30*.75*.75/2*extraScale(c),.00001);
+  close(scoped.yaw*deg,110*scopeFactor(c)+30*(turnModel?.181875:.75*.75/2)*extraScale(c),.00001);
  }
  console.log('maximum deviation vs analytic ramp in degrees',Math.max(...errors).toFixed(4));
 });
@@ -164,7 +165,21 @@ test('all compatible optic endpoints and ADS tiers use independent angular speed
    assert.equal(c.optic,j);count++;
    const g=new Drill(c),u=make(c,{rx:1,source:'XInput',buttons:B.lt});
    g.zoom=1;play(g,.5,u);
-   const rise=(t,r)=>t<=0?0:t>=r?t-r/2:t*t/(2*r);
+   // Independently integrate the published knots by trapezoids, including
+   // any acceleration delay and the constant tail.
+   const rise=(t,r)=>{
+    if(t<=0)return 0;
+    if(!r)return t;
+    const knots=c.alc?[[1,1]]:[[.3,.15],[.6,.4],[1,1]];
+    let a=0,x0=0,v0=0;
+    for(const [p,v] of knots){
+     const x=p*r,d=Math.min(x,t)-x0;
+     a+=d*(v0+(v-v0)*.5*d/(x-x0));
+     if(x>=t)return a;
+     x0=x;v0=v;
+    }
+    return a+t-r;
+   };
    const expected=.5*c.ayaw*scopeFactor(c)+rise(.5-c.adelay/1000,c.aramp/1000)*c.aextra*extraScale(c);
    close(Math.atan2(Math.sin(g.yaw-expected*rad),Math.cos(g.yaw-expected*rad)),0,1e-6);
    assert.ok(viewFov(c,0)>viewFov(c,1));
@@ -1563,7 +1578,7 @@ test('separate optical menus, exact decimals and discrete vibration levels',()=>
  assert.deepEqual(advanced,['useOptic',...Array.from({length:8},(_,i)=>'o'+i)]);
  const c=ref42(0,0);assert.equal(numericFactor('o2'),100);
  assert.equal(display('o2',237,c),'2.37');
- assert.ok(configPage({...c,wideSettings:1,o2:237},4,false,1).includes('value="237" step="1"'));
+ assert.ok(configPage({...c,wideSettings:1,o2:237},4,false,1).includes('value="237" step="0.1"'));
  assert.deepEqual([0,1,2,3,4].map(v=>stepped({vibrate:25*v},'vibrate',1,[0,100])),[25,50,75,100,0]);
  assert.equal(stepped({vibrate:36},'vibrate',-1,[0,100]),25);assert.equal(stepped({vibrate:36},'vibrate',1,[0,100]),50);
 });
@@ -1596,7 +1611,7 @@ test('hit feedback survives bursts and pointing around a menu cannot evict it',(
 
 test('Every control and disabled state has a concise field description without changing the profile',()=>{
  const controls=new Set(sections.flatMap(([, ,rows])=>rows.map(([name])=>name)));
- assert.equal(controls.size,176);
+ assert.equal(controls.size,177);
  const available=new Set();
  for(const alc of [0,1])for(const zoneModel of [0,1])for(const bank of [0,1])for(const optic of [0,2,7,15]){
   const c=sanitize({...defaults,optic,weapon:1,backup:7,zoneModel,useOptic:bank,standardOptic:bank,moveZone:3,triggerMode:5,responseCal:1,aspect:1});
@@ -2344,4 +2359,274 @@ test('head guides compare true world elevation, even in a crouch or off the grou
   }
   stage.dispose();
  }
+});
+
+test('standard turning progression is continuous and integrates through delay, ramp and saturation',()=>{
+ for(const [u,y,a] of [[0,0,0],[.3,.15,.0225],[.6,.4,.105],[1,1,.385],[1.5,1,.885]]){
+  close(pad.rampRate(u),y,1e-12);close(pad.rampArea(u),a,1e-12);
+ }
+ for(const staged of [true,false])for(let i=1;i<=1050;i++){
+  const x=i/1000,d=.000001;
+  close((pad.rampArea(x+d,staged)-pad.rampArea(x-d,staged))/(2*d),pad.rampRate(x,staged),.000001);
+ }
+ const max={x:1,y:0,edge:true};
+ const u={...defaults,delay:40,ramp:0};
+ close(turnRate(u,max,0,70,60).x,u.yaw+u.extra*.5);
+ close(turnRate(u,max,0,20,20).x,u.yaw);
+ close(turnRate({...u,ramp:200,alc:1},max,0,140).x,u.yaw+u.extra*.5);
+ close(turnRate({...u,ramp:200,turnModel:0},max,0,140).x,u.yaw+u.extra*.5);
+ close(turnRate({...u,ramp:200},max,0,140).x,u.yaw+u.extra*19/60);
+});
+
+test('neutral launch stopwatch covers every applicable tier, optic and zero-speed ALC',()=>{
+ for(const mode of [0,1])for(let look=1;look<=8;look++)for(const gun of [0,7,20]){
+  const c=sanitize({...defaults,look,zoom:9-look,weapon:gun,turnModel:mode,useOptic:1,o0:201.5});
+  for(const idx of allowed(c))for(const zoom of [false,true]){
+   const d=pad.syncConfig({...c,optic:idx});
+   for(const target of [45,90,180,360]){
+    const seconds=pad.launchTime(d,zoom,target),ms=seconds*1000;
+    assert.ok(seconds>0&&Number.isFinite(seconds));
+    close(turnRate(d,{x:1,y:0,edge:true},+zoom,ms,ms).x*seconds,target,1e-6);
+   }
+  }
+ }
+ const z={...defaults,alc:1,yaw:0,extra:0};
+ assert.equal(pad.launchTime(z,false,180),null);assert.equal(pad.launchTime(defaults,false,0),null);
+ close(pad.launchTime(defaults,false,180),(180+40.59)/460,1e-8);
+});
+
+test('half-turn from rest measured by the actual drill agrees across cadences and signs',()=>{
+ for(const hz of [30,60,75,120,144,165,240,275,360,500])for(const dir of [-1,1]){
+  const c=sanitize({...defaults,look:4}),g=new Drill(c);g.startTrial();
+  play(g,.55,make(c,{rx:dir}),hz);
+  const v=g.trial.flick;
+  close(v.at90,pad.launchTime(c,false,90),.00002);
+  close(v.at180,pad.launchTime(c,false,180),.00002);
+  close(v.arc,460*v.time-40.59,1e-6);
+  play(g,.09,make(c),hz);
+  const r=v.result;assert.equal(r.target,180);assert.equal(r.dir,dir);close(r.angle,v.arc);close(r.error,r.angle-180);
+  play(g,.11,make(c,{rx:-dir}),hz);assert.equal(v.result,null);
+  play(g,.05,make(c,{ry:.6}),hz);assert.equal(v.dir,0);
+  g.startTrial();assert.equal(g.trial.flick.result,null);
+ }
+});
+
+test('turn meter leaves raw drift alone and discards mixed-zoom or diagonal attempts',()=>{
+ const g=new Drill(defaults);g.startTrial();
+ const c=g.c;
+ play(g,.25,make(c,{rx:.02}));assert.ok(g.yaw>0);assert.equal(g.trial.flick.dir,0);
+ play(g,.3,make(c,{rx:.8,ry:.32}));play(g,.2,make(c));assert.equal(g.trial.flick.result,null);
+ play(g,.15,make(c,{rx:1}));play(g,.26,make(c,{rx:1,buttons:B.lt}));play(g,.1,make(c,{buttons:B.lt}));
+ assert.equal(g.trial.flick.result,null);
+ play(g,.25,make(c,{rx:-1,buttons:B.lt}));play(g,.1,make(c,{buttons:B.lt}));
+ assert.equal(g.trial.flick.result.dir,-1);assert.equal(g.trial.flick.at180,0);
+});
+
+test('full ADS releases to base hip response before the glass finishes lowering',()=>{
+ for(const hz of [30,59.94,120,240,360])for(const [weapon,optic] of [[0,0],[7,2],[5,3],[20,5]]){
+  const c=sanitize({...defaults,weapon,optic});pad.applyPreset(c,10);
+  const g=new Drill(c),look=make(c,{rx:1}),aim=make(c,{rx:1,buttons:B.lt});
+  g.startTrial();play(g,.9,look,hz);play(g,1.4,aim,hz);
+  assert.equal(g.zoom,1);assert.equal(g.hold,0);close(g.appliedX,steady(g.c,true),1e-6);
+  const dt=1/hz,before=g.yaw;g.advance(dt,look);
+  const turn=Math.atan2(Math.sin(g.yaw-before),Math.cos(g.yaw-before))*deg;
+  assert.ok(g.zoom>0);assert.equal(g.adsHold,0);close(g.hold,dt*1000);
+  close(turn,240*dt+220*dt*dt/.3*.25,1e-6);
+  assert.equal(g.manualZoom,0);
+ }
+});
+
+test('a short trigger tap cannot reset a charged stick or leak hip boost across a fully raised sight',()=>{
+ for(const hz of [60,144,275,500]){
+  const c=sanitize({...defaults,optic:0,weapon:7}),g=new Drill(c);g.startTrial();
+  const aim=make(c,{rx:1,buttons:B.lt}),look=make(c,{rx:1});
+  play(g,.7,look,hz);g.advance(.008,aim);g.advance(.001,look);close(g.appliedX,460);
+  while(g.zoom<1)g.advance(1/hz,aim);
+  assert.equal(g.hold,0);g.advance(.001,look);assert.ok(g.appliedX<241);
+  for(let k=1;k<=97;k++){
+   g.advance((k%13+1)/2000,k%3?aim:look);
+   assert.ok(g.hold>=0&&g.adsHold>=0&&g.appliedX>0&&g.appliedX<=460.00001);
+  }
+ }
+});
+
+test('stick reversal, outer-limit chatter and stick release follow distinct paths',()=>{
+ const c=sanitize(defaults),g=new Drill(c);g.startTrial();
+ play(g,.45,make(c,{rx:1}));close(g.appliedX,460);
+ play(g,.02,make(c,{rx:.97}));assert.ok(g.hold>450);
+ g.advance(.002,make(c,{rx:-1}));close(g.hold,2);assert.ok(g.appliedX< -240&&g.appliedX> -241);
+ g.advance(.002,make(c,{rx:-.95}));assert.equal(g.hold,0);
+ g.advance(.002,make(c));close(g.appliedX,0);close(g.appliedY,0);
+});
+
+test('timed XInput uses a poll clock through unsteady display frames, wrap and fast countersteering',()=>{
+ for(const hz of [30,60,100,144,165,240,275,360]){
+  const c=sanitize({...defaults,device:1,targetComp:0});
+  const g=new Drill(c);g.startTrial();
+  const {input,add}=ring(),origin=0xfffe2000,period=2000;
+  add({micros:origin});input.read(c);
+  let due=period,us=0,i=0;
+  while(us<810000){
+   const dt=Math.min(810000-us,Math.round([1,.85,.95,1.1,1.15][i++%5]*1e6/hz));us+=dt;
+   while(due<=us){
+    const rx=due<200000||due>=600000?0:(due%50000<25000?16384:-16384);
+    add({micros:(origin+due)>>>0,rx});due+=period;
+   }
+   advanceInput(g,input,input.read(c),dt*1e-6,no,no);
+  }
+  close(g.time,.81,1e-7);
+  const x=lookStick({...blank(),rx:16384/32767},c).x,y=lookStick({...blank(),rx:-.5},c).x;
+  close(g.yaw*deg,240*(.208*x+.192*y),.038);
+ }
+});
+
+test('short high-poll taps fire once, held input is never replayed after stalls or a slot change',()=>{
+ const c=sanitize({...defaults,device:1}),{input,add}=ring(),events=[];
+ const g={c,advance(dt,u){events.push({dt,...u})}};
+ const one=(dt=.008)=>advanceInput(g,input,input.read(c),dt,no,no);
+ for(let frame=0;frame<3;frame++){for(let k=0;k<4;k++)add();one()}
+ add({rt:220,lt:185,rx:9000});add();add({buttons:B.y});add();one();one(.0005);
+ assert.equal(events.filter(v=>v.tap).length,1);
+ assert.equal(events.filter(v=>v.adsTap).length,1);
+ assert.equal(events.filter(v=>v.swap).length,1);
+ assert.ok(events.every(v=>v.dt>0));
+ close(events.reduce((a,v)=>a+v.dt,0),.0325,1e-8);
+ events.length=0;
+ add({rt:230});add({slot:-1});add({slot:1});one();
+ assert.ok(input.changed);assert.ok(!events.some(v=>v.tap||v.swap||v.shoot));
+ add({slot:1,micros:230000});one(.075);assert.equal(g.lastNative,null);
+});
+
+test('no old edge repeats after a poll at a frame boundary, even with a held button',()=>{
+ const {input,add}=ring(),events=[];
+ const c=sanitize({...defaults,device:1});
+ const g={c,advance(dt,u){events.push({dt,...u})}};
+ for(let i=0;i<36;i++){
+  add({rt:i>=6?240:0,rx:i<10?12000:12001});
+  advanceInput(g,input,input.read(c),.002,no,no);
+ }
+ assert.equal(events.filter(v=>v.tap).length,1);
+ close(events.reduce((s,v)=>s+v.dt,0),.072,1e-10);
+ assert.equal(events.at(-1).shoot,true);
+});
+
+function testAimProfile(){
+ const data={cl_fovScale:1.55,gamepad_trigger_threshold:0,gamepad_aim_speed:3,gamepad_look_curve:4,gamepad_deadzone_index_look:0,
+  gamepad_deadzone_index_move:1,gamepad_use_per_scope_ads_settings:0,gamepad_use_per_scope_sensitivity_scalars:1,
+  gamepad_custom_enabled:0,gamepad_stick_layout:3,gamepad_toggle_ads:1,gamepad_button_layout:5,gamepad_togglecrouch_hold:0,
+  gamepad_custom_assist_on:1,player_setting_autosprint:1,gamepad_custom_deadzone_out:.01,screenWidth:1920,screenHeight:1440};
+ for(let i=0;i<8;i++){
+  data['gamepad_aim_speed_ads_'+i]=i?-1:1;
+  data['gamepad_ads_advanced_sensitivity_scalar_'+i]=[2.055,2.37,2.365,2.65,2.615,2.615,2.79,2.825][i];
+ }
+ return data;
+}
+test('profile comparison preserves layout, toggle, physical calibration, trainer options and gear',()=>{
+ const data=testAimProfile();
+ const c=sanitize({...defaults,layout:4,scopeMode:2,device:2,turnModel:0,trim2:901,cal75:120,scale:95,ascale:107,
+  leftOffsetX:33,rightOffsetY:-17,weapon:7,optic:2,backup:5,assist:31,adhere:28});
+ const d=pad.aimProfile(data,c);
+ for(const k of ['layout','stick','toggle','crouch','device','autoSprint','scopeMode','turnModel','trim2','cal75','scale','ascale',
+ 'leftOffsetX','rightOffsetY','weapon','backup','optic','assist','adhere',...pad.actions.map(x=>'bind_'+x)])assert.equal(d[k],c[k],k);
+ assert.equal(d.look,4);assert.equal(d.zoom,2);assert.equal(d.alc,0);assert.equal(d.trigger,0);assert.equal(d.s2,2);
+ assert.equal(d.o0,205.5);assert.equal(d.o2,236.5);close(rawFov(d),108.5);assert.equal(fov43(d),109);
+ assert.ok(pad.sameAim(d,sanitize(JSON.parse(JSON.stringify(d)))));
+ assert.equal(display('o0',d.o0,d),'2.055');
+});
+test('all thousandth scalars round-trip numeric storage, display and per-optic adjustment',()=>{
+ const data=testAimProfile(),c=pad.aimProfile(data,defaults);
+ for(let i=200;i<=10000;i+=5){
+  pad.updateSetting(c,'o0',i/10);close(c.o0,i/10);
+  const d=sanitize(JSON.parse(JSON.stringify(c)));
+  close(+display('o0',d.o0,d),i/1000,1e-10);
+ }
+ for(let i=0;i<8;i++)assert.equal(pad.aimProfile(data,defaults)['s'+i],2);
+});
+test('opt-in startup sync stops on manual edits, missing fields and invalid ALC banks',()=>{
+ const data=testAimProfile(),c=sanitize(defaults),d=pad.aimProfile(data,c);
+ assert.equal(pad.syncDecision(null,c,{}),'unavailable');
+ assert.equal(pad.syncDecision(data,c,{}),'offer');assert.equal(pad.syncDecision(data,d,{}),'matched');
+ const rule={follow:true,applied:pad.aimSnapshot(d)};
+ data.gamepad_ads_advanced_sensitivity_scalar_0=2.185;
+ assert.equal(pad.syncDecision(data,d,rule),'sync');
+ assert.equal(pad.syncDecision(data,{...d,o0:217},rule),'manual');
+ assert.equal(pad.syncDecision(data,{...d,scale:102,trim0:1120},rule),'sync');
+ assert.equal(pad.syncDecision(data,d,{...rule,follow:'1'}),'offer');
+ for(const key of ['gamepad_trigger_threshold','gamepad_deadzone_index_look','cl_fovScale','gamepad_ads_advanced_sensitivity_scalar_4']){
+  const partial={...data};delete partial[key];assert.equal(pad.syncDecision(partial,d,rule),'partial',key);
+ }
+ assert.equal(pad.syncDecision({...data,gamepad_aim_speed:99},d,rule),'partial');
+ data.gamepad_custom_enabled=1;
+ for(const part of ['hip','ads'])for(const k of ['yaw','pitch','turn_yaw','turn_pitch','turn_delay','turn_time'])data['gamepad_custom_'+part+'_'+k]=0;
+ data.gamepad_custom_deadzone_in=0;data.gamepad_custom_curve=0;
+ assert.equal(pad.syncDecision(data,d,rule),'partial');
+ data.gamepad_custom_hip_yaw=.53;data.gamepad_custom_ads_yaw=.31;
+ assert.equal(pad.syncDecision(data,d,rule),'sync');
+ assert.equal(pad.aimProfile(data,d).yaw,265);
+});
+test('local undo restores only validated numeric settings, accepting an optic change without losing a new trim',()=>{
+ const data=testAimProfile();data.gamepad_use_per_scope_ads_settings=1;data.gamepad_aim_speed_ads_2=4;
+ const c=sanitize({...defaults,weapon:7,optic:0}),d=pad.aimProfile(data,c),saved=pad.aimSnapshot(d);
+ const next=pad.syncConfig({...d,optic:2,trim2:900});
+ assert.notEqual(next.ayaw,d.ayaw);assert.ok(pad.sameAim(next,d));
+ const restored=pad.restoreAim(next,{...saved,layout:9,trim2:1});
+ assert.equal(restored.trim2,900);assert.equal(restored.layout,c.layout);
+ assert.equal(pad.restoreAim(c,{...saved,look:555}),null);assert.equal(pad.restoreAim(c,{...saved,o2:'200'}),null);
+ assert.equal(pad.restoreAim(c,{}),null);
+ const minimal=pad.aimProfile({gamepad_aim_speed:1,gamepad_look_curve:4},d);
+ assert.equal(minimal.o0,d.o0);assert.equal(minimal.useOptic,1);assert.equal(minimal.zoom,d.zoom);
+ assert.equal(minimal.standardOptic,1);
+});
+
+test('timestamped input matches independent short-turn, reversal, sweep and countersteer integrals',()=>{
+ const p=pad;
+ function round(hz,gap,seed,cmd,wiggle){
+  const buf=new ArrayBuffer(2048),v=new DataView(buf),input=new p.Input();
+  input.setBuffer(buf);
+  let serial=0,idx=seed,now=0,due=0,ref=0,last=0,ticks=0,snap=0;
+  const pr=()=>{idx=(Math.imul(idx,1664525)+1013904223)>>>0;return idx/2**32};
+  const c=p.sanitize({...p.defaults,targetComp:0,device:1}),g=new Drill(c);
+  g.startTrial();
+  function add(us){
+   const n=++serial,i=32+(n&31)*40,rx=cmd(us/1e6);
+   const write=(d,x)=>v.setInt32(i+d,x,true);
+   write(4,0);write(8,n);write(12,0);write(16,0);
+   const val=rx<0?Math.round(rx*32768):Math.round(rx*32767),norm=val/(val<0?32768:32767);
+   v.setInt16(i+24,val,true);
+   ref+=last*(us-snap)/1e6;last=p.lookStick({...p.blank(),rx:norm},c).x*c.yaw;snap=us;
+   write(28,us);write(32,1);write(0,n);v.setInt32(0,n,true);
+  }
+  add(0);input.read(c);due=gap;
+  const end=1350000;
+  while(now<end){
+   const dt=Math.min(end-now,Math.round((wiggle?.75+.5*pr():1)*1e6/hz));
+   now+=dt;ticks++;
+   while(due<=now){add(due);due+=Math.round(gap*(wiggle?.86+.28*pr():1))}
+   const sample=input.read(c);
+   p.advanceInput(g,input,sample,dt/1e6,no,no);
+  }
+  ref+=last*(end-snap)/1e6;
+  assert.ok(Math.abs(g.time-end/1e6)<1e-7);
+  return Math.abs(g.yaw*p.deg-ref);
+ }
+ const values=[];
+ const hzs=[30,59.94,75,120,144,165,240,275,360];
+
+ for(const hz of hzs)for(const gap of [2000,4000])for(const jitter of [false,true])for(let seed=1;seed<=6;seed++){
+  const wait=.239+seed*.001;
+  for(const [i,cmd] of [
+  t=>t<wait||t>=wait+.221?0:.64,
+  t=>t<wait||t>=wait+.200?0:t<wait+.10?.90:-.90,
+  t=>t<wait||t>=wait+.744?0:Math.sin((t-wait)*32)*.85,
+  t=>t<wait||t>=wait+.344?0:((t-wait)%.043<.022?.68:-.62)
+  ].entries()){
+   const mag=round(hz,gap,seed,cmd,jitter);
+   values.push({hz,gap,jitter,seed,i,error:mag});
+  }
+ }
+ const errors=values.map(v=>v.error).sort((a,b)=>a-b);
+ const mean=errors.reduce((sum,v)=>sum+v,0)/errors.length;
+ assert.equal(errors.length,864);assert.ok(mean<.01);
+ assert.ok(errors[Math.floor(.95*errors.length)]<.05);assert.ok(errors.at(-1)<.25);
+ console.info('timestamp sweep',errors.length,'mean',mean.toFixed(5),'max',errors.at(-1).toFixed(5));
 });
