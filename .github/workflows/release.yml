@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.17 -ValidateOnly -Version 5.4.17
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.18 -ValidateOnly -Version 5.4.18
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -127,13 +127,13 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.17 随附脉场 2.10.0。打开「手柄练枪」，按 Y 进入「校准与方案」。
+          跃点 5.4.18 随附脉场 2.11.0。按 Y 打开「校准与方案 → 定角急停」。
 
-          - 定角急停完成 12 杆后按 X 复盘，查看松杆时与 100 毫秒后的停点。LB、RB 翻看，按 A 加练当前角度。
-          - 摇杆回中检测区分静置偏移、抖动与松杆回摆。按 Y 对照上组，X 换杆。检测保留原有校准和死区。
-          - 优化横移跟枪、转身和移动中开镜的时序，修正换弹、切枪与近战结束时提前开镜的问题。
+          - 按 X 查看收杆时机。LB、RB 选角度，方向键左右选杆量，Y 对照当前瞄具。按 A 单练，第一杆按实际开镜状态计分。
+          - 逐杆复盘中按 X，带入这一杆的角度和倍率。按 B 回到原来那一杆。
+          - 同步预览对比单独改变视野和同时更新分镜的结果。修正中远距目标在开镜过渡时过早或过晚进入补偿区的问题。
 
-          离线手感为独立模拟。需要原生手感可按 LT 或 F6 打开靶场计划。查看[校准与训练说明](https://github.com/mom828015-commits/droplog/blob/v5.4.17/trainer/README.md)。
+          离线手感为独立模拟。需要原生手感可按 LT 或 F6 打开靶场计划。查看[校准与训练说明](https://github.com/mom828015-commits/droplog/blob/v5.4.18/trainer/README.md)。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

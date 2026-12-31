@@ -13,20 +13,31 @@ export function gainText(value,cap){
  if(value>0&&value<cap/100&&value*100>=cap-.5)return '<'+(cap/100).toFixed(2);
  return value>0&&value<.005?'<0.01':value.toFixed(2);
 }
-export function envelope(c,b,dist,zoom){
+// Sample the same reach and optic curve for a displayed contact and for a
+// point inside a turn. No temporary envelope per angular sample.
+export function zoneFade(c,dist,zoom,view){
  const range=mix(c.hipReach,250,zoom);
  const reach=band((dist-(c.zoneModel?c.zoneNear:c.near)*.1)/.48)*band((range-dist)/Math.max(.9,range*.053));
- const adsScale=isLong(c.optic)?1-band((zoom-.18)/.7):1;
- const high=isLong(c.optic),enabled=mix(high?c.assistHighHip:c.assistHip,high?c.assistHighAds:c.assistAds,zoom);
+ const high=isLong(c.optic),adsScale=high?1-band((zoom-.18)/.7):1;
+ const enabled=mix(high?c.assistHighHip:c.assistHip,high?c.assistHighAds:c.assistAds,zoom);
  // Community estimate. Standard levels 7 and 8 share a peak speed.
  // Blend hip, ordinary ADS or current optic independently while zooming.
  const tier=c.standardOptic?c['s'+scopeIndex[c.optic]]:c.zoom;
  const normalScale=c.alc?1:mix(+(c.look!==8),+(tier!==8),zoom);
  const fade=reach*adsScale*enabled*normalScale;
+ if(view){
+  view.range=range;view.reach=reach;view.adsScale=adsScale;
+  view.enabled=enabled;view.normalScale=normalScale;view.tier=tier;
+ }
+ return fade;
+}
+export function envelope(c,b,dist,zoom){
  const sizeX=(b.plate?.36:b.halfX*1.43)*c.bubble*.01;
  const cap=(b.plate||c.zoneModel?0:Math.max(.02,b.halfY-.29*b.size));
  const sizeY=(b.plate?.36:c.zoneModel?b.halfY+.055*b.size:.379*b.thick)*c.bubble*.01;
- return {range,reach,adsScale,enabled,normalScale,fade,sx:sizeX,sy:sizeY,cap,tier};
+ const view={sx:sizeX,sy:sizeY,cap};
+ view.fade=zoneFade(c,dist,zoom,view);
+ return view;
 }
 export function findContact(g){
  const c=g.c,cp=Math.cos(g.pitch),dx=Math.sin(g.yaw)*cp,dy=Math.sin(g.pitch),dz=-Math.cos(g.yaw)*cp;
@@ -134,7 +145,7 @@ export function zoneWeights(side,up,travel,gate,out={}){
 function zoneStep(g,u,ct,dt,baseRate){
  const c=g.c,s=u.st,env=ct?.env;
  const live=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0&&!g.lesson?.hidden);
- const w=live?env.fade*band((Math.max(s.r,u.move.r)-.03)/.03):0;
+ const w=live?(ct.sampleFade??env.fade)*band((Math.max(s.r,u.move.r)-.03)/.03):0;
  const gate=cutoff(c,ct?.sampleZoom??g.zoom,env?.tier);
  const angular=ct?ct.omega*deg:0,vertical=ct?ct.vomega*deg:0;
  const z=zoneWeights(ct?.side??999,ct?.signedY??999,angular,gate,g.zones||(g.zones={}));

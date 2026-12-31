@@ -1014,3 +1014,59 @@ body[data-view=range] #toast{bottom:auto;top:4vh;max-width:48vw;pointer-events:n
  .probeText{gap:.48em}.probePanel .stacked button{font-size:.9em;padding:.55em .4em}
 }
 .probePeaks small{display:block;color:#a9bdc8;white-space:nowrap;font-size:.8em;font-variant-numeric:tabular-nums}
+
+/* Deliberate release timing, outside live rendering */
+.modal.clockModal{width:min(94vw,43.5em);gap:.62em;padding:clamp(15px,2.25vw,28px);font-variant-numeric:tabular-nums}
+.clockModal>*{flex:none;min-width:0}
+.clockModal h2{font-size:clamp(17px,1.5em,25px);line-height:1.25}
+.clockLine,.clockSteps,.clockHead{display:flex;align-items:center;justify-content:space-between;gap:.48em}
+.clockLine{margin:.45em 0 .32em}
+.clockLine em{font-style:normal;font-size:.93em;color:#d1e1e9}
+.clockLine small,.clockHead span,.clockSteps span,.clockFoot{color:#aec7d3;font-size:.82em}
+.clockPicks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.38em}
+.clockPicks.press{grid-template-columns:repeat(4,minmax(0,1fr))}
+.clockPicks button,.clockLink{appearance:none;justify-content:center;align-items:center;border:1px solid #40535c;background:#152630;border-radius:.48em;color:#d7e6eb;font:inherit;font-weight:600;min-height:0;padding:.63em .2em;line-height:1.1;display:flex;cursor:pointer}
+.clockPicks button:hover,.clockLink:hover{border-color:#f3fcff;background:#314c58}
+.clockPicks button[aria-pressed=true]{background:#143e41;border-color:#66dec5;color:#a8ffeb}
+.clockBox{padding:.78em 1em;border:1px solid #304856;background:#0c1c26;border-radius:.7em}
+.clockHead{justify-content:start;flex-wrap:wrap}
+.clockHead b{color:#fef8ef;font-size:1.52em;line-height:1}
+.clockHead span:last-child{margin-left:auto;text-align:right}
+.clockRail{position:relative;margin:1em .3em .7em;height:.88em;background:#253945;border-radius:.2em}
+.clockRail span{position:absolute;top:0;bottom:0;left:50%;transform:translateX(-50%);background:#295b52}
+.clockRail::after{content:"";position:absolute;left:50%;top:-25%;height:150%;width:1px;background:#c9fff1}
+.clockRail i{position:absolute;top:-17%;height:134%;width:.26em;min-width:2px;transform:translateX(-50%);border-radius:2px;background:currentColor}
+.clockBox .outside{color:#ff9065}
+.clockBox .inside{color:#85f5d9}
+.clockSteps b{font-size:.95em}
+.clockHint,.clockNone{font-size:.9em;color:#e2edf2;line-height:1.45}
+.clockHint{margin-top:.48em}
+.clockFoot{margin:0;line-height:1.5}
+.clockModal .stacked,.modal.stopPickMenu .stacked{display:grid;gap:.48em;flex:none;grid-template-columns:repeat(3,minmax(0,1fr))}
+.clockModal .stacked button,.modal.stopPickMenu .stacked button{min-width:0;padding:.8em .7em;font-size:.93em}
+.modal.stopPickMenu{max-width:94vw;width:34em;gap:.81em}
+.modal.stopPickMenu .stacked{grid-template-columns:repeat(2,minmax(0,1fr))}
+.modal.stopPickMenu .stacked button:nth-child(-n+3){grid-column:1/-1}
+.stopKey .clockLink{margin:0 0 0 auto;padding:.32em .63em;gap:.4em;font:inherit;font-weight:600;color:#a2f5df;letter-spacing:normal}
+@media(max-height:690px){
+ .modal.clockModal,.modal.stopPickMenu{padding:1em;gap:.43em}
+ .clockModal .eyebrow,.stopPickMenu .eyebrow{display:none}
+ .clockModal .sub{line-height:1.25}
+ .clockBox{padding:.65em .77em}
+ .clockPicks button{padding:.51em .14em}
+ .clockModal .stacked button,.modal.stopPickMenu .stacked button{padding:.62em}
+ .clockLine{margin:.27em 0}
+}
+@media(max-height:500px){
+ .clockModal .sub,.clockFoot{font-size:.78em;line-height:1.25}
+ .clockModal .sub{margin:0}
+ .clockRail{margin:.58em 0}
+ .clockModal .stacked button,.clockPicks button{padding-block:.41em}
+ .clockModal .clockHint{font-size:.82em}
+}
+@media(max-width:610px){
+ .clockSteps b,.clockSteps span{font-size:.8em}
+ .clockPicks{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .clockModal .stacked button{font-size:.8em}
+ .clockHead span:last-child{margin-left:0}
+}

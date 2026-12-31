@@ -986,9 +986,9 @@ export function syncDecision(data,current,rule){
 
 // First turn from neutral, not an already accelerated revolution.
 // turnRate(...,ms,ms) integrates the whole interval, including any delay.
-export function launchTime(c,ads,angle){
+export function launchTime(c,ads,angle,st={x:1,y:0,edge:true}){
  if(!Number.isFinite(angle)||angle<=0)return null;
- const st={x:1,y:0,edge:true},full=turnRate(c,st,+ads,9999).x;
+ const full=turnRate(c,st,+ads,9999).x;
  if(!(full>0))return null;
  let lo=0,hi=1000*angle/full+(ads?c.adelay+c.aramp:c.delay+c.ramp);
  for(let i=0;i<36;i++){
@@ -996,4 +996,24 @@ export function launchTime(c,ads,angle){
   if(x>=angle)hi=ms;else lo=ms;
  }
  return hi*.001;
+}
+
+// Time in the stopping band at a fixed fraction of corrected stick travel.
+// This is an offline reference. It never emits input or edits controller
+// settings. The same speed integral drives the empty-lane turn and this view.
+export function stopTiming(c,ads,angle,level){
+ if(!Number.isFinite(angle)||angle<=0||angle>180||!Number.isFinite(level)||level<=0||level>1)return null;
+ const st=shape(level,0,c.dead*.01,c.outer*.01);
+ if(!st.r)return null;
+ st.x=response(c,st.r);
+ const speed=turnRate(c,st,+ads,9999).x;
+ if(!(speed>0)||!Number.isFinite(speed))return null;
+ const margin=Math.max(.30,angle*.05);
+ const ms=launchTime(c,ads,angle,st)*1000;
+ const from=angle<=margin?0:launchTime(c,ads,angle-margin,st)*1000;
+ const until=launchTime(c,ads,angle+margin,st)*1000;
+ const sweep=t=>turnRate(c,st,+ads,t,t).x*t*.001;
+ const early=clamp(angle-sweep(Math.max(0,ms-20)),0,angle);
+ const late=Math.max(0,sweep(ms+20)-angle);
+ return {ms,from,until,margin,early,late,speed};
 }

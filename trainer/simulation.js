@@ -4,7 +4,7 @@ import {clamp,mix,rad,deg,turnRate,syncConfig} from './controls.js';
 import {compatible,zoomSwap,OpticDrive} from './sights.js';
 import {weapons,weaponFor,trajectory,travelFactor,gravityDrop,arrowDrop,recoilStep,sprayCone,spreadOffset,damage,projectileRadius,spreadStep} from './armory.js';
 import {allocate,place,ray} from './anatomy.js';
-import {findContact,assistStep,zones,cutoff} from './contact.js';
+import {findContact,assistStep,zones,cutoff,zoneFade} from './contact.js';
 import {startSession,practiceMove,stepTarget,observe,blocked,recordFire,recordHit} from './mastery.js';
 export {weapons};
 
@@ -335,8 +335,12 @@ export class Drill {
   // and recoil still advance once, and the native poll rate is unchanged.
   let slices=1,kx=0,ky=0,vx=0,vy=0;
   const side=ct?.side,up=ct?.signedY,m=this.footing;
-  let path=false;
-  if(c.turnModel&&c.zoneModel&&ct&&ct.env.fade>0&&u.hasPad&&!u.pointer&&c.targetComp&&
+  // On ADS release a contact may still be in reach at the beginning of
+  // this interval even when its endpoint has already faded to zero.
+  let path=false,weighted=false;
+  const movingGate=ct&&m.valid&&ct.b.id===ct.b.startId&&
+    (m.startZoom!==this.zoom||Math.abs(ct.d-ct.env.range)<.16||Math.abs(ct.d-c.zoneNear*.1)<.16);
+  if(c.turnModel&&c.zoneModel&&ct&&(ct.env.fade>0||movingGate)&&u.hasPad&&!u.pointer&&c.targetComp&&
      !ct.b.plate&&this.meleeTime<=0&&!this.lesson?.hidden&&st.r>0&&Math.max(st.r,u.move.r)>.03&&Math.abs(ct.ax)<1.5){
    const rx=ct.d*Math.cos(this.pitch)/ct.env.sx,ry=ct.d/ct.env.sy;
    // Cheap rejection before evaluating a second speed. The cap includes
@@ -358,6 +362,20 @@ export class Drill {
        slices=Math.max(slices,Math.ceil(dt*1850));
      }
      if(path){
+      const diff=Math.abs(m.startZoom-this.zoom);
+      if(diff>0||m.depth!==0){
+       const near=c.zoneNear*.1,front=ct.env.range,prior=front+(250-c.hipReach)*(m.startZoom-this.zoom);
+       const distal=Math.max(front,prior),proximal=Math.min(front,prior);
+       const minD=ct.d+Math.min(0,m.depth),maxD=ct.d+Math.max(0,m.depth);
+       const rim=minD<distal&&maxD>proximal-Math.max(.9,proximal*.053);
+       weighted=diff>0||rim||(maxD>near&&minD<near+.48);
+       // A range transition can last less than two milliseconds. Resolve
+       // its smooth falloff locally, without advancing the world again.
+       if(rim&&diff>0){
+        const scale=Math.max(.9,minD*.053);
+        slices=Math.min(48,Math.max(slices,Math.ceil(12*(Math.abs(front-prior)+Math.abs(m.depth))/scale)));
+       }
+      }
       const gate=cutoff(c,this.zoom,ct.env.tier);
       // Only refine a velocity crossing, never the entire render frame.
       if(gate>0&&Math.abs(Math.abs(ct.omega)*deg-gate)<.02+(Math.abs(m.difference)+.25*Math.abs(m.bow))*deg+40*Math.abs(m.startZoom-this.zoom))
@@ -395,6 +413,7 @@ export class Drill {
      ct.omega=v;
      ct.relativeSpeed=Math.hypot(v*distance,m.vertical);
      ct.sampleZoom=this.zoom+(m.startZoom-this.zoom)*p;
+     if(weighted)ct.sampleFade=zoneFade(c,distance,ct.sampleZoom);
      turn=lag*(m.omega+p*(.5*m.difference+m.bow*(.5-p/3)))+p*m.lean;
      rise=p*m.rise;
     }
@@ -416,7 +435,7 @@ export class Drill {
    dx+=vx*interval;dy+=vy*interval;
   }
   if(ky){ct.side=side;ct.signedY=up}
-  if(path){ct.omega=m.omega;ct.relativeSpeed=m.relative;ct.sampleZoom=undefined}
+  if(path){ct.omega=m.omega;ct.relativeSpeed=m.relative;ct.sampleZoom=undefined;ct.sampleFade=undefined}
   m.valid=false;
   if(c.turnModel&&this.zoom===1)this.hold=0;
   const hx=slices===1?vx:dx/dt,hy=slices===1?vy:dy/dt;

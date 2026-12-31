@@ -3063,3 +3063,136 @@ test('elapsed hold starts at first aligned observation, not a previous low-rate 
   assert.equal(p.phase,'ready');p.sample(.9,0,.001);assert.equal(p.phase,'held');
  }
 });
+
+// 2.11.0. Release timing uses the same integrated speed as the simulation.
+import {zoneFade} from './contact.js';
+test('stop timing follows the per-optic launch curve on all eight target angles',()=>{
+ for(const [optic,weapon] of [[0,0],[1,1],[2,5],[3,5],[4,20],[5,20],[6,20]]){
+  const c=ref42(optic,weapon);
+  assert.equal(c.optic,optic);
+  for(const ads of [false,true])for(const a of [3,6,12,15,30,45,90,180]){
+   const w=pad.stopTiming(c,ads,a,1);assert.ok(w);
+   close(w.ms,1000*pad.launchTime(c,ads,a),1e-6);
+   assert.ok(w.from<w.ms&&w.ms<w.until);
+   close(w.speed,steady(c,ads),1e-6);
+   close(w.margin,Math.max(.30,a*.05));
+  }
+ }
+});
+test('fixed travel window predicts early, on-target and late stops with staged and custom acceleration',()=>{
+ for(const preset of [3,4,6,10]){
+  const c=ref42(2,5);pad.applyPreset(c,preset);
+  if(c.alc)Object.assign(c,{dead:9,expo:9,outer:8,yaw:240,ayaw:82,extra:208,aextra:56,ramp:94,aramp:121,delay:16,adelay:8});
+  for(const ads of [false,true])for(const level of [.25,.5,.75,1]){
+   const a=level<.6?3:30,w=pad.stopTiming(c,ads,a,level);
+   assert.ok(w);
+   const st=lookStick({...blank(),rx:level},c);
+   const at=t=>turnRate(c,st,+ads,t,t).x*t*.001;
+   close(at(w.from),a-w.margin,1e-6);close(at(w.until),a+w.margin,1e-6);
+   close(at(w.ms),a,1e-6);
+   close(w.early,a-at(Math.max(0,w.ms-20)),1e-6);
+   close(w.late,at(w.ms+20)-a,1e-6);
+  }
+ }
+});
+test('release timing and actual camera movement agree in either direction',()=>{
+ for(const level of [.25,.5,.75,1])for(const dir of [-1,1])for(const ads of [false,true]){
+  const c=ref42(2,5),g=new Drill(c),w=pad.stopTiming(c,ads,6,level);
+  g.startTrial();
+  const base={source:'XInput',buttons:ads?B.lt:0};
+  durationPlay(g,.51,make(c,base),120);
+  durationPlay(g,.001*w.ms,make(c,{...base,rx:level*dir}),59.94);
+  close(g.yaw*deg*dir,6,1e-6);
+ }
+});
+test('stop clock uses corrected travel without reapplying device centres or rim data',()=>{
+ const c=ref42();
+ const p=pad.stopTiming(c,false,30,.75);
+ const withTrim={...c,stick:3,leftOffsetX:33,rightOffsetY:-21,[pad.gateKey]:{right:Array(16).fill(.89)}};
+ const snapshot=JSON.stringify(withTrim);
+ assert.deepEqual(pad.stopTiming(withTrim,false,30,.75),p);
+ assert.equal(JSON.stringify(withTrim),snapshot);
+});
+test('stop timing accepts valid near-zero durations and rejects a disabled axis or bad range',()=>{
+ const c=ref42(0,0);
+ assert.equal(pad.stopTiming({...c,dead:30},false,6,.25),null);
+ assert.equal(pad.stopTiming({...c,yaw:0,extra:0},false,3,1),null);
+ for(const x of [NaN,Infinity,-1,0,182])assert.equal(pad.stopTiming(c,false,x,.5),null);
+ for(const x of [NaN,Infinity,-1,0,1.01])assert.equal(pad.stopTiming(c,true,6,x),null);
+ const tiny=pad.stopTiming(c,false,3,1);
+ assert.ok(tiny.ms<20);close(tiny.early,3,1e-8);assert.ok(tiny.late>tiny.margin);
+ const extraOnly=pad.stopTiming({...c,yaw:0,extra:180,delay:80,ramp:50},false,6,1);
+ assert.ok(extraOnly.ms>80);
+});
+test('time reference responds independently to the chosen glass and small-stick curve',()=>{
+ const c=ref42(2,5),d={...c,o2:265};
+ const run=(cfg,z,l=.5)=>pad.stopTiming(cfg,z,12,l);
+ assert.deepEqual(run(c,false),run(d,false));assert.ok(run(d,true).ms<run(c,true).ms);
+ const curve={...d,curve:1};
+ assert.ok(run(curve,true).ms>run(d,true).ms);
+ close(run(curve,true,1).ms,run(d,true,1).ms,1e-8);
+});
+test('fade at angular sample time agrees with the existing displayed contact',()=>{
+ const b={halfX:.29,halfY:.86,plate:false,thick:1,size:1};
+ for(const optic of [0,1,3,4,6])for(const dist of [1,3,3.25,5,32,33,40,60,120,240,252])for(const zoom of [0,.01,.05,.1,.18,.34,.7,.88,1]){
+  const c={...defaults,optic,zoneNear:30,standardOptic:1};
+  const env=envelope(c,b,dist,zoom);
+  close(zoneFade(c,dist,zoom),env.fade,1e-12);
+  assert.ok(env.fade>=0&&env.fade<=1&&env.sx>0&&env.sy>0);
+ }
+});
+test('range fade moves with ADS and honours disabled hip, disabled scoped and level eight rules',()=>{
+ const c=ref42(0,0);
+ assert.equal(zoneFade(c,40,0),0);
+ assert.ok(zoneFade(c,40,.038)>0&&zoneFade(c,40,.038)<1);
+ close(zoneFade(c,40,.06),1);
+ close(zoneFade({...c,assistHip:0},7,.36),.36);
+ close(zoneFade({...c,assistAds:0},7,.36),.64);
+ close(zoneFade({...c,standardOptic:1,s0:8},7,.36),.64);
+ close(zoneFade({...c,look:8},7,.36),.36);
+ close(zoneFade({...c,alc:1,look:8},7,.36),1);
+});
+test('ADS toggles at forty metres integrate the reachable part of the frame',()=>{
+ for(const [optic,weapon]of [[1,1],[2,5],[3,5],[5,20]])for(const side of [-1,1]){
+  const c={...ref42(optic,weapon),distance:ranges.indexOf(40),duration:3,drill:2,life:5};
+  const run=hz=>{
+   const g=new Drill(c,347272);
+   for(const [t,r,l,z,y]of [[.074,.068,0,1,.025],[.088,-.15,.84,0,-.032],[.087,.048,-.4,1,.01]]){
+    durationPlay(g,t,make(g.c,{source:'XInput',rx:r*side,ry:y,lx:l*side,buttons:z?B.lt:0}),hz);
+    assert.equal(g.contact?.sampleFade,undefined);assert.equal(g.contact?.sampleZoom,undefined);
+    const ct=g.contact;assert.ok(ct&&Number.isFinite(ct.env.fade));
+    close(ct.env.fade,zoneFade(g.c,ct.d,g.zoom),1e-12);
+   }
+   return g;
+  };
+  const high=run(8000);
+  for(const hz of [30,50,59.94,144,240,360]){
+   const g=run(hz);
+   assert.ok(Math.hypot(g.yaw-high.yaw,g.pitch-high.pitch)*deg<.006);
+  }
+ }
+});
+test('high-power scopes lose their transition contribution at full aim without retaining a target',()=>{
+ const c={...ref42(5,20),drill:2,distance:5,duration:3,life:5},g=new Drill(c);
+ durationPlay(g,.83,make(g.c,{source:'XInput',buttons:B.lt}),60);
+ assert.equal(g.zoom,1);assert.equal(g.contact.env.fade,0);
+ const u=make(g.c,{source:'XInput',buttons:B.lt,rx:.065});
+ durationPlay(g,.08,u,30);
+ assert.equal(g.guided,false);assert.equal(g.followGain,0);
+ const yaw=g.yaw;
+ durationPlay(g,.14,make(g.c,{source:'XInput',lx:1}),60);
+ close(g.yaw,yaw,1e-9);
+});
+test('no target compensation during glass transitions when it is switched off',()=>{
+ const c={...ref42(1,1),drill:2,distance:5,targetComp:0,life:5,duration:3};
+ for(const hz of [30,120,360]){
+  const plain=new Drill(c),withTarget=new Drill(c);
+  plain.targets.length=0;
+  for(const ads of [true,false,true,false]){
+   const u=make(c,{source:'XInput',buttons:ads?B.lt:0,rx:.09,ry:.012,lx:-.43});
+   for(const g of [plain,withTarget])durationPlay(g,.092,u,hz);
+   close(plain.yaw,withTarget.yaw,1e-9);close(plain.pitch,withTarget.pitch,1e-9);
+   assert.equal(withTarget.guided,false);
+  }
+ }
+});

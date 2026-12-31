@@ -43,9 +43,13 @@
 - 运行 `./test-profiles.ps1 -Suite replayrank -FfmpegPath 'D:\tools\ffmpeg.exe'` 可在独立目录生成测试片段，检查变分定位、原片完整性和取消。请使用可信且支持 libx264 的 FFmpeg。
 - 请提交可复现的合成样本。真实比赛截图、原始识别文本、个人录像和档案文件请保留在本机。
 
+## 收杆时机与开镜过渡
+
+修改水平转速时，请把收杆时机的估算与空场左右转角交叉验证。覆盖零输出、半杆、满杆、分镜、起转延迟与额外转向。过渡测试要同时包含开镜和退镜，比较不同步长下跨越距离边界的角度。显示用的最终接触状态必须保持独立，练习预览不能改写用户配置。
+
 ## 双杆轨迹与回中检测
 
-修改视角积分、开镜过渡或补偿区时，使用 §node --test ./trainer/verify.mjs§ 对照不同步长下的横移、转身、近距离绕靶和动作结束时刻。回中检测需覆盖帧间短脉冲、计时回绕、缓存覆盖、设备切换和稀疏读数。定角急停的图形抽样不应改变计分。测试仅使用合成数据，不提交个人曲线或本机设置。
+修改视角积分、开镜过渡或补偿区时，使用 `node --test ./trainer/verify.mjs` 对照不同步长下的横移、转身、近距离绕靶和动作结束时刻。回中检测需覆盖帧间短脉冲、计时回绕、缓存覆盖、设备切换和稀疏读数。定角急停的图形抽样不应改变计分。测试仅使用合成数据，不提交个人曲线或本机设置。
 
 ## 操纵杆校准与转角测试
 
@@ -104,14 +108,14 @@ node --test ./trainer/verify.mjs
 ./trainer/build.ps1 -Output .
 ./src/build.ps1 -WithTrainer -Repository owner/droplog
 node ./check-public.cjs
-./release.ps1 -Repository owner/droplog -Tag v5.4.17
+./release.ps1 -Repository owner/droplog -Tag v5.4.18
 ```
 
 3. 本地包及 SHA-256 位于 `dist/`。推送已测试提交后，创建与二进制对应的新版本标签。每个版本用一个唯一标签。
 
 ```powershell
-git tag v5.4.17
-git push origin v5.4.17
+git tag v5.4.18
+git push origin v5.4.18
 ```
 
 4. Actions 的普通构建为只读，只有正式标签的独立发布任务有写入 Release 的权限。确认 Actions 成功并核对 Release 的 ZIP 和 SHA-256。客户端使用公开正式版 `/releases/latest`，忽略草稿和预发布版。请妥善保护维护者账号和发布标签。

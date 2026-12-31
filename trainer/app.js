@@ -2,7 +2,7 @@ import {resetImpulse} from './dynamics.js';
 import {waveInfo} from './sound.js';
 import {RangeDesk} from './native.js';
 import {GateSweep,CenterWindow,ReturnProbe,returnDirections,sectors,gateProfile,gateKey,B,options,optics,curves,bounds,defaults,settingNumber,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
-import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,aimProfile,sameAim,restoreAim,syncDecision,completeProfile,aimSnapshot,lookTitle,lookStick,turnRate,launchTime} from './controls.js';
+import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,aimProfile,sameAim,restoreAim,syncDecision,completeProfile,aimSnapshot,lookTitle,lookStick,turnRate,launchTime,stopTiming} from './controls.js';
 import {Drill,stopGroups,stopCount,stopOutlier,stopReadout,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
 import {Arena} from './arena.js';
 import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRoute,advanceLevel,nextCourse,validAttempt,sessionResult,courseFeedback} from './mastery.js';
@@ -310,7 +310,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button id="aimHome" data-cmd="import" title="同步手感 · F4">同步手感</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.10.0</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.11.0</span></div>
  </section>`,f);
  updateAimBadge();choose(f);
 }
@@ -493,6 +493,9 @@ function compareAim(c,d,partial){
   return `<tr class="${a!==b?'diff':''}"><th>${label}</th><td>${a}</td><td>${b}</td></tr>`;
  };
  const val=k=>x=>display(k,x[k],x);
+ const fovOnly=syncConfig({...c,fovType:d.fovType,fov:d.fov,fovFine:d.fovFine});
+ const explain=rawFov(d)!==rawFov(c)?
+  row('只换视野 · 当前瞄具',x=>steady(x===d?fovOnly:c,true).toFixed(2)+' °/s'):'';
  const opticRows=groups.map((name,i)=>row(name,x=>{
   const base=x.alc?'ALC':(x.standardOptic?x['s'+i]:x.zoom)+' 档';
   return base+(x.useOptic?' × '+(x['o'+i]/100).toFixed(3):'');
@@ -504,8 +507,10 @@ function compareAim(c,d,partial){
  <tbody>${row('灵敏度',x=>x.alc?'高级视角 · 曲线 '+x.expo:lookTitle(x))}
  ${row('视野 / 移动死角',x=>x.dead+'% / '+x.moveDead+'%')}
  ${row('外部阈值 / 扳机',x=>x.outer+'% / '+x.trigger+'%')}
- ${row('水平满杆 · 腰射 / 开镜',x=>+steady(x,false).toFixed(1)+' / '+steady(x,true).toFixed(1)+' °/s')}
+ ${row('腰射水平满杆',x=>steady(x,false).toFixed(2)+' °/s')}
  ${row('视角 · 设定 / 腰射',x=>+rawFov(x).toFixed(3)+'° / '+fov43(x)+'°')}
+ ${explain}
+ ${row(explain?'同步全部 · 当前瞄具':'当前瞄具水平满杆',x=>steady(x,true).toFixed(2)+' °/s')}
  ${row('普通 / 高级分镜',x=>(x.alc?'停用':fmt.standardOptic[x.standardOptic])+' / '+fmt.useOptic[x.useOptic])}
  ${opticRows}${detail}
  ${row('目标 / 近战补偿',x=>(x.targetComp?'开':'关')+' / '+(x.meleeComp?'开':'关'))}
@@ -995,12 +1000,81 @@ function completeTest(){
  desk.order=1-desk.order;
  leaveTest('');
 }
+// Opened from the stop selector or from a completed attempt. Local context
+// belongs to the dialog only. A return to the report keeps its selection.
+const clockAngles=[3,6,12,15,30,45,90,180],clockLevels=[.25,.50,.75,1];
+function stopClock(item){
+ const a=clockAngles[item.angle],level=clockLevels[item.press],fire=item.ads;
+ const gun=syncConfig({...config,optic:item.optic});
+ const out=stopTiming(gun,fire,a,level);
+ const time=ms=>ms<1000?+ms.toFixed(1)+' ms':ms<120000?(ms*.001).toFixed(3)+' 秒':'超过 120 秒';
+ const picks=(key,values,choice,unit)=>values.map((n,i)=>
+  '<button type="button" data-cmd="'+key+':'+i+'" aria-pressed="'+(i===choice)+'">'+n+unit+'</button>').join('');
+ let rail='';
+ if(out){
+  const {ms,from,until,margin,early,late}=out,span=Math.max(margin,early,late)*1.19;
+  const sides=[early,late].map((v,i)=>({
+   label:(i?'晚松 +':'早松 −')+v.toFixed(2)+'°',className:v>margin+1e-8?'outside':'inside',
+   left:(50+(i?1:-1)*50*v/span).toFixed(3)+'%'
+  }));
+  const note=ms<20?'到位用时短于 20 毫秒，早松按未推杆计算。':
+   Math.max(early,late)<=margin+1e-8?'早松或晚松 20 毫秒都在容差内。':
+   Math.min(early,late)>margin+1e-8?'早松和晚松都会偏出。'+(item.press?'可试着减小推杆幅度。':'用更小的幅度微调。'):
+   late>margin?'晚松会越线。试着提前一点收杆。':'早松会停在线前。';
+  rail=`<div class="clockBox"><div class="clockHead"><span>推到 ${a}°</span><b>${time(ms)}</b><span>到位区间　${time(from)} – ${time(until)}</span></div>
+   <div class="clockRail" aria-hidden="true"><span style="width:${(100*margin/span).toFixed(3)}%"></span>
+   ${sides.map(v=>'<i class="'+v.className+'" style="left:'+v.left+'"></i>').join('')}</div>
+   <div class="clockSteps"><b class="${sides[0].className}">${sides[0].label}</b><span>容差 ±${margin.toFixed(2)}°</span><b class="${sides[1].className}">${sides[1].label}</b></div>
+   <div class="clockHint">${note}</div></div>`;
+ }else{
+  rail='<div class="clockBox clockNone">当前幅度没有水平转速。请增大推杆幅度，或检查死角与水平转速设置。</div>';
+ }
+ const detail=`<div class="clockTune">
+ <div class="clockLine"><em>目标转角</em><small>LB / RB</small></div>
+ <div class="clockPicks" role="group" aria-label="目标转角">${picks('timeAngle',clockAngles,item.angle,'°')}</div>
+ <div class="clockLine"><em>水平推杆</em><small>方向键 ← / →</small></div>
+ <div class="clockPicks press" role="group" aria-label="水平推杆">${picks('timePress',[25,50,75,100],item.press,'%')}</div></div>
+ ${rail}<p class="clockFoot">假设从静止瞬间推到所选幅度并保持。模拟值不含目标补偿与手指回程。开练后按首杆实际倍率计分。</p>`;
+ dialog('收杆时机　·　'+(fire?optics[gun.optic]:'腰射'),lookTitle(gun)+'　/　'+weapons[gun.weapon].name+(out?'　/　稳定后 '+out.speed.toFixed(2)+'°/秒':''),
+  [['timeRun','加练 '+a+'°','A',true],['timeView',fire?'看腰射':'看开镜','Y'],['back',item.set?'返回复盘':'返回','B']],detail,'stopClock');
+ modal.timing=item;
+ $('.modal').classList.add('clockModal');
+}
+function timingCommand(op,i){
+ if(op==='timeOpen'){
+  const set=modal?.stops,n=modal?.trialIndex;
+  const replay=set&&Number.isInteger(n);
+  if(!replay&&!modal?.stopMenu)return;
+  const section=replay?set.index:nav<stopGroups.length?nav:modal.stopMenu.index;
+  const index=clockAngles.indexOf(replay?set.results[n].target:stopGroups[section].angles[1]);
+  const ads=!!replay&&set.key>=0;
+  stopClock({set:replay?set:null,n,section,ads,optic:ads?set.key:config.optic,angle:index,press:1});return;
+ }
+ const s=modal?.timing;
+ if(!s||view!=='dialog')return;
+ if(op==='timeRun'){
+  const a=clockAngles[s.angle],k=stopGroups[s.section].angles.includes(a)?s.section:stopGroups.findIndex(v=>v.angles.includes(a));
+  if(k<0)return;
+  if(!stopTiming(syncConfig({...config,optic:s.optic}),s.ads,a,clockLevels[s.press])){
+   toast('当前幅度没有转速，请调整后再练。');return;
+  }
+  startStops(k,a);return;
+ }
+ if(op==='timeView')s.ads=!s.ads;
+ else if(op==='timeAngle'&&Number.isInteger(i))s.angle=((i%clockAngles.length)+clockAngles.length)%clockAngles.length;
+ else if(op==='timePress'&&Number.isInteger(i))s.press=clamp(i,0,clockLevels.length-1);
+ else return;
+ stopClock(s);
+}
+
 function stopMenu(index=0){
  if(runSettings){toast('先结束本轮训练，再从手感调校进入。');return}
  dialog('定角急停','按箭头一次推到标线，松开视角杆。左右各 6 次。第一杆确定本组使用腰射或当前瞄具。',[
   ...stopGroups.map((v,i)=>['runStops:'+i,v.name+'　'+v.angles.join('° / ')+'°',i===index?'A':'',i===index]),
-  ['back','返回','B']
- ],'<div class="stopNote">无目标补偿，不开火。回中后继续测量 100 毫秒，记录准星位移。</div>','settings',index);
+  ['timeOpen','收杆时机','X'],['back','返回','B']
+ ],'<div class="stopNote">无目标补偿。松杆后继续测量 100 毫秒。按 X 预估推杆用时，或直接单练一个角度。</div>','settings',index);
+ modal.stopMenu={index};
+ $('.modal').classList.add('stopPickMenu');
 }
 const stopSigned=value=>(value>=.005?'+':'')+(Math.abs(value)<.005?0:value).toFixed(2)+'°';
 function attemptChoices(set,chosen=-1){
@@ -1048,7 +1122,7 @@ function inspectStop(i){
  <div><small>松杆偏差</small><b>${stopSigned(v.release-v.target)}</b></div>
  <div><small>最终偏差</small><b>${stopSigned(v.error)}</b></div>
  <div><small>回中位移峰值</small><b>${v.drift.toFixed(2)}°</b></div></div>
- <div class="stopKey"><span>水平转角</span><span>水平响应</span><span>目标 ±${Math.max(.3,v.target*.05).toFixed(2)}°</span></div>
+ <div class="stopKey"><span>水平转角</span><span>水平响应</span><span>目标 ±${Math.max(.3,v.target*.05).toFixed(2)}°</span><button class="clockLink" data-cmd="timeOpen">X　收杆时机</button></div>
  ${stopChart(v)}
  ${attemptChoices(set,n)}
  <div class="stopNote">向目标推杆为正。竖线两侧的时间轴分别缩放。回中位移包含手指修正与摇杆回摆。</div>`;
@@ -1153,6 +1227,11 @@ function back(){
  if(view==='dialog'||view==='list'){
   const dest=modal?.back;center=null;turn=null;preview=null;
   if($('#personalCue'))sound.quiet();
+  if(dest==='stopClock'&&modal?.timing){
+   const s=modal.timing;
+   if(s.set){modal.stops=s.set;return inspectStop(s.n)}
+   return stopMenu(s.section);
+  }
   if(dest==='stopResults'&&modal?.stops)return reviewStops(modal.stops);
   if(dest==='settings')settings();
   else if(dest==='pause')pause();
@@ -1316,7 +1395,9 @@ function command(cmd){
   begin(false,true);count=0;document.body.dataset.view=view='run';
   if(!p.source)toast('连接手柄后可试跟。按 Esc 返回设置。');
   break;
- case 'stops':stopMenu(Number.isInteger(i)?i:0);break;
+ case 'stops':stopMenu(Number.isInteger(i)?clamp(i,0,stopGroups.length-1):0);break;
+ case 'timeOpen':case 'timeRun':case 'timeView':case 'timeAngle':case 'timePress':
+  timingCommand(op,i);break;
  case 'runStops':startStops(i);break;
  case 'repeatStops':if(modal?.stops)startStops(modal.stops.index,modal.stops.single);break;
  case 'inspectStop':inspectStop(i);break;
@@ -1419,9 +1500,19 @@ function navigate(k,boost=false){
  sound.open();if(!(k&(B.a|B.start)))sound.play({kind:'nav'});
  if(k&B.b){back();return}
  const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
+ if(view==='dialog'&&modal?.timing){
+  const choice=modal.timing;
+  if(side)timingCommand('timeAngle',choice.angle+side);
+  else if(h)timingCommand('timePress',choice.press+h);
+  else if(k&B.y)timingCommand('timeView');
+  else if(confirm)timingCommand('timeRun');
+  return;
+ }
+ if(view==='dialog'&&modal?.stopMenu&&(k&B.x)){timingCommand('timeOpen');return}
  if(view==='dialog'&&modal?.stops){
   const at=modal.trialIndex;
   if(!Number.isInteger(at)&&(k&B.x)){inspectStop(stopOutlier(modal.stops.results));return}
+  if(Number.isInteger(at)&&(k&B.x)){timingCommand('timeOpen');return}
   if(Number.isInteger(at)&&(side||h)){inspectStop(at+(side||h));return}
  }
  if(monitor&&k&(B.x|B.y)){probeStart(k&B.x?!monitor.probe.right:monitor.probe.right);return}
