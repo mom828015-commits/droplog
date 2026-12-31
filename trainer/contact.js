@@ -76,8 +76,8 @@ export function findContact(g){
  }
  return best;
 }
-export function assistStep(g,u,ct,dt){
- if(g.c.zoneModel)return zoneStep(g,u,ct,dt);
+export function assistStep(g,u,ct,dt,baseRate=null){
+ if(g.c.zoneModel)return zoneStep(g,u,ct,dt,baseRate);
  // Explicit 2.2 comparison. This branch is never mixed into the zone calculation.
  const c=g.c,s=u.st;
  const eligible=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0&&!g.lesson?.hidden);
@@ -131,7 +131,7 @@ export function zoneWeights(side,up,travel,gate,out={}){
  out.brake=inside(side,up)*(out.direction?band(.5-side*out.direction/.075):1);
  return out;
 }
-function zoneStep(g,u,ct,dt){
+function zoneStep(g,u,ct,dt,baseRate){
  const c=g.c,s=u.st,env=ct?.env;
  const live=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0&&!g.lesson?.hidden);
  const w=live?env.fade*band((Math.max(s.r,u.move.r)-.03)/.03):0;
@@ -145,7 +145,7 @@ function zoneStep(g,u,ct,dt){
  const speed=ct?.relativeSpeed||0;
  let x=0,y=0,boost=0;
  if(w>0&&z.gold>0&&c.adhere&&s.r>0){
-  const r=turnRate(c,s,g.manualZoom??g.lens.response(g.zoom),0,0,0,0,g.lens.active);
+  const r=baseRate||turnRate(c,s,g.manualZoom??g.lens.response(g.zoom),0,0,0,0,c.turnModel?g.lens.sample:g.lens.active);
   // The scoring mark (ct.ay) is higher than the amber zone centre.
   // Use the same signed offset for both eligibility and inward motion.
   const verticalOffset=ct.signedY;

@@ -89,6 +89,7 @@ export function settingNumber(key,value){
 }
 export function sanitize(data,seed=defaults){
  const out={...seed};
+ if(data?.[gateKey])out[gateKey]=data[gateKey];
  for(const key of Object.keys(bounds))if(Number.isFinite(data?.[key]))out[key]=settingNumber(key,data[key]);
  if(new Set(actions.map(k=>out['bind_'+k])).size!==actions.length){
   const used=new Set();
@@ -265,11 +266,102 @@ export function response(c,n){
  }
  return y;
 }
+// Physical travel is per local device slot, not a sensitivity setting.
+// A symbol survives runtime config copies but cannot enter JSON profiles.
+export const gateKey=Symbol('stick travel');
+export const sectors=16;
+const circle=sectors/(2*Math.PI);
+const sectorOf=(x,y)=>(Math.atan2(y,x)*circle+sectors)%sectors;
+const offsetKey=(c,right)=>[c[right?'rightOffsetX':'leftOffsetX']||0,c[right?'rightOffsetY':'leftOffsetY']||0];
+export function gateProfile(value,c){
+ const out={};
+ for(const k of ['right','left']){
+  const e=value?.[k],arr=e?.limits;
+  if(!Array.isArray(arr)||arr.length!==sectors||!Array.isArray(e.center)||e.center.length!==2)continue;
+  const center=offsetKey(c,k==='right');
+  if(center.some((v,i)=>v!==e.center[i]))continue;
+  const limits=Array.from(arr);
+  if(!limits.every(x=>Number.isInteger(x)&&x>=780&&x<=1000))continue;
+  out[k]={center,limits};
+ }
+ return out.right||out.left?out:null;
+}
+// Measure two separate rim visits to every direction. Repeated polls do
+// not count as another visit. Let the user pause or reverse at any time.
+export class GateSweep{
+ constructor(c,right=true){
+  this.right=right;this.center=offsetKey(c,right);this.tip={x:0,y:0,r:0};
+  this.best=new Float64Array(sectors);this.other=new Float64Array(sectors);
+  this.seen=new Int32Array(sectors);this.mark=0;this.count=0;this.visits=0;
+  this.last=-1;this.locked=false;
+ }
+ sample(raw){
+  const x=(this.right?raw.rx:raw.lx)-this.center[0]*.001,y=(this.right?raw.ry:raw.ly)-this.center[1]*.001;
+  if(!Number.isFinite(x+y))return;
+  const r=Math.hypot(x,y);this.tip.x=x;this.tip.y=y;this.tip.r=r;
+  if(this.locked||r<.78)return;
+  const a=sectorOf(x,y),i=Math.round(a)%sectors,v=Math.min(1,r);
+  if(this.last!==i){
+   this.last=i;
+   // A new pass requires reaching the opposite side in between.
+   this.mark|=1<<((i+sectors/2)%sectors);
+  }
+  if(Math.abs(a-Math.round(a))>.42)return;
+  const bit=1<<i;
+  const was=this.finished(i);
+  if((this.mark&bit)||!this.seen[i]){
+   this.mark&=~bit;
+   this.other[i]=Math.max(this.best[i],this.other[i]);
+   this.best[i]=v;this.seen[i]++;this.visits+=this.seen[i]<=2?1:0;
+  }else if(v>this.best[i])this.best[i]=v;
+  this.count+=Number(this.finished(i))-Number(was);
+  if(this.count===sectors)this.locked=true;
+ }
+ finished(i){return this.seen[i]>1&&Math.abs(this.best[i]-this.other[i])<=.055}
+ result(){
+  if(!this.locked)return null;
+  const limits=Array.from(this.best,(a,i)=>Math.round(Math.max(a,this.other[i])*1000));
+  return {center:[...this.center],limits};
+ }
+}
+// Remap only the outer half of available travel. Centre, stick direction,
+// user dead zone and the full-scale endpoints are preserved. A calibrated
+// centre must not make it impossible to get extra yaw on the short side.
+function hardwareGain(x,y,cx,cy,profile){
+ const sq=x*x+y*y;
+ if(sq<=.25||sq>=1||(!profile&&!cx&&!cy))return 1;
+ const r=Math.sqrt(sq);
+ let limit=1;
+ if(profile){
+  const a=sectorOf(x,y),i=Math.floor(a),limits=profile.limits;
+  limit=mix(limits[i],limits[(i+1)%sectors],a-i)*.001;
+ }
+ if(cx||cy){
+  const dot=(x*cx+y*cy)/r;
+  limit=Math.min(limit,Math.sqrt(Math.max(0,1-cx*cx-cy*cy+dot*dot))-dot);
+ }
+ if(limit>=1)return 1;
+ if(r>=limit)return 1/r;
+ const t=(r-.5)/(limit-.5);
+ return 1+(1-limit)*t*t*(3-2*t)/r;
+}
 export function axes(raw,c,eye){
  const flip=c.stick===1||c.stick===3,legacy=c.stick>=2;
  const up=eye!==flip,right=legacy?!up:up;
- return {x:right?raw.rx-c.rightOffsetX/1000:raw.lx-c.leftOffsetX/1000,
-         y:up?raw.ry-c.rightOffsetY/1000:raw.ly-c.leftOffsetY/1000};
+ const cx=(right?c.rightOffsetX:c.leftOffsetX)/1000,cy=(up?c.rightOffsetY:c.leftOffsetY)/1000;
+ let x=(right?raw.rx:raw.lx)-cx,y=(up?raw.ry:raw.ly)-cy;
+ if(cx||cy||c[gateKey]){
+  const gates=c[gateKey],gx=right?gates?.right:gates?.left,gy=up?gates?.right:gates?.left;
+  if(right===up){
+   if(cx||cy||gx){const gain=hardwareGain(x,y,cx,cy,gx);x*=gain;y*=gain}
+  }else{
+   // Mixed-axis layouts use two different physical sticks. Never allow the
+   // movement axis to alter the look axis on the other device channel.
+   if(cx||gx)x*=hardwareGain(x,0,cx,0,gx);
+   if(cy||gy)y*=hardwareGain(0,y,0,cy,gy);
+  }
+ }
+ return {x,y};
 }
 export function lookStick(raw,c){
  const a=axes(raw,c,true),s=shape(a.x,a.y,c.dead*.01,c.outer*.01);

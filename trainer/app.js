@@ -1,9 +1,9 @@
 import {resetImpulse} from './dynamics.js';
 import {waveInfo} from './sound.js';
 import {RangeDesk} from './native.js';
-import {B,options,optics,curves,bounds,defaults,settingNumber,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
+import {GateSweep,sectors,gateProfile,gateKey,B,options,optics,curves,bounds,defaults,settingNumber,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,aimProfile,sameAim,restoreAim,syncDecision,completeProfile,aimSnapshot,lookTitle,lookStick,turnRate,launchTime} from './controls.js';
-import {Drill,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
+import {Drill,stopGroups,stopCount,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
 import {Arena} from './arena.js';
 import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRoute,advanceLevel,nextCourse,validAttempt,sessionResult,courseFeedback} from './mastery.js';
 import {cutoff} from './contact.js';
@@ -50,10 +50,114 @@ function device(){
  el.classList.toggle('ok',!!p.source);
  el.innerHTML=`<i></i>${p.source?(p.source==='XInput'?'XInput · '+(p.slot+1)+' 号手柄':p.padKey?'USB · 扩展布局':'标准手柄已连接'):'等待手柄 · 键鼠可用'}`;
 }
+// Interactive calibration is local to one controller. Nothing touches a
+// saved centre, a second stick or a personal preset until the user applies.
+let sweep=null;
+const hwNames=['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'];
+function controllerCopy(to){
+ for(const k of hwNames)to[k]=config[k];
+ to[gateKey]=config[gateKey];
+}
+function saveDevice(center,profile){
+ const d=Object.fromEntries(hwNames.map(k=>[k,center[k]]));
+ const valid=gateProfile(profile,d);
+ if(!save('offset.'+slot(p),valid?{...d,travel:valid}:d))return false;
+ Object.assign(config,d);config[gateKey]=valid;
+ return true;
+}
+function gateName(){return sweep?.right?'right':'left'}
+function gateStart(right=true){
+ if(!p.source){toast('请先连接手柄。');return}
+ const current=config[gateKey]?.[right?'right':'left'];
+ const stick=right?'右杆':'左杆',other=right?'左杆':'右杆';
+ const probe=new GateSweep(config,right);
+ dialog(stick+'行程检测','推到外沿，贴着边缘慢转两圈。橙色代表已经过一次，青色代表两次读数一致。',[
+  ['gateKeep','应用校正','A',true],['gateOther','测'+other,'X'],['gateRetry','重测','Y'],['back','返回','B'],
+  ...(current?[['gateErase','清除'+stick+'行程']]:[])
+ ],`<div class="gateBox">
+  <canvas width="500" height="500" id="gatePlot" aria-label="十六方向的外圈行程"></canvas>
+  <div class="gateInfo"><div class="gateBadge">${p.source==='XInput'?'XINPUT':'USB'}　/　${p.slot+1} 号手柄</div>
+  <strong id="gateTotal">0 / 16</strong><div class="gateProgress"><i></i></div>
+  <div class="gateRead"><span>当前行程</span><b id="gateNow">—</b></div>
+  <div class="gateRead"><span>最短方向</span><b id="gateShort">—</b></div>
+  <div class="gateRead"><span>外圈校正</span><b id="gateSaved">${current?'已应用':'未应用'}</b></div>
+  <p id="gateMessage" role="status"></p></div></div>
+  <div class="gateHint">保留内半圈的响应，中心与死区不变。只有满杆无法加速时才需要校正。</div>`,'settings');
+ $('.modal').classList.add('gatePanel');
+ sweep={probe,right,device:slot(p),last:-999,canvas:$('#gatePlot').getContext('2d'),started:now};
+ paintGate();
+}
+const directionNames=['右','右偏上','右上','上偏右','上','上偏左','左上','左偏上','左','左偏下','左下','下偏左','下','下偏右','右下','右偏下'];
+function paintGate(){
+ const {probe:g,canvas:ctx}=sweep;
+ const {x,y,r}=g.tip,span=2*Math.PI/sectors;
+ const arc=(radius,start,end,color,width)=>{
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.arc(0,0,radius,start,end);ctx.stroke();
+ };
+ ctx.setTransform(1,0,0,1,250,250);ctx.clearRect(-250,-250,500,500);
+ const hot='#ff8158',green='#7af3d7',soft='#7794a6';
+ ctx.lineCap='round';ctx.strokeStyle='#46606a';ctx.lineWidth=1.5;
+ ctx.beginPath();ctx.moveTo(-193,0);ctx.lineTo(193,0);ctx.moveTo(0,-193);ctx.lineTo(0,193);ctx.stroke();
+ for(const sn of [.25,.50,.75,1])arc(sn*193,0,2*Math.PI,sn===1?soft:'#344c56',2);
+ let min=2,id=-1;
+ for(let i=0;i<sectors;i++){
+  const a=-i*span,best=Math.max(g.best[i],g.other[i]);
+  const color=g.finished(i)?green:g.seen[i]?hot:'#344c56';
+  arc(210,a-span*.42,a+span*.42,color,13);
+  if(!best)continue;
+  if(best<min){min=best;id=i}
+  arc(best*193,a-span*.424,a+span*.424,color,4);
+ }
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#c7d9dd';ctx.font='21px "Microsoft YaHei UI"';
+ for(let i=0;i<16;i+=4)ctx.fillText(directionNames[i],Math.cos(-i*span)*235,Math.sin(-i*span)*235);
+ const scale=193/Math.max(1,r),px=x*scale,py=-y*scale;
+ ctx.strokeStyle=hot;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(px,py);ctx.stroke();
+ ctx.beginPath();ctx.fillStyle='#fff4eb';ctx.arc(px,py,9,0,Math.PI*2);ctx.fill();
+ $('#gateTotal').textContent=g.count+' / '+sectors;
+ $('.gateProgress i').style.width=100*g.visits/(2*sectors)+'%';
+ const percent=v=>(v*100).toFixed(1)+'%';
+ $('#gateNow').textContent=percent(r);
+ $('#gateShort').textContent=id<0?'—':directionNames[id]+'　'+percent(min);
+ const ready=g.locked&&r<.30;
+ const b=$('[data-cmd=gateKeep]');
+ b.disabled=!ready;
+ const hint=g.locked?(ready?(min>=.98?'外圈已接近满行程，可以直接返回。':'已测完。确认两圈都贴着外沿后再应用。'):'已测完，请松开摇杆。'):
+  g.visits>=sectors*2?'橙色方向的两次读数不一致，请贴紧外沿再转一圈。':
+  now-sweep.started>14000?'请放慢转动速度。低于 78% 的方向不自动放大。':
+  g.visits>=sectors?'保持贴边，再转一圈。':'沿外圈连续转动，点亮所有方向。';
+ const msg=$('#gateMessage');
+ if(msg.textContent!==hint)msg.textContent=hint;
+ if(ready&&!sweep.ready){focus(0);sweep.ready=true}
+ if(!ready)sweep.ready=false;
+}
+function gateTick(){
+ const task=sweep;
+ if(!p.source||slot(p)!==task.device){settings();toast('手柄已切换，未保存本次检测。');return}
+ const probe=task.probe;
+ for(const sample of input.batch)probe.sample(sample);
+ probe.sample(p);
+ if(now-task.last<30)return;
+ task.last=now;paintGate();
+}
+function gateAction(cmd){
+ if(!sweep||sweep.device!==slot(p)||!p.source)return;
+ if(cmd==='gateOther'||cmd==='gateRetry'){gateStart(cmd==='gateOther'?!sweep.right:sweep.right);return}
+ const name=gateName(),state={...config[gateKey]};
+ if(cmd==='gateKeep'){
+  const value=sweep.probe.result();
+  if(!value||sweep.probe.tip.r>=.30||!sweep.ready)return;
+  state[name]=value;
+ }else if(cmd==='gateErase')delete state[name];
+ else return;
+ const ok=saveDevice(config,state);
+ if(ok){settings();toast(cmd==='gateKeep'?'已应用本杆行程。可在空场试转中核对。':'已清除本杆行程，中心校准保留。')}
+}
 function offsets(clear=false){
- const d=clear?{}:read('offset.'+slot(p),{});
+ const original=read('offset.'+slot(p),{})||{};
+ const d=clear?{}:original;
  for(const k of ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'])config[k]=Number.isFinite(d[k])?clamp(d[k],-150,150):0;
- if(clear&&p.source)save('offset.'+slot(p),{});
+ config[gateKey]=gateProfile(original.travel,config);
+ if(clear&&p.source)saveDevice(config,config[gateKey]);
 }
 function commit(){
  savedAt=0;
@@ -102,6 +206,7 @@ function rangePage(){
  station.mount();
 }
 function screen(name,body='',index=0){
+ sweep=null;
  if(station){station.close();station=null}
  if(film){film.close();film=null}
  if(view==='settings'&&document.querySelector('.controlDesk[data-screen="9"]'))sound.leaveMonitor();
@@ -136,7 +241,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button id="aimHome" data-cmd="import" title="同步手感 · F4">同步手感</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.8.0</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.9.0</span></div>
  </section>`,f);
  updateAimBadge();choose(f);
 }
@@ -442,10 +547,12 @@ function sampleCenter(){
  }
  const data={};
  ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'].forEach((k,i)=>data[k]=Math.round(average[i]*1000));
- save('offset.'+c.device,data);Object.assign(config,data);settings();toast('摇杆中心已校准。仍有漂移时可适当增大死区。',3200);
+ const old=!!config[gateKey];
+ const applied=saveDevice(data,config[gateKey]);settings();
+ if(applied)toast(old?'中心已校准。中心变化的摇杆需重测外圈。':'摇杆中心已校准。仍有漂移时可适当增大死区。',3200);
 }
 function audit(){
- const c=config,stick=x=>lookStick({rx:x,ry:0,lx:x,ly:0},{...c,leftOffsetX:0,rightOffsetX:0,leftOffsetY:0,rightOffsetY:0});
+ const c=config,stick=x=>lookStick({rx:x,ry:0,lx:x,ly:0},{...c,[gateKey]:null,leftOffsetX:0,rightOffsetX:0,leftOffsetY:0,rightOffsetY:0});
  const inputs=[.25,.50,1].map(stick);
  const row=(label,d,ads,selected=false)=>{
   const speeds=inputs.map(st=>turnRate(d,st,+ads,9999).x);
@@ -822,6 +929,31 @@ function completeTest(){
  desk.order=1-desk.order;
  leaveTest('');
 }
+function stopMenu(index=0){
+ if(runSettings){toast('先结束本轮训练，再从手感调校进入。');return}
+ dialog('定角急停','按箭头一次推到标线，松开视角杆。左右各 6 次。第一杆确定本组使用腰射或当前瞄具。',[
+  ...stopGroups.map((v,i)=>['runStops:'+i,v.name+'　'+v.angles.join('° / ')+'°',i===index?'A':'',i===index]),
+  ['back','返回','B']
+ ],'<div class="stopNote">无目标补偿，不开火。回中后继续测量 100 毫秒，记录准星位移。</div>','settings',index);
+}
+function reviewStops(){
+ const set=game.trial.series,m=set.summary(),tag=set.key<0?'腰射':optics[set.key];
+ const title=set.group.name+'急停　·　'+tag;
+ const pos=v=>v.toFixed(2)+'°',sign=v=>Math.abs(v)<.005?'0.00°':(v>0?'+':'')+pos(v);
+ const ms=v=>Math.round(1000*v)+' ms';
+ const row=(name,a)=>`<tr><th>${name}</th><td>${a.hit} / 6</td><td>${sign(a.bias)}</td><td>${pos(a.drift)}</td><td>${ms(a.time)}</td></tr>`;
+ const note=m.all.overs>=5?'过冲偏多。下一组提前松杆，保持起步速度。':m.all.short>=5?'转角不足较多。下一组保持推杆，靠近标线再松开。':
+  m.all.drift>.35?'回中后准星仍在移动。放松拇指，观察是否回摆，必要时复查中心校准。':
+  Math.abs(m.left.bias-m.right.bias)>.75?'左右偏差不对称。两侧分别核对满杆速度，再检查握持和回中。':
+  m.all.hit>=10?'落点稳定。可以换一档转角，或用同一档练开镜。':'保持同一倍率再做一组，优先降低落点偏差。';
+ const detail=`<div class="stopStats"><div><small>到位</small><b>${set.correct} / ${stopCount}</b></div><div><small>绝对偏差中位数</small><b>${pos(m.all.error)}</b></div><div><small>推杆中位用时</small><b>${ms(m.all.time)}</b></div></div>
+ <div class="stopBars">${set.results.map(v=>`<span class="${v.ok?'on':''}" title="${v.dir>0?'右':'左'}转 ${v.target}°　${sign(v.error)}">${v.ok?'✓':v.error>0?'+':'−'}</span>`).join('')}</div>
+ <table class="stopTable"><thead><tr><th>方向</th><th>到位</th><th>偏差</th><th>回中位移</th><th>推杆用时</th></tr></thead><tbody>${row('左转',m.left)}${row('右转',m.right)}</tbody></table>
+ <div class="stopNote">表内取中位数。正值为过冲，负值为不足。回中位移取松杆后 100 毫秒内的最大水平偏移。仅显示本组结果。</div>`;
+ game=null;again=count=0;
+ dialog(title,note,[['runStops:'+set.index,'再练一组','A',true],['stops:'+set.index,'切换转角'],['back','返回设置','B']],detail,'settings');
+ $('.modal').classList.add('stopPanel');
+}
 function begin(repeat=false,pace=false){
  if(!repeat)seed=crypto.getRandomValues(new Uint32Array(1))[0]||1;
  again=0;count=2.9;runSettings=false;pausedMessage='';summary=null;
@@ -849,9 +981,9 @@ function pause(msg=''){
 }
 function resume(){
  if(!game)return home();
+ controllerCopy(game.c);
  if(game.lesson){
   wasPad=!!p.source;count=1;runSettings=false;game.hold=game.adsHold=0;game.adsOn=false;
-  for(const k of ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'])game.c[k]=config[k];
   vent();screen('count');sound.open();return;
  }
  const before=game.initial;
@@ -869,7 +1001,7 @@ function resetAngle(){
   if(game.lesson.trial)repeatLesson();else toast('专项训练期间无法重置视角。可在暂停菜单同轨重试。');return;
  }
  if(game.study)return;
- if(game.trial){game.startTrial();return}
+ if(game.trial){game.startTrial(game.trial.series?.index??-1);return}
  game.yaw=0;game.pitch=-.018;game.hold=game.adsHold=0;resetImpulse(game);
 }
 
@@ -1053,6 +1185,12 @@ function command(cmd){
   begin(false,true);count=0;document.body.dataset.view=view='run';
   if(!p.source)toast('连接手柄后可试跟。按 Esc 返回设置。');
   break;
+ case 'stops':stopMenu(Number.isInteger(i)?i:0);break;
+ case 'runStops':
+  if(runSettings||!stopGroups[i])break;
+  begin();game.startTrial(i);count=0;document.body.dataset.view=view='run';
+  if(!p.source)toast('连接手柄，按箭头方向推杆后松开。按 Esc 返回。');
+  break;
  case 'spin':
   if(runSettings){toast('请先结束当前训练，再从手感调校进入空场。');break}
   begin();game.startTrial();count=0;document.body.dataset.view=view='run';
@@ -1116,8 +1254,10 @@ function command(cmd){
   if(slots[i])dialog('覆盖方案 '+(i+1)+'？','只更改当前方案。',[['write:'+i,'覆盖','A',true],['back','取消','B']],'','settings');
   else command('write:'+i);break;
  case 'write':slots[i]={...config};save('slots',slots);settings();toast('已保存到方案 '+(i+1));break;
+ case 'gate':gateStart(config.stick!==1);break;
+ case 'gateOther':case 'gateRetry':case 'gateKeep':case 'gateErase':gateAction(op);break;
  case 'center':startCenter();break;
- case 'zero':offsets(true);toast('中心校准已清除');break;
+ case 'zero':offsets(true);toast('已清除中心偏移及依赖它的外圈校正。');break;
  case 'turn':dialog('选择校准项目','先校准腰射满杆转速，再分别校准各瞄具。',[['hip','腰射','A',true],['ads','开镜 · '+optics[config.optic]],['back','返回','B']],'','settings');break;
  case 'hip':case 'ads':timeTurn(op==='ads');break;
  case 'dec':case 'inc':calculate(i,(op==='inc'?1:-1)*(i?10:1));break;
@@ -1141,6 +1281,7 @@ function navigate(k,boost=false){
  sound.open();if(!(k&(B.a|B.start)))sound.play({kind:'nav'});
  if(k&B.b){back();return}
  const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
+ if(sweep&&k&(B.x|B.y)){gateAction(k&B.x?'gateOther':'gateRetry');return}
  if(view==='dialog'&&$('#personalCue')){
   if(side||h){switchCue(side||h);return}
   if(k&B.x){bankCommand('soundTry');return}
@@ -1237,7 +1378,7 @@ function menuInput(dt){
  if(view==='dialog'&&wizard&&!wizard.released){if(!p.buttons&&!p.edge)wizard.released=true;lastAxis=0;return}
  const b=p.buttons,e=p.edge;
  let dir=b&15;
- if(!dir&&Math.max(Math.abs(p.lx),Math.abs(p.ly))>.67)dir=Math.abs(p.ly)>Math.abs(p.lx)?(p.ly>0?B.up:B.down):(p.lx>0?B.right:B.left);
+ if(!dir&&!sweep&&Math.max(Math.abs(p.lx),Math.abs(p.ly))>.67)dir=Math.abs(p.ly)>Math.abs(p.lx)?(p.ly>0?B.up:B.down):(p.lx>0?B.right:B.left);
  const waited=now>=nextAxis;
  if(dir!==lastAxis){axisStart=now;nextAxis=now+365}
  let edge=e&~15;
@@ -1261,7 +1402,7 @@ function loseFocus(){
  if(view==='film3'&&reviewCache.player.playing)reviewCache.player.togglePlay();
  film?.interrupt();station?.video.pause();stopRumble();vent();again=0;
  if(view==='binding'){settings();toast('录入中断，未改动原方案。')}
- if(center){settings();toast('窗口失焦，校准已取消。')}
+ if(center||sweep){settings();toast('窗口失焦，校准已取消。')}
  if(active())pause('窗口失焦，训练已暂停。');
 }
 function bindings(){
@@ -1373,7 +1514,7 @@ function frame(stamp){
  if(input.changed){
   offsets();device();
   if(active()&&wasPad){pause(p.source?'手柄已切换，确认后继续。':'手柄已断开，重新连接后继续。')}
-  else if(active()&&p.source){wasPad=true;Object.assign(game.c,Object.fromEntries(Object.entries(config).filter(([k])=>k.includes('Offset'))))}
+  else if(active()&&p.source){wasPad=true;controllerCopy(game.c)}
   lastAxis=0;
  }
  if(active()){
@@ -1383,6 +1524,7 @@ function frame(stamp){
   menuInput(dt);
   if(view==='settings'&&!config.wideSettings&&now-meterAt>32){meterAt=now;meter(config,p,input.step,sound)}
   if(center)sampleCenter();
+  if(sweep)gateTick();
   if(again&&view==='recap'){
    if(now<again)$('#nextTime').textContent=Math.ceil((again-now)/1000)+' 秒后自动再练';
    else begin();
@@ -1413,6 +1555,7 @@ function frame(stamp){
    sound.play(e,game);
   }
   game.fx.length=0;
+  if(game.trial?.series?.done){reviewStops();return}
   if(game.done){finish();return}
  }
  pressed.clear();mx=my=0;

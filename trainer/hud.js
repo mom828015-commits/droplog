@@ -1,6 +1,6 @@
 import {shown} from './actions.js';
 import {clamp,mag,optics,layoutFor,labelKey} from './controls.js';
-import {drills} from './simulation.js';
+import {drills,stopCount} from './simulation.js';
 import {gainText,zones} from './contact.js';
 import {isLong,zoomSwap} from './sights.js';
 import {sprayCone,trajectory} from './armory.js';
@@ -310,6 +310,56 @@ export class Hud {
    text((g.overheat?'换镜片  ':g.weapon.manual?'上箭  ':g.weapon.shell?'装填  ':'换弹  ')+g.reload.toFixed(1)+'s',x,y+116*u,12,white,'center');
   }
   const pad=24*u;
+  if(g.trial?.series){
+   const v=g.trial.series,phase=v.phase,hint=phase==='show',rest=phase==='rest';
+   const prior=v.results.at(-1),lens=v.key??(g.zoom>.5?op:-1);
+   const label=lens<0?'腰射':optics[lens];
+   const last=hint&&prior,sign=v.dir<0?'← 左':'右 →';
+   const inside=Math.abs(v.target-v.moved)<=v.tolerance;
+   const accent=last?(last.ok?teal:'#ffbe83'):inside?teal:'#ffcb82';
+   const number=Math.min(stopCount,v.results.length+(hint?0:1));
+   const margin=Math.min(260*u,x-20*u),left=x-margin,bar=margin*2;
+   rect(left,pad,bar,88*u,coal,9);
+   text(v.group.name+'　'+number+' / '+stopCount,x-margin+17*u,pad+24*u,16,white);
+   text(label,x+margin-17*u,pad+24*u,15,teal,'right');
+   const prompt=rest?(v.blocked?'恢复'+label:'视角杆回中'):phase==='settle'?'保持回中':last?(last.ok?'到位':last.error>0?'过冲':'未到位'):sign+'　'+v.target+'°';
+   text(prompt,x,pad+42*u,21,accent,'center');
+   const width=(bar-34*u)/stopCount;
+   for(let i=0;i<stopCount;i++){
+    const done=v.results[i],ink=done?(done.ok?teal:hot):i===number-1?'#d8e5e9':'#41575f';
+    rect(left+17*u+i*width,pad+68*u,width-4*u,4*u,ink,1);
+   }
+   if(!rest){
+    const delta=(v.target-v.moved)*v.dir,insideView=Math.abs(delta)<86;
+    const px=insideView?x+Math.tan(delta*rad)*Math.cos(g.pitch)*fx:-1;
+    if(insideView&&px>25*u&&px<w-25*u){
+     const tolerance=Math.max(2*u,Math.tan(v.tolerance*rad)*fx);
+     rect(px-tolerance,y-60*u,tolerance*2,120*u,inside?'#47efbd52':'#ffb05b44',2);
+     rect(px-24*u,y-93*u,48*u,24*u,'rgba(5,17,22,.94)',5);
+     text(v.target+'°',px,y-81*u,14,accent,'center');
+     for(let i=-1;i<=1;i+=2){
+      line(px,y+13*i*u,px,y+60*i*u,coal,7);
+      line(px-8*u,y+55*i*u,px+8*u,y+55*i*u,coal,6);
+      line(px,y+13*i*u,px,y+60*i*u,accent,3);
+      line(px-8*u,y+55*i*u,px+8*u,y+55*i*u,accent,2.5);
+     }
+    }else{
+     const right=delta>0,dx=right?w-54*u:54*u;
+     rect(dx-20*u,y-22*u,40*u,44*u,coal,7);
+     text(right?'→':'←',dx,y,26,accent,'center');
+    }
+   }
+   const n=h-111*u-pad;
+   rect(left,n,bar,111*u,coal,9);
+   const error=v.moved-v.target;
+   const cue=last?'落点 '+(last.error>=0?'+':'')+last.error.toFixed(2)+'°　·　回中位移 '+last.drift.toFixed(2)+'°':
+    rest?(v.key===null?'选好腰射或开镜，第一杆确定本组倍率':'本组 '+label+'　·　保持同一倍率'):
+    '目标 '+v.target+'°　·　'+(error>0?'多':'还差')+' '+Math.abs(error).toFixed(2)+'°';
+   text(cue,x,n+24*u,17,accent,'center');
+   text('到位 '+v.correct+' 次　/　容差 ±'+v.tolerance.toFixed(2)+'°　/　推杆 '+(g.trial.r*100).toFixed(0)+'%',x,n+56*u,15,white,'center');
+   text('单次水平推杆后松开　　查看键 / V 重开　　菜单 / Esc 返回',x,n+88*u,13,'#c0d3dc','center');
+   return;
+  }
   if(g.trial){
    const v=g.trial,ready=v.ready,tag=g.zoom>.5?optics[g.optic]:'腰射';
    const hint=v.flick.result?'回中完成　·　再次推杆开始下一次':ready?(v.x>0?'右转':'左转')+'　'+v.arc.toFixed(0)+'° / 360°':v.hint||'水平推满视角摇杆';

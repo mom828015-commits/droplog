@@ -4,7 +4,7 @@ import {clamp,mix,rad,deg,turnRate,syncConfig} from './controls.js';
 import {compatible,zoomSwap,OpticDrive} from './sights.js';
 import {weapons,weaponFor,trajectory,travelFactor,gravityDrop,arrowDrop,recoilStep,sprayCone,spreadOffset,damage,projectileRadius,spreadStep} from './armory.js';
 import {allocate,place,ray} from './anatomy.js';
-import {findContact,assistStep} from './contact.js';
+import {findContact,assistStep,zones} from './contact.js';
 import {startSession,practiceMove,stepTarget,observe,blocked,recordFire,recordHit} from './mastery.js';
 export {weapons};
 
@@ -22,6 +22,82 @@ const speeds=[.65,.91,1.12,1.31],normal=v=>Math.atan2(Math.sin(v),Math.cos(v));
 const rnd=(g,a,b)=>a+(b-a)*g.random();
 const median=a=>{if(!a.length)return null;const b=[...a].sort((x,y)=>x-y),i=(b.length-1)/2;return (b[Math.floor(i)]+b[Math.ceil(i)])*.5};
 const approach=(x,target,rate,dt)=>x+(target-x)*(1-Math.exp(-rate*dt));
+// Target turns and gun scatter must never draw from the same stream.
+// A seeded route stays repeatable if the player skips a shot, changes
+// weapons or fires a longer burst against a surviving target.
+function roll(){
+ let x=this.randomState;x^=x<<13;x^=x>>>17;x^=x<<5;
+ this.randomState=x>>>0;return this.randomState/4294967296;
+}
+const lane=()=>({randomState:1,random:roll});
+// First-order horizontal acceleration with a continuously changing crouch
+// factor. Integrate both velocity and position. No end-of-frame rectangles.
+function runLeg(b,t,duck,desired,rate,commit){
+ const a=Math.exp(-18*t),e=rate===18?a:Math.exp(-rate*t);
+ const target=desired*(1-.38*duck),slope=.38*desired*(duck-b.duck);
+ const next=target+(b.vx-target)*e+slope*rate*(rate===18?t*e:(e-a)/(18-rate));
+ const dx=target*t+slope*(1-a)/18-(next-b.vx)/rate;
+ if(commit){
+  b.vx=next;b.x+=dx;
+  b.duck=duck+(b.duck-duck)*a;
+  b.phase+=Math.abs(dx)*2.43;
+ }
+ return dx;
+}
+const period=Math.PI/4;
+function rangeLeg(g,b,elapsed){
+ const c=g.c,k=g.kind,src=g.lanes[b.i];
+ const edge=k===3?Math.min(1.6,g.base*.13):k===0?Math.min(4.3,g.base*.66):Math.min(11,g.base*.5);
+ const home=k===3?b.homeX:0;
+ const drift=c.botStyle===1?.76:c.botStyle===4?1.22:1;
+ const target=(k===3?1.8:k===1?4.15:5.22)*g.speed*drift,rate=k===1?8:18;
+ for(let left=elapsed;left>1e-10;){
+  if(b.turn<=1e-9||(b.x-home)*b.dir>=edge-1e-9){
+   b.dir*=-1;
+   b.turn=(k===1?rnd(src,.86,2):k===3?rnd(src,.64,1.25):rnd(src,.29,1.05))/g.speed;
+   if(c.level>=1&&src.random()<(c.botStyle===2?.75:.25))b.duckFor=rnd(src,.16,.51);
+   if((k===4||c.botStyle===2)&&b.y===0&&src.random()<.28)b.vy=4.9;
+  }
+  const clock=g.time-left,cycle=Math.floor((clock+1e-9)/period);
+  let step=Math.min(left,b.turn);
+  if(c.stance===2)step=Math.min(step,(cycle+1)*period-clock);
+  else if(b.duckFor>1e-9)step=Math.min(step,b.duckFor);
+  const air=b.y>0||b.vy>0;
+  if(air){
+   const land=(b.vy+Math.sqrt(b.vy*b.vy+32*b.y))/16;
+   if(land>1e-9)step=Math.min(step,land);
+  }
+  const duck=Number(!air&&(c.stance===1||(c.stance===2?cycle%2===0:b.duckFor>1e-9)));
+  const need=target*b.dir,room=edge-(b.x-home)*b.dir;
+  // Root-find only in the short interval that actually touches a limit.
+  if(room<Math.max(Math.abs(b.vx),target)*step&&runLeg(b,step,duck,need,rate,false)*b.dir>=room){
+   let lo=0,hi=step;
+   for(let n=0;n<20;n++){
+    const t=(lo+hi)*.5;
+    if(runLeg(b,t,duck,need,rate,false)*b.dir<room)lo=t;else hi=t;
+   }
+   step=hi;b.turn=step;
+  }
+  runLeg(b,step,duck,need,rate,true);
+  b.turn-=step;b.duckFor=Math.max(0,b.duckFor-step);
+  if(air){
+   b.y+=(b.vy-8*step)*step;b.vy-=16*step;
+   if(b.y<=1e-9&&b.vy<=0){b.y=b.vy=0}
+  }
+  left-=step;
+ }
+ if(k===4||k===0){
+  const d=g.time*2+b.id;
+  // Integrate to a possible velocity reversal before clamping. Otherwise
+  // the fraction after leaving the wall depends on the last shot time.
+  const start=d-2*elapsed,peak=Math.floor(d/Math.PI)*Math.PI;
+  const factor=.9*g.speed,lo=b.homeZ-1,hi=b.homeZ+.95;
+  if(peak>start)b.z=clamp(b.z+(Math.cos(start)-Math.cos(peak))*factor,lo,hi);
+  const z=b.z+(Math.cos(Math.max(peak,start))-Math.cos(d))*factor;
+  b.z=clamp(z,lo,hi);
+  b.vz=b.z===z?Math.sin(d)*1.8*g.speed:0;
+ }else b.vz=0;
+}
 // Each four-second leg starts and ends at the centre. Fixed speeds make an
 // A/B trial repeatable even when changing the user's full-speed threshold.
 export const paces=[1.35,3,5.36];
@@ -46,6 +122,7 @@ export class Drill {
   this.slow=0;this.helpTime=0;this.turnHelp=0;this.tipHelp=0;this.helpArc=0;this.influence=0;this.meleeTime=0;
   this.fullTime=0;this.relativeSpeed=0;this.followGain=0;
   this.clearTrigger();
+  this.lanes=[lane(),lane(),lane()];
   this.seed=seed;this.randomState=seed>>>0||1;
   this.time=0;this.duration=lengths[c.duration];this.left=this.duration;
   this.kind=c.drill;this.gun=c.weapon;this.optic=this.c.optic;
@@ -68,27 +145,31 @@ export class Drill {
   if(this.kind!==5&&this.kind!==3)this.pitch=Math.atan2(this.targets[0].center-this.eye,this.base);
   if(lesson)startSession(this,lesson);
  }
- random(){let x=this.randomState;x^=x<<13;x^=x>>>17;x^=x<<5;this.randomState=x>>>0;return this.randomState/4294967296}
+ random(){return roll.call(this)}
  get weapon(){return this.spec}
  get ammo(){return this.rounds[this.gun]}
  get distance(){const b=this.current||this.targets.find(b=>b.live);return b?Math.round(Math.hypot(b.x-this.mx,b.z-this.mz)):this.base}
  spawn(i,first=false){
   const c=this.c,k=this.kind,old=this.targets[i];
-  const zig=this.random()>.5?1:-1;
+  // Preserve the launch seed used by existing replay cues. Only initial
+  // placement shares this sequence. Subsequent lane events are independent.
+  const track=first?this:this.lanes[i];
+  const zig=track.random()>.5?1:-1;
   const radius=Math.min(11,this.base*.56),size=1;
   const hp=lives[c.life]||[200,185,999999,92,170,1][k];
   let x=0,z=-this.base,y=0;
-  if(k===3){x=(i-1)*radius*.87+rnd(this,-.18,.18)*radius;z-=rnd(this,0,Math.min(6,this.base*.45));}
+  if(k===3){x=(i-1)*radius*.87+rnd(track,-.18,.18)*radius;z-=rnd(track,0,Math.min(6,this.base*.45));}
   if(k===5){
    for(let a=0;a<8;a++){
-    x=rnd(this,-radius,radius);y=rnd(this,.1,Math.min(4,this.base*.24));
+    x=rnd(track,-radius,radius);y=rnd(track,.1,Math.min(4,this.base*.24));
     if(!old||Math.hypot(x-old.x,y-old.y)>radius*.37)break;
    }
-   z-=rnd(this,-.1,.12)*this.base;
+   z-=rnd(track,-.1,.12)*this.base;
   }
-  if(!first&&(k===0||k===1||k===4))x=zig*rnd(this,1,Math.min(4,radius));
-  const b={id:this.nextId++,i,spawn:this.time,x,y,z,homeX:x,homeZ:z,hp,max:hp,live:true,when:0,dir:zig,turn:rnd(this,.34,.76),
+  if(!first&&(k===0||k===1||k===4))x=zig*rnd(track,1,Math.min(4,radius));
+  const b={id:this.nextId++,i,spawn:this.time,x,y,z,homeX:x,homeZ:z,hp,max:hp,live:true,when:0,dir:zig,turn:rnd(track,.34,.76),
    duck:0,duckFor:0,vx:0,vy:0,vz:0,phase:0,lean:0,flash:0,first:false,size,plate:k===5,clipDamage:0};
+  if(first)this.lanes[i].randomState=this.randomState;
   allocate(b,this.c);
   b.duck=this.c.stance===1?1:0;place(b,this.mx,this.mz);this.targets[i]=b;
  }
@@ -110,25 +191,7 @@ export class Drill {
    if(this.c.stance===2)b.duck=approach(b.duck,Math.sin(this.time*4)>0?1:0,19,dt);
    place(b,this.mx,this.mz,dt);return;
   }
-  b.turn-=dt;b.duckFor-=dt;
-  const edge=k===3?Math.min(1.6,this.base*.13):k===0?Math.min(4.3,this.base*.66):Math.min(11,this.base*.5);
-  const home=k===3?b.homeX:0;
-  if(b.turn<0||(b.x-home)*b.dir>edge){
-   b.dir*=-1;
-   b.turn=(k===1?rnd(this,.86,2):k===3?rnd(this,.64,1.25):rnd(this,.29,1.05))/this.speed;
-   if(this.c.level>=1&&this.random()<(this.c.botStyle===2?.75:.25))b.duckFor=rnd(this,.16,.51);
-   if((k===4||this.c.botStyle===2)&&b.y===0&&this.random()<.28)b.vy=4.9;
-  }
-  b.duck=approach(b.duck,(this.c.stance===1||(this.c.stance===2?Math.sin(this.time*4)>0:b.duckFor>0))&&b.y<=.02?1:0,18,dt);
-  const drift=this.c.botStyle===1?.76:this.c.botStyle===4?1.22:1;
-  const speed=(k===3?1.8:k===1?4.15:5.22)*this.speed*drift*(1-b.duck*.38);
-  b.vx=approach(b.vx,b.dir*speed,k===1?8:18,dt);
-  b.vz=(k===4||k===0)?Math.sin(this.time*2+b.id)*1.8*this.speed:0;
-  const nz=b.z+b.vz*dt;
-  b.x+=b.vx*dt;b.z=clamp(nz,b.homeZ-1,b.homeZ+.95);
-  if(b.z!==nz)b.vz=0;
-  if(b.y>0||b.vy>0){b.vy-=16*dt;b.y+=b.vy*dt;if(b.y<=0){b.vy=0;b.y=0}}
-  b.phase+=Math.abs(b.vx)*dt*2.43;place(b,this.mx,this.mz,dt);
+  rangeLeg(this,b,dt);place(b,this.mx,this.mz,dt);
  }
  move(u,dt,once){
   if(once&&u.slideTap&&this.c.crouch)this.duckOn=!this.duckOn;
@@ -146,31 +209,30 @@ export class Drill {
   if(!down)this.sliding=0;
   this.crouch=approach(this.crouch,down&&this.grounded?1:0,18,dt);
   const co=Math.cos(this.yaw),si=Math.sin(this.yaw),s=5.36*gain;
-  if(this.sliding){this.vx*=Math.exp(-dt*.87);this.vz*=Math.exp(-dt*.87)}
-  else{
-   const rate=this.grounded?25:2.35;
-   this.vx=approach(this.vx,(u.move.x*co+u.move.y*si)*s,rate,dt);
-   this.vz=approach(this.vz,(u.move.x*si-u.move.y*co)*s,rate,dt);
-  }
-  const nx=this.mx+this.vx*dt,nz=this.mz+this.vz*dt;
+  const x=this.vx,z=this.vz,rate=this.sliding?.87:this.grounded?25:2.35;
+  const tx=this.sliding?0:(u.move.x*co+u.move.y*si)*s;
+  const tz=this.sliding?0:(u.move.x*si-u.move.y*co)*s;
+  const a=1-Math.exp(-rate*dt);
+  this.vx+=(tx-x)*a;this.vz+=(tz-z)*a;
+  const nx=this.mx+tx*dt+(x-this.vx)/rate,nz=this.mz+tz*dt+(z-this.vz)/rate;
   this.mx=clamp(nx,-7.7,7.7);
   this.mz=clamp(nz,-Math.min(6,this.base-1.45),5.95);
   if(nx!==this.mx)this.vx=0;
   if(nz!==this.mz)this.vz=0;
   this.speedNow=Math.hypot(this.vx,this.vz);
   if(!this.grounded){
-   this.my+=this.vy*dt;this.vy-=16*dt;
-   if(this.my<=0){this.my=0;this.vy=0;this.grounded=true;this.fx.push({kind:'land'})}
+   this.my+=(this.vy-8*dt)*dt;this.vy-=16*dt;
+   if(this.my<=1e-9&&this.vy<0){this.my=0;this.vy=0;this.grounded=true;this.fx.push({kind:'land'})}
   }
   this.eye=1.62+this.my-this.crouch*.53;
   this.walk+=this.speedNow*dt*1.9;
  }
  // A private, target-free bench uses the same sampled stick, optics and
  // angular integrator as a live drill. It never records a score.
- startTrial(){
+ startTrial(stops=-1){
   this.duration=this.left=0;this.targets.length=0;this.pitch=this.yaw=0;
   this.hold=this.adsHold=0;
-  this.trial={flick:emptyTurn(),key:-2,x:0,r:0,sign:0,arc:0,elapsed:0,lap:0,laps:0,ready:false,hint:''};
+  this.trial={series:stops<0?null:new StopSeries(stops),flick:emptyTurn(),key:-2,x:0,r:0,sign:0,arc:0,elapsed:0,lap:0,laps:0,ready:false,hint:''};
  }
  trialStep(st,edge,speed,dt){
   const v=this.trial,z=this.zoom===1,key=z?this.optic:-1;
@@ -179,6 +241,10 @@ export class Drill {
   const hold=z?this.adsHold:this.hold;
   const sign=Math.sign(speed);
   v.x=speed;v.r=st.r;
+  if(v.series){
+   v.series.step(st,speed,dt,transition,key,this.pitch);
+   return;
+  }
   const tracking=v.flick.dir;
   measureTurn(v.flick,st,speed,dt,transition||v.key!==-2&&v.key!==key);
   if(!tracking&&v.flick.dir)v.flick.origin=this.yaw-speed*dt*rad;
@@ -198,22 +264,80 @@ export class Drill {
  look(u,dt){
   const c=this.c,st=u.st,ct=this.getContact();
   this.current=ct?.b||null;
-  const help=assistStep(this,u,ct,dt);
   const flip=this.stickX*st.x+this.stickY*st.y<-.22;
-  // Hold the rim over tiny contact noise, release on a genuine deflection.
-  // No buffering of central motion. A direction reversal starts a new ramp.
   const edge=st.edge||(!flip&&(this.hold>0||this.adsHold>0)&&st.r>=.981);
-  const blocked=help.extraFactor<.35;
   const rateZoom=this.manualZoom??this.lens.response(this.zoom);
-  // Once the sight is engaged, hip extra speed is no longer accumulating.
-  // Letting go of ADS returns the stick to base hip speed immediately, even
-  // though the weapon and the optical projection are still lowering.
-  this.hold=edge&&!blocked&&(!c.turnModel||rateZoom<1)?(flip?0:this.hold)+dt*1000:0;
-  this.adsHold=edge&&!blocked&&(c.turnModel?rateZoom>0:this.zoom>0)?(flip?0:this.adsHold)+dt*1000:0;
+  const lens=c.turnModel?this.lens.sample:this.lens.active;
+  const reshaped=edge===st.edge?st:{...st,edge};
+  if(flip)this.hold=this.adsHold=0;
   this.stickX=st.x;this.stickY=st.y;
-  const rate=turnRate(c,edge===st.edge?st:{...st,edge},rateZoom,this.hold,dt*1000,this.adsHold,blocked?0:help.extraFactor,this.lens.active);
+  // Fast turns can cross a thin zone within one physics interval. Subdivide
+  // only the angular response. World motion, collision, telemetry, scoring
+  // and recoil still advance once, and the native poll rate is unchanged.
+  let slices=1,kx=0,ky=0,vx=0,vy=0;
+  const side=ct?.side,up=ct?.signedY;
+  if(c.turnModel&&c.zoneModel&&ct&&ct.env.fade>0&&u.hasPad&&!u.pointer&&c.targetComp&&
+     !ct.b.plate&&this.meleeTime<=0&&!this.lesson?.hidden&&st.r>0&&Math.max(st.r,u.move.r)>.03&&Math.abs(ct.ax)<1.5){
+   const rx=ct.d*Math.cos(this.pitch)/ct.env.sx,ry=ct.d/ct.env.sy;
+   // Cheap rejection before evaluating a second speed. The cap includes
+   // maximum stored pitch/optic corrections, not an assumed weapon speed.
+   const envelope=dt*rad*(1-rateZoom)*Math.max(c.yaw+c.extra,c.pitch+c.extraY)*c.scale*.01*Math.max(1,c.vertical*.01)
+     +dt*rad*rateZoom*Math.max(lens.x+lens.tx,lens.y+lens.ty)*c.ascale*.01*Math.max(1,c.verticalAds*.01);
+   if(Math.abs(side)<3.65+rx*(envelope+dt*Math.abs(ct.omega))&&Math.abs(up)<1.98+ry*(envelope+dt*Math.abs(ct.vomega))){
+    const base=turnRate(c,reshaped,rateZoom,this.hold+dt*1000,dt*1000,this.adsHold+dt*1000,1,lens);
+    vx=base.x*rad;vy=base.y*rad;
+    const spanX=dt*rx*(Math.abs(vx)+Math.abs(ct.omega)),spanY=dt*ry*(Math.abs(vy)+Math.abs(ct.vomega));
+    if(Math.abs(side)<3.65+spanX&&Math.abs(up)<1.98+spanY){
+     kx=rx;ky=ry;
+     const sweep=Math.max(spanX,spanY);
+     slices=Math.min(48,Math.max(1,Math.ceil(sweep*14)));
+     if(sweep>.012&&slices<8){
+      const brake=Math.hypot(side,up),boost=Math.hypot(side/zones.goldX,up/zones.goldY);
+      if(Math.abs(side)<.05+spanX||Math.abs(1-brake)<.08+1.6*sweep||Math.abs(1-boost)<.08+sweep)
+       slices=Math.max(slices,Math.ceil(dt*1850));
+     }
+     // Entry cancels stored extra speed, so a small timing error persists
+     // after exit. Bound the time step only when crossing this boundary.
+     if(edge){
+      const rim=Math.hypot(side/zones.blueX,up/zones.blueY);
+      if(Math.abs(1-rim)<.012+1.5*(spanX/zones.blueX+spanY/zones.blueY))
+       slices=Math.min(48,Math.max(slices,Math.ceil(dt*9600)));
+     }
+    }
+   }
+  }
+  const interval=dt/slices,ms=interval*1000;
+  const baseRate=slices>1?turnRate(c,reshaped,rateZoom,0,0,0,0,lens):null;
+  const cos=ky?Math.cos(this.pitch):1,sin=ky?Math.sin(this.pitch):0;
+  const unit=ky?kx/cos:1;
+  const cx=ky?side/unit:0,cy=ky?up/ky:0,depth=cos-cy*sin;
+  let dx=0,dy=0;
+  for(let i=0;i<slices;i++){
+   if(ky){
+    // The target is already at the end of this interval, the stick at
+    // its start. Evaluate both at a common midpoint. Preserve the original
+    // contact for the post-turn error and the nearest-target selector.
+    const lag=dt-(i+.5)*interval;
+    const ax=dx+vx*.5*interval+ct.omega*lag,ay=dy+vy*.5*interval+ct.vomega*lag;
+    // Rotate the unit-depth ray in the original camera plane. Near a
+    // 3 m target the centre and the far side do not share a pixel scale.
+    const sx=Math.sin(ax),mx=Math.cos(ax),sy=Math.sin(ay),my=Math.cos(ay);
+    const delta=cx*sx+depth*(mx-1),front=1+cos*delta,localY=cy-sin*delta;
+    const project=1/Math.max(.01,front*my+localY*sy);
+    ct.side=(cx*mx-depth*sx)*unit*project;
+    ct.signedY=(localY*my-front*sy)*ky*project;
+   }
+   const help=assistStep(this,u,ct,interval,baseRate);
+   const blocked=help.extraFactor<.35;
+   this.hold=edge&&!blocked&&(!c.turnModel||rateZoom<1)?this.hold+ms:0;
+   this.adsHold=edge&&!blocked&&(c.turnModel?rateZoom>0:this.zoom>0)?this.adsHold+ms:0;
+   const rate=baseRate&&(blocked||!edge)?baseRate:turnRate(c,reshaped,rateZoom,this.hold,ms,this.adsHold,blocked?0:help.extraFactor,lens);
+   vx=rate.x*rad*help.friction+help.x;vy=rate.y*rad*help.friction+help.y;
+   dx+=vx*interval;dy+=vy*interval;
+  }
+  if(ky){ct.side=side;ct.signedY=up}
   if(c.turnModel&&this.zoom===1)this.hold=0;
-  const hx=rate.x*rad*help.friction+help.x,hy=rate.y*rad*help.friction+help.y;
+  const hx=slices===1?vx:dx/dt,hy=slices===1?vy:dy/dt;
   this.appliedX=hx*deg;this.appliedY=hy*deg;
   const before=this.pitch;
   this.yaw=normal(this.yaw+hx*dt);this.pitch=clamp(before+hy*dt,-1.49,1.49);
@@ -351,12 +475,21 @@ export class Drill {
   const up=adsOn&&!this.reload&&!this.swapping&&!this.meleeTime;
   const previousZoom=this.zoom;
   this.zoom=clamp(this.zoom+(up?dt/Math.max(.01,w.zoom):-dt/Math.max(.01,w.zoomOut)),0,1);
+  if(this.zoom>1-1e-10)this.zoom=1;
+  else if(this.zoom<1e-10)this.zoom=0;
   // A short tap before magnification starts must not restart acceleration.
   // When releasing partway in, only retain unconsumed hip acceleration.
   if(this.c.turnModel&&!up&&this.manualZoom>0&&this.hold){
    this.hold=Math.min(this.hold,this.c.delay+this.c.ramp)*(1-this.lens.response(previousZoom));
   }
-  this.manualZoom=this.c.turnModel?(up?this.lens.response((previousZoom+this.zoom)*.5):0):null;
+  if(!this.c.turnModel)this.manualZoom=null;
+  else if(!up||this.zoom<=this.lens.first+1e-10)this.manualZoom=0;
+  else if(previousZoom===1)this.manualZoom=1;
+  else{
+   const mirror=this.lens.sample;
+   this.manualZoom=(this.lens.response(previousZoom,mirror)+
+    4*this.lens.response((previousZoom+this.zoom)*.5,mirror)+this.lens.response(this.zoom,mirror))/6;
+  }
   if(id==='30-30'||id==='peacekeeper'||id==='triple-take'){
    this.power=up&&this.zoom>.82&&this.time-this.lastShot>.095?Math.min(1,this.power+dt/(id==='30-30'?.25:id==='peacekeeper'?.9:.75)):0;
   }
@@ -561,6 +694,13 @@ export class Drill {
    let step=Math.min(quantum,remaining);
    // Split the rare sub-step containing a release, fire or reload boundary.
    // A 30Hz render loop and a 360Hz render loop now use the same shot times.
+   // Start the ADS ramp exactly when the glass engages. At different
+   // render rates this event can otherwise move by a full physics slice.
+   if(this.c.turnModel&&up&&this.zoom<1&&!this.reload&&!this.swapping&&!this.meleeTime){
+    const first=this.lens.first,span=Math.max(.01,this.weapon.zoom);
+    const boundary=((this.zoom<first-1e-9?first:1)-this.zoom)*span;
+    if(boundary>1e-9&&boundary<step)step=boundary;
+   }
    const due=this.nextShot-this.time;
    if(due>1e-9&&due<step)step=due;
    if(this.swapping>1e-9&&this.swapping<step)step=this.swapping;
@@ -650,4 +790,90 @@ export function measureTurn(v,st,speed,dt,transition){
  if(before<90&&v.arc>=90&&!v.at90)v.at90=v.time+dt*(90-before)/(v.arc-before);
  if(before<180&&v.arc>=180&&!v.at180)v.at180=v.time+dt*(180-before)/(v.arc-before);
  v.time+=dt;
+}
+
+// A target-free return exercise. These thresholds only mark times and
+// never change the stick signal, camera, settings, or regular scores.
+export const stopGroups=[
+ {name:'微调',angles:[3,6,12]},
+ {name:'横拉',angles:[15,30,45]},
+ {name:'转身',angles:[45,90,180]}
+];
+const order=[1,-2,3,2,-1,-3,-1,2,-3,-2,1,3];
+export const stopCount=order.length;
+const returnWindow=.100;
+export class StopSeries{
+ constructor(index=0){
+  this.index=stopGroups[index]?index:0;this.group=stopGroups[this.index];
+  this.results=[];this.key=null;this.correct=0;this.done=false;
+  this.waiting=true;this.reset();
+ }
+ reset(){
+  this.elapsed=this.neutral=this.moved=this.post=this.drift=this.peak=0;
+  this.phase='rest';this.blocked=false;
+  const item=order[this.results.length];
+  this.target=this.group.angles[Math.abs(item)-1];this.dir=Math.sign(item);
+  this.tolerance=Math.max(.3,this.target*.05);
+ }
+ step(st,speed,dt,transition,key,pitch){
+  if(this.done)return;
+  if(this.phase==='show'){
+   this.elapsed+=dt;
+   if(this.elapsed<.52)return;
+   if(this.results.length===stopCount){this.done=true;return}
+   this.reset();
+  }
+  if(transition||this.key!==null&&this.key!==key){
+   this.reset();this.blocked=true;return;
+  }
+  this.blocked=false;
+  const quiet=st.r<.035;
+  if(this.phase==='rest'){
+   this.neutral=quiet?this.neutral+dt:0;
+   if(this.neutral<.12)return;
+   this.phase='ready';this.vertical=pitch;this.waiting=false;
+   this.entry=key;this.moved=0;
+   return;
+  }
+  if(this.phase==='ready'&&this.entry!==key){this.reset();return}
+  // Keep the mark fixed even if zero-dead-zone drift moves the sight.
+  // The first push fixes the lens for the set. Changing it retries only
+  // the pending attempt, without silently mixing ADS and hip measurements.
+  this.moved+=this.dir*speed*dt;
+  if(this.phase==='ready'){
+   if(st.r<.05&&Math.abs(this.moved)<.7)return;
+   if(st.r<.05){this.reset();return}
+   this.phase='move';this.key=key;
+  }
+  if(this.phase==='move'){
+   if(!quiet){
+    this.elapsed+=dt;this.peak=Math.max(this.peak,this.moved);return;
+   }
+   this.phase='settle';this.release=this.moved-this.dir*speed*dt;
+  }
+  if(this.phase==='settle'){
+   const tail=this.moved-this.dir*speed*Math.max(0,this.post+dt-returnWindow);
+   this.drift=Math.max(this.drift,Math.abs(tail-this.release));
+   this.post+=dt;
+   if(this.post<returnWindow-1e-9)return;
+   // The endpoint includes the entire first 100 ms after neutral. Do
+   // not classify a player's second correction as hardware snap-back.
+   this.moved=tail;
+   const error=tail-this.target,ok=Math.abs(error)<=this.tolerance;
+   if(ok)this.correct++;
+   this.results.push({dir:this.dir,target:this.target,angle:tail,error,ok,
+    release:this.release,drift:this.drift,seconds:this.elapsed,
+    over:Math.max(0,this.peak-this.target),vertical:(pitch-this.vertical)*deg});
+   this.phase='show';this.elapsed=0;
+  }
+ }
+ summary(){
+  if(this.results.length!==stopCount)return null;
+  const summarize=a=>({
+   hit:a.filter(v=>v.ok).length,bias:median(a.map(v=>v.error)),error:median(a.map(v=>Math.abs(v.error))),
+   drift:median(a.map(v=>v.drift)),time:median(a.map(v=>v.seconds)),vertical:median(a.map(v=>Math.abs(v.vertical))),
+   overs:a.filter(v=>v.error>0&&!v.ok).length,short:a.filter(v=>v.error<0&&!v.ok).length
+  });
+  return {all:summarize(this.results),left:summarize(this.results.filter(v=>v.dir<0)),right:summarize(this.results.filter(v=>v.dir>0))};
+ }
 }

@@ -916,3 +916,39 @@ body[data-view=range] #toast{bottom:auto;top:4vh;max-width:48vw;pointer-events:n
 @media(max-width:825px){#turnTable table{font-size:12px}#turnTable th:first-child{white-space:normal}}
 .cupRow.otherModel strong,.cupRow.otherModel span:last-child{color:#f4c799}
 .cupRow.otherModel .meter3 i{background:#b79260}
+
+.modal.gatePanel{width:min(94vw,41em);padding:clamp(14px,2.2vw,30px);gap:.72em;overflow-y:auto}
+.gatePanel h2,.gatePanel .sub{margin:0}
+.gateBox{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.2em;align-items:center;padding:1em;background:#08171fc9;border:1px solid #6b92a240;border-radius:8px}
+#gatePlot{width:100%;max-height:34vh;object-fit:contain;display:block;aspect-ratio:1}
+.gateInfo{display:flex;flex-direction:column;gap:.35em;min-width:0;font-size:.93em;color:#c3d0d6}
+.gateBadge{color:#82f2d7;font-size:.8em;letter-spacing:.09em;font-weight:700}
+#gateTotal{color:#f3fcff;font:600 2em/1.12 Bahnschrift,"Microsoft YaHei UI"}
+.gateProgress{height:4px;background:#203b44;margin:.08em 0 .44em}
+.gateProgress i{display:block;background:#77eeda;height:100%}
+.gateRead{display:flex;align-items:baseline;justify-content:space-between;gap:4px;font-variant-numeric:tabular-nums}
+.gateRead b{font-weight:600;color:#f1f9fc;text-align:right}
+#gateMessage{font-size:.91em;color:#ffd6aa;line-height:1.55;min-height:3.15em;margin:.25em 0 0}
+.gateHint{font-size:.8em;color:#bdccd2;line-height:1.5}
+.gatePanel .stacked{flex:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45em}
+.gatePanel .stacked button{min-width:0;font-size:.93em}
+.gatePanel .stacked button:disabled{opacity:.53;cursor:default}
+.gatePanel [data-cmd=gateErase]{grid-column:1/-1;color:#ffc29c}
+@media(max-width:540px){.gatePanel .gateBox{grid-template-columns:1fr;gap:.6em}.gatePanel #gatePlot{max-height:22vh}.gateRead{font-size:.95em}.gatePanel .gateInfo{gap:.22em}.gatePanel #gateMessage{min-height:0}.gatePanel .stacked button{font-size:.86em;padding-inline:.6em}}
+@media(max-height:675px){.modal.gatePanel{gap:.47em;padding:14px;font-size:clamp(13px,2.6vh,16px)}.gateBox{padding:.6em;gap:.8em}.gatePanel .gateInfo{gap:.18em}.gatePanel .eyebrow{display:none}.gatePanel .stacked button{min-height:2.45em}}
+
+.stopNote{font-size:.83em;line-height:1.65;color:#b8cbd3}
+.modal.stopPanel{width:min(93vw,41em);gap:.8em;padding:clamp(14px,2.3vw,30px)}
+.stopStats{display:grid;grid-template-columns:1fr 1.38fr 1.1fr;gap:1em;color:#bfd0db;font-variant-numeric:tabular-nums}
+.stopStats>div{display:grid;gap:.3em;background:#0b1c24aa;padding:1em;border-radius:6px}
+.stopStats b{font:600 1.6em Bahnschrift,"Microsoft YaHei UI";color:#ebfaf5}
+.stopStats>div:first-child b{color:#84efda}
+.stopTable{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;text-align:right;font-size:.95em}
+.stopTable th:first-child{text-align:left}.stopTable th,.stopTable td{padding:.55em .33em;border-bottom:1px solid #4a6976aa}
+.stopTable thead th{font-size:.85em;color:#b9cbd3;font-weight:500}
+.stopBars{display:grid;grid-template-columns:repeat(12,1fr);gap:.26em}
+.stopBars span{background:#60372d;color:#ffc199;text-align:center;padding:.28em 0;border-radius:4px;font-weight:bold}
+.stopBars span.on{background:#165449;color:#adffee}
+.stopPanel .stacked{display:grid;grid-template-columns:1.15fr 1fr 1fr;flex:none}
+.stopPanel .stacked button{font-size:.9em;min-width:0;padding-inline:.8em}
+@media(max-width:600px){.stopStats{gap:.3em}.stopStats>div{padding:.65em}.stopStats b{font-size:1.25em}.stopPanel .stacked{grid-template-columns:1fr}.stopTable{font-size:.83em}}

@@ -1611,7 +1611,7 @@ test('hit feedback survives bursts and pointing around a menu cannot evict it',(
 
 test('Every control and disabled state has a concise field description without changing the profile',()=>{
  const controls=new Set(sections.flatMap(([, ,rows])=>rows.map(([name])=>name)));
- assert.equal(controls.size,177);
+ assert.equal(controls.size,179);
  const available=new Set();
  for(const alc of [0,1])for(const zoneModel of [0,1])for(const bank of [0,1])for(const optic of [0,2,7,15]){
   const c=sanitize({...defaults,optic,weapon:1,backup:7,zoneModel,useOptic:bank,standardOptic:bank,moveZone:3,triggerMode:5,responseCal:1,aspect:1});
@@ -2629,4 +2629,211 @@ test('timestamped input matches independent short-turn, reversal, sweep and coun
  assert.equal(errors.length,864);assert.ok(mean<.01);
  assert.ok(errors[Math.floor(.95*errors.length)]<.05);assert.ok(errors.at(-1)<.25);
  console.info('timestamp sweep',errors.length,'mean',mean.toFixed(5),'max',errors.at(-1).toFixed(5));
+});
+
+// Physical travel, optical transitions, zone crossings and free-turn practice.
+import {StopSeries,stopCount,stopGroups} from './simulation.js';
+const durationPlay=(g,seconds,u,hz=144)=>{
+ for(let t=0;t<seconds-1e-10;){
+  const dt=Math.min(1/hz,seconds-t);g.advance(dt,u);t+=dt;
+ }
+ return g;
+};
+function inspectGate(c,right=true,short=.86,high=.945,rounds=2.2,rate=120){
+ const g=new pad.GateSweep(c,right);
+ for(let i=0;i<=rounds*rate;i++){
+  const a=i/rate*Math.PI*2,x=Math.cos(a)*short,y=Math.sin(a)*high;
+  g.sample({...blank(),rx:x+c.rightOffsetX*.001,ry:y+c.rightOffsetY*.001,lx:x+c.leftOffsetX*.001,ly:y+c.leftOffsetY*.001});
+ }
+ return g;
+}
+test('centre subtraction preserves both rim speeds without suppressing small linear corrections',()=>{
+ for(const turnModel of [0,1])for(const offset of [-150,-77,-30,-5,0,5,27,87,150]){
+  const c=sanitize({...defaults,rightOffsetX:offset,turnModel,baseDead:0,baseCurve:0}),g=new Drill(c);g.startTrial();
+  for(const side of [-1,1]){
+   const full=make(c,{rx:side,source:'XInput'});assert.ok(full.st.edge);
+   durationPlay(g,.6,full);close(g.appliedX*side,460);
+   durationPlay(g,.05,make(c,{rx:offset*.001}));
+   for(const raw of [.0002,.01,.1,.32,.499,.5]){
+    const s=make(c,{rx:side*raw+offset*.001}).st;
+    close(s.x,side*raw/.98,1e-9);assert.equal(s.edge,false);
+   }
+  }
+ }
+});
+test('outer travel is continuous, monotonic and direction preserving through diagonals',()=>{
+ for(const [ox,oy] of [[0,0],[96,44],[-120,75],[150,-150]]){
+  const c=sanitize({...defaults,rightOffsetX:ox,rightOffsetY:oy});
+  c[pad.gateKey]={right:{limits:[780,870,910,940,990,900,870,890,900,940,950,960,980,970,950,890],center:[ox,oy]}};
+  for(let i=0;i<360;i+=3){
+   const cs=Math.cos(i*rad),sn=Math.sin(i*rad);
+   let last=0;
+   for(let k=0;k<=200;k++){
+    const x=cs*k/200,y=sn*k/200;
+    const st=lookStick({...blank(),rx:x+ox*.001,ry:y+oy*.001},c);
+    assert.ok(st.r>=last-1e-10&&st.r<=1&&st.r-last<.02);
+    close(st.x*sn,st.y*cs,1e-8);last=st.r;
+    if(k<=100)close(st.r,k/196,1e-9);
+   }
+   close(last,1);
+  }
+ }
+});
+test('travel requires two independent visits to all sectors and rejects single samples or isolated spikes',()=>{
+ const c=sanitize({...defaults,leftOffsetY:-9,rightOffsetX:19});
+ assert.equal(inspectGate(c,true,.93,.9,1.1).result(),null);
+ assert.equal(inspectGate(c,false,.6,.91,6).result(),null);
+ const repeated=new pad.GateSweep(c);for(let i=0;i<500;i++)repeated.sample({rx:1,ry:0});
+ assert.equal(repeated.count,0);assert.equal(repeated.result(),null);
+ const noisy=new pad.GateSweep(c);
+ for(let j=0;j<2;j++)for(let i=0;i<128;i++){
+  const a=i*Math.PI/64;
+  noisy.sample({rx:Math.cos(a)*(j===0?.8:.96)+.019,ry:Math.sin(a)*.97});
+ }
+ assert.equal(noisy.result(),null);
+ const g=inspectGate(c);assert.ok(g.locked);const snap=g.result();
+ assert.equal(snap.limits.length,16);assert.ok(snap.limits[0]>=860&&snap.limits[0]<=864);
+ g.sample({...blank(),rx:.019});assert.ok(g.tip.r<1e-6);assert.deepEqual(g.result(),snap);
+});
+test('physical gates do not leak to an unrelated axis, manual profile, saved slot or game sync',()=>{
+ const c=sanitize({...defaults,rightOffsetX:35,leftOffsetY:-9}),r=inspectGate(c).result(),l=inspectGate(c,false,.9,.85).result();
+ c[pad.gateKey]=pad.gateProfile({right:r,left:l},c);
+ assert.equal(pad.gateProfile({right:r},{...c,rightOffsetX:34}),null);
+ for(const bad of [Array(16),[780],['900',...r.limits.slice(1)],r.limits.map(()=>1001),r.limits.map(()=>779)])
+  assert.equal(pad.gateProfile({right:{...r,limits:bad}},c),null);
+ const saved=JSON.stringify(c);assert.ok(!saved.includes('limits')&&!saved.includes('center'));
+ const current=pad.aimProfile(profile42(),c);
+ assert.deepEqual(current[pad.gateKey],c[pad.gateKey]);assert.deepEqual(pad.aimSnapshot(current),pad.aimSnapshot({...current,[pad.gateKey]:null}));
+ for(const stick of [0,1,2,3]){
+  const d={...c,stick},right=stick===0||stick===3;
+  const h=make(d,{rx:right?.895:.035,lx:right?0:.90,ly:-.009});
+  assert.ok(h.st.edge);close(h.st.x,1);close(h.st.y,0);close(h.move.r,0);
+  assert.deepEqual(practiceRun(d,1).c[pad.gateKey],c[pad.gateKey]);
+ }
+});
+test('every variable optic integrates both orientations consistently, including rapid reversals',()=>{
+ const empty=(weapon,optic,repeat,hz,dir)=>{
+  const c=ref42(optic,weapon),g=new Drill(c);g.startTrial();
+  const u=make(c,{rx:.69*dir,ry:.21,buttons:B.lt});
+  durationPlay(g,.8,u,hz);g.yaw=g.pitch=0;
+  for(const time of repeat?[.026,.051,.034,.067,.029]:[.21]){g.switchOptic();durationPlay(g,time,u,hz)}
+  durationPlay(g,.201,u,hz);
+  assert.equal(g.lens.from,null);assert.equal(g.lens.active,g.lens.target);
+  return [g.yaw*deg,g.pitch*deg];
+ };
+ for(const w of [0,5,20,23])for(const i of allowed({...defaults,weapon:w}).filter(x=>zoomSwap[x]!=null)){
+  for(const dir of [-1,1])for(const rapid of [false,true]){
+   const known=empty(w,i,rapid,1800,dir);
+   for(const hz of [30,59,144,360])empty(w,i,rapid,hz,dir).forEach((v,j)=>close(v,known[j],.002));
+  }
+ }
+});
+test('ADS timer starts at optical engagement with no turn-rate jump on release',()=>{
+ for(const [w,i] of [[0,0],[5,3],[20,6]]){
+  const transfer=hz=>{
+   const c=ref42(i,w),g=new Drill(c);g.startTrial();
+   const aim=make(c,{rx:1,buttons:B.lt});
+   durationPlay(g,.51,make(c,{rx:1}),hz);g.yaw=0;
+   durationPlay(g,.53,aim,hz);
+   close(g.adsHold,1000*(.53-g.weapon.zoom*g.lens.first),1e-6);
+   const x=g.yaw*deg;g.advance(.001,make(c,{rx:1}));
+   assert.ok(g.appliedX>=240&&g.appliedX<241&&g.zoom>0);
+   return x;
+  };
+  const known=transfer(4000);for(const hz of [30,60,135,165,240,360])close(transfer(hz),known,.001);
+ }
+});
+test('zone crossings from 3 m to 200 m do not skip the brake at different frame cadences',()=>{
+ for(const distance of [7,2,3,4,5,6,10,11,12])for(const [rx,ads] of [[.3,false],[1,false],[.6,true],[1,true]]){
+  const c=ref42(0,0);Object.assign(c,{distance,drill:2,duration:3,fov:109,fovFine:-500,o0:205.5});
+  const sweep=(hz,dir)=>{
+   const g=new Drill(c),buttons=ads?B.lt:0;
+   durationPlay(g,.55,make(c,{source:'XInput',buttons}),hz);
+   const arc=Math.atan(1.9/g.base)*deg;
+   g.yaw=-arc*rad*dir;g.pitch=Math.atan2(g.targets[0].mid-g.eye,g.base);
+   durationPlay(g,Math.min(1.5,(ads?.1:.07)+arc*3/(rx*(ads?90:240))),make(c,{rx:rx*dir,buttons,source:'XInput'}),hz);
+   return g.yaw*dir*deg;
+  };
+  const ref=sweep(12000,1);
+  for(const dir of [-1,1])for(const hz of [30,50,60,75,90,120,144,165,240,300,360])close(sweep(hz,dir),ref,.02);
+ }
+});
+test('live-fire scatter cannot consume the movement sequence of any surviving target',()=>{
+ for(const drill of [0,1,3,4]){
+  const c=sanitize({...defaults,weapon:0,drill,life:5,level:3,botStyle:2,duration:3}),a=new Drill(c,11269347),b=new Drill(c,11269347);
+  for(let i=0;i<24;i++){
+   durationPlay(a,.5,make(c,{buttons:B.rt,source:'XInput'}),60);
+   durationPlay(b,.5,make(c,{source:'XInput'}),60);
+   assert.deepEqual(a.lanes.map(l=>l.randomState),b.lanes.map(l=>l.randomState));
+   for(const t of a.targets){
+    const f=b.targets[t.i];assert.equal(t.dir,f.dir);
+    for(const k of ['x','y','z','duck','turn'])close(t[k],f[k],.000002);
+   }
+  }
+  assert.ok(a.stats.shots>10&&b.stats.shots===0);
+ }
+});
+test('target lanes preserve position under irregular substeps and identical seeds',()=>{
+ for(const drill of [0,1,3,4])for(const level of [0,1,2,3]){
+  const c={...defaults,drill,level,duration:3,life:5},a=new Drill(c,4415),b=new Drill(c,4415),u=make(c);
+  for(let i=0;i<12;i++){
+   durationPlay(a,.75,u,60);durationPlay(b,.75,u,i%2?165:37);
+   for(let k=0;k<a.targets.length;k++){
+    const t=a.targets[k],f=b.targets[k];
+    assert.ok(Math.abs(t.x-f.x)<.00012);close(t.z,f.z,.0001);close(t.y,f.y,.0001);
+    assert.equal(t.dir,f.dir);
+   }
+  }
+ }
+});
+test('strafe, reverse, stop and timed orbit integrate travel even across the first millisecond',()=>{
+ const c={...defaults,drill:2,distance:3,duration:3,targetComp:0};
+ for(const hz of [30,59,144,165,240,360]){
+  const g=new Drill(c),r=practiceRun(c,labStart+4),a=new Drill(r.c,1223,r);
+  for(const [x,t] of [[1,.272],[-1,.168],[0,.32]]){
+   const u=make(c,{lx:x,source:'XInput'});
+   const v=g.vx,target=5.36*x,pos=g.mx;
+   durationPlay(g,t,u,hz);durationPlay(a,t,u,hz);
+   close(g.mx,pos+target*t+(v-g.vx)/25,1e-7);close(g.mx,a.lesson.turn*a.base,1e-7);
+  }
+ }
+});
+test('stop cue sequence balances three distances in both directions and has no score or target',()=>{
+ assert.equal(stopGroups.length,3);
+ for(const [index,group] of stopGroups.entries())for(const hz of [30,144,360]){
+  const g=new Drill(defaults);g.startTrial(index);
+  const rep=g.trial.series;assert.equal(rep.summary(),null);assert.equal(g.targets.length,0);
+  for(let i=0;i<stopCount;i++){
+   durationPlay(g,.69,make(defaults),hz);
+   const x=rep.dir*.45,u=make(defaults,{rx:x,source:'XInput',buttons:B.rt});
+   durationPlay(g,rep.target/Math.abs(u.st.x*240),u,hz);
+   durationPlay(g,.12,make(defaults),hz);
+   assert.equal(rep.results.length,i+1);assert.ok(rep.results[i].ok);close(rep.results[i].error,0,1e-7);
+  }
+  durationPlay(g,.6,make(defaults),hz);
+  assert.ok(rep.done);assert.equal(rep.summary().all.hit,12);
+  for(const dir of [-1,1])for(const k of group.angles)assert.equal(rep.results.filter(v=>v.dir===dir&&v.target===k).length,2);
+  close(g.stats.shots,0);close(g.helpTime,0);
+ }
+});
+test('stop detector keeps a real post-release displacement and measures exactly the first 100 ms',()=>{
+ const s=new StopSeries(0);
+ const tick=(r,rate,dt,key=-1,switching=false)=>s.step({r},rate,dt,switching,key,0);
+ tick(0,0,.13);tick(.6,100,.032);tick(0,0,.001);
+ tick(.2,-20,.021);tick(.2,5,.09);
+ assert.equal(s.results.length,1);const v=s.results[0];
+ close(v.drift,.42);close(v.angle,3.2-.42+.078*5);close(v.release,3.2);close(v.seconds,.032);
+ tick(0,0,.6);tick(0,0,.2);tick(.3,-70,.02);tick(0,0,.01,3,true);
+ tick(0,0,.4,3);assert.ok(s.blocked);assert.equal(s.results.length,1);
+ tick(0,0,.2);assert.equal(s.phase,'ready');assert.equal(s.target,6);
+});
+test('zero-dead-zone motion still rotates the camera while the stop detector ignores slow drift',()=>{
+ const g=new Drill(defaults);g.startTrial(1);
+ durationPlay(g,.35,make(defaults,{rx:.01}),240);
+ assert.ok(g.yaw>0);assert.equal(g.trial.series.results.length,0);
+ const aim=make(defaults,{buttons:B.lt});
+ durationPlay(g,.8,aim);durationPlay(g,.15,make(defaults,{rx:.4,buttons:B.lt}));
+ durationPlay(g,.11,aim);assert.equal(g.trial.series.results.length,1);assert.equal(g.trial.series.key,g.optic);
+ durationPlay(g,1,make(defaults));assert.ok(g.trial.series.blocked);
+ g.startTrial(1);assert.equal(g.trial.series.results.length,0);
 });

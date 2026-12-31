@@ -149,19 +149,22 @@ export function startSession(g,run){
 export function practiceMove(g,u,dt){
  const l=g.lesson;
  if(l.trial){
-  l.vel+=(5.36*u.move.x-l.vel)*(1-Math.exp(-25*dt));
-  l.turn+=l.vel*dt/l.distance;
+  const v=l.vel,to=5.36*u.move.x;
+  l.vel+=(to-v)*(1-Math.exp(-25*dt));
+  const travel=to*dt+(v-l.vel)/25;
+  l.turn+=travel/l.distance;
   const co=Math.cos(l.turn),si=Math.sin(l.turn);
   g.mx=l.distance*si;g.mz=l.distance*(co-1);
   g.vx=l.vel*co;g.vz=-l.vel*si;g.speedNow=Math.abs(l.vel);
   g.walk+=g.speedNow*dt*1.9;
-  l.laps+=g.speedNow*dt/(2*Math.PI*l.distance);return;
+  l.laps+=Math.abs(travel)/(2*Math.PI*l.distance);return;
  }
  if(l.id===2||l.cover){
   const v=5.36*(1-g.zoom+g.zoom*g.weapon.strafe);
-  g.vx+=(u.move.x*v-g.vx)*(1-Math.exp(-25*dt));
+  const start=g.vx,to=u.move.x*v;
+  g.vx+=(to-start)*(1-Math.exp(-25*dt));
   const bound=l.cover?2.28:4.3;
-  const x=g.mx+g.vx*dt;g.mx=clamp(x,-bound,bound);
+  const x=g.mx+to*dt+(start-g.vx)/25;g.mx=clamp(x,-bound,bound);
   if(g.mx!==x)g.vx=0;
   g.speedNow=Math.abs(g.vx);g.walk+=g.speedNow*dt*1.9;
  }

@@ -431,6 +431,71 @@
   go(B.y);cmd('tab:1');cmd('center');
   a.link({...device,lx:.012,ry:-.02});await waitFor(()=>a.view()==='settings',4450);
   ok(c.leftOffsetX===12&&c.rightOffsetY===-20,'center samples persist');
+  {
+   const state=()=>JSON.parse(localStorage.getItem('pr1.offset.XInput_0')),saved=JSON.stringify(state());
+   const sample=(rx=0,ry=0,lx=0,ly=0)=>{a.link({...device,lx:lx+.012,ly,rx,ry:ry-.02});a.frame(performance.now())};
+   const circle=(right,n,short=.88)=>{
+    for(let i=0;i<n;i++){
+     const z=i*Math.PI/52,x=Math.cos(z)*short,y=Math.sin(z)*.965;
+     if(right)sample(x,y);else sample(0,0,x,y);
+    }
+   };
+   cmd('gate');circle(true,106);
+   ok(q('#gatePlot')&&q('[data-cmd="gateKeep"]').disabled&&q('#gateSaved').textContent==='未应用','single rim pass cannot apply');
+   circle(true,226);
+   await shot('travelHeld');
+   ok(q('#gateTotal').textContent==='16 / 16'&&q('[data-cmd="gateKeep"]').disabled,'two passes require neutral before applying');
+   sample();
+   ok(await waitFor(()=>!q('[data-cmd="gateKeep"]').disabled),'centre enables review');
+   await shot('travelReady');
+   ok(JSON.stringify(state())===saved,'no automatic rewrite on measurement');
+   go(B.a);
+   ok(a.view()==='settings'&&state().travel.right.limits.length===16&&state().rightOffsetY===-20&&!state().travel.left,'right gate and centre stored locally');
+   ok(a.play({...a.blank(),rx:.88,ry:-.02},c,new Set(),new Set()).st.edge,'corrected short side reaches rim');
+   cmd('gate');go(B.x);circle(false,240,.90);sample();
+   ok(await waitFor(()=>!q('[data-cmd="gateKeep"]').disabled)&&q('.gatePanel h2').textContent.includes('左杆'),'physical left stick does not move focus during test');
+   go(B.a);
+   ok(state().travel.left.limits.length===16&&state().travel.right.limits.length===16,'both physical sticks saved independently');
+   const prior=JSON.stringify(state());
+   cmd('gate');circle(true,70);go(B.y);
+   ok(q('#gateTotal').textContent==='0 / 16'&&JSON.stringify(state())===prior,'retry never replaces a saved sweep');
+   window.dispatchEvent(new Event('blur'));
+   ok(a.view()==='settings'&&JSON.stringify(state())===prior,'focus loss cancels travel test');
+   cmd('gate');a.link({...device,slot:1});a.frame(performance.now());
+   ok(a.view()==='settings'&&JSON.stringify(state())===prior&&!a.play({...a.blank(),rx:.88},c,new Set(),new Set()).st.edge,'different slot cannot inherit calibration or apply a partial sweep');
+   sample();cmd('gate');
+   ok(q('#gateSaved').textContent==='已应用','return to slot restores gate');
+   cmd('gateErase');ok(!state().travel.right&&!!state().travel.left,'clearing one gate keeps its peer');
+   cmd('gate');go(B.x);cmd('gateErase');
+   ok(!state().travel&&state().leftOffsetX===12&&state().rightOffsetY===-20,'reset both gates preserves existing centres');
+   sample();
+  }
+  {
+   const priors=localStorage.getItem('pr1.history');
+   cmd('stops');
+   ok(q('.modal h2')?.textContent==='定角急停'&&all('[data-cmd^="runStops:"]').length===3,'three stop ranges');
+   go(B.a);
+   const g=a.g(),s=g.trial.series,keys=new Set();
+   const make=rx=>a.play({...a.blank(),...device,rx,ry:-.02,lx:.012},c,keys,keys);
+   const play=(x,t)=>{const u=make(x);while(t>1e-9){const dt=Math.min(1/120,t);g.advance(dt,u);t-=dt}};
+   play(0,.2);ok(s.phase==='ready'&&s.target===3&&g.targets.length===0,'stop cue is target-free');
+   await shot('stopReady');
+   ok(q('#failure').hidden&&s.results.length===0,'drift alone does not add an attempt');
+   for(let j=0;j<12;j++){
+    const sign=s.dir,goal=s.target,requested=j%4===1?.72:j%4===2?1.3:1;
+    const u=make(.32*sign);g.advance(.001,u);const speed=Math.abs(g.appliedX);
+    play(.32*sign,goal*requested/speed-.001);
+    play(0,.11);ok(s.results.length===j+1&&s.results[j].dir===sign,'stop '+(j+1)+' tagged once');
+    play(0,.72);
+   }
+   ok(await waitFor(()=>q('.stopPanel'))&&/微调急停/.test(q('.stopPanel h2').textContent)&&all('.stopBars span').length===12,'report shows 12 directional attempts');
+   ok(all('.stopBars .on').length===6&&all('.stopTable tbody tr').length===2,'report separates overshoot and short turns');
+   ok(localStorage.getItem('pr1.history')===priors&&!a.g(),'stop practice cannot change scores or retain game');
+   await shot('stopSummary');
+   go(B.a);ok(a.g().trial.series.results.length===0,'stop replay starts fresh');
+   go(B.start);if(a.view()==='run')cmd('pause');
+   ok(a.view()==='settings','stop practice returns to the settings page');
+  }
   a.link({...device,lx:.012,ry:-.02});cmd('tab:2');cmd('next:bind_aim');
   ok(c.layout===4&&c.bind_aim===1&&c.bind_fire===0,'custom bindings swapped');
   cmd('prev:bind_aim');cmd('zero');ok(c.leftOffsetX===0&&c.rightOffsetY===0,'center clear');

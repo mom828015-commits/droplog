@@ -64,37 +64,51 @@ export function lensState(c){
 export class OpticDrive {
  constructor(c){this.reset(c)}
  reset(c){
-  this.target=this.active=lensState(c);
+  this.target=this.active=this.sample=lensState(c);
   this.from=null;this.elapsed=0;this.duration=0;this.long=isLong(c.optic);
  }
  switchTo(c){
-  this.from=this.active;this.target=lensState(c);this.elapsed=0;
+  this.from=this.sample=this.active;this.target=lensState(c);this.elapsed=0;
+  this.factor=Math.log(this.target.ratio/this.from.ratio);
+  // New scratch only on a click. A reversal must retain the visible end of
+  // the previous interval, even if it was another unfinished transition.
+  this.visual={};this.mid={};
   this.duration=isLong(c.optic)?.185:c.optic===8||c.optic===15?.14:.155;
  }
+ evaluate(time,out){
+  const a=this.from,b=this.target;
+  if(time>=this.duration)return b;
+  const k=smooth(time/this.duration),ratio=a.ratio*Math.exp(this.factor*k);
+  // Interpolate on-screen travel, then project through this lens.
+  const x=(1-k)*a.ratio/ratio,y=k*b.ratio/ratio;
+  out.ratio=ratio;out.x=a.x*x+b.x*y;out.y=a.y*x+b.y*y;
+  out.tx=a.tx*x+b.tx*y;out.ty=a.ty*x+b.ty*y;
+  out.delay=blend(a.delay,b.delay,k);out.ramp=blend(a.ramp,b.ramp,k);
+  return out;
+ }
  step(dt){
-  if(!this.from)return;
+  if(!this.from){this.sample=this.active;return}
+  // The renderer consumes the endpoint. Integrate manual angular velocity
+  // through the middle of the interval, including the last partial slice.
+  this.sample=this.evaluate(this.elapsed+.5*dt,this.mid);
   this.elapsed+=dt;
   if(this.elapsed+1e-9>=this.duration){this.active=this.target;this.from=null;return}
-  const a=this.from,b=this.target,k=smooth(this.elapsed/this.duration);
-  const ratio=a.ratio*Math.pow(b.ratio/a.ratio,k);
-  // Blend on-screen travel, then project through the moving lens.
-  const x=(1-k)*a.ratio/ratio,y=k*b.ratio/ratio;
-  this.active={ratio,x:a.x*x+b.x*y,y:a.y*x+b.y*y,tx:a.tx*x+b.tx*y,ty:a.ty*x+b.ty*y,
-   delay:blend(a.delay,b.delay,k),ramp:blend(a.ramp,b.ramp,k)};
+  this.active=this.evaluate(this.elapsed,this.visual);
  }
+ get first(){return this.long?.50:.265}
  engage(t){
   // The receiver starts moving before magnification is visible.
-  const first=this.long?.50:.265;
+  const first=this.first;
   return smooth((t-first)/(1-first));
  }
  ratio(t){
   return t<=0?1:t>=1?this.active.ratio:Math.pow(this.active.ratio,this.engage(t));
  }
- response(t){
+ response(t,lens=this.active){
   if(t<=0||t>=1)return t;
-  const k=this.engage(t),r=this.active.ratio,screen=r**k;
+  const k=this.engage(t),r=lens.ratio,screen=r**k;
   // Equivalent mix weight when the lens and handling change together.
-  return (screen-1)*r/(screen*(r-1)||1);
+  return Math.abs(r-1)<1e-8?k:(screen-1)*r/(screen*(r-1));
  }
 }
 export const ratios=['跟随窗口','16∶9','16∶10','4∶3','5∶4','3∶2','21∶9','32∶9','自定义','1∶1'];
