@@ -1,9 +1,9 @@
 import {resetImpulse} from './dynamics.js';
 import {waveInfo} from './sound.js';
 import {RangeDesk} from './native.js';
-import {GateSweep,sectors,gateProfile,gateKey,B,options,optics,curves,bounds,defaults,settingNumber,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
+import {GateSweep,CenterWindow,ReturnProbe,returnDirections,sectors,gateProfile,gateKey,B,options,optics,curves,bounds,defaults,settingNumber,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,aimProfile,sameAim,restoreAim,syncDecision,completeProfile,aimSnapshot,lookTitle,lookStick,turnRate,launchTime} from './controls.js';
-import {Drill,stopGroups,stopCount,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
+import {Drill,stopGroups,stopCount,stopOutlier,stopReadout,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
 import {Arena} from './arena.js';
 import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRoute,advanceLevel,nextCourse,validAttempt,sessionResult,courseFeedback} from './mastery.js';
 import {cutoff} from './contact.js';
@@ -65,6 +65,74 @@ function saveDevice(center,profile){
  Object.assign(config,d);config[gateKey]=valid;
  return true;
 }
+let monitor=null;
+function probeStart(right=config.stick!==1){
+ if(!p.source){toast('请先连接手柄。');return}
+ const title=right?'右杆':'左杆',other=right?'左杆':'右杆';
+ const probe=new ReturnProbe(config,right);
+ const prior=monitor?.slot===slot(p)&&monitor.probe.right===right?
+  monitor.probe.phase==='done'?monitor.probe.turns.map(v=>v.peak):monitor.prior:null;
+ $('#toast').classList.remove('show');
+ const sectors=returnDirections.map((dir,i)=>`<g class="probeArc" transform="rotate(${[0,180,-90,90][i]} 110 110)"><path d="M181.5 54.5A91 91 0 0 1 181.5 165.5"/><path class="probeArrow" d="M154 110H180M169 100L180 110L169 120"/></g>`).join('');
+ const detail=`<div class="probeBench">
+  <div class="probeMeter">
+   <svg viewBox="0 0 220 220" aria-label="松杆检测方向与摇杆位置">
+    <circle cx="110" cy="110" r="90" fill="#0b1c25" stroke="#395564"/>
+    <circle cx="110" cy="110" r="63" fill="none" stroke="#52717b" stroke-dasharray="3 5"/>
+    <path d="M20 110H200M110 20V200" stroke="#35525d"/>${sectors}
+    <circle cx="110" cy="110" r="10" fill="none" stroke="#6d999d"/>
+    <circle id="probeDot" cx="110" cy="110" r="5" fill="#fff2d2"/>
+   </svg>
+   <div class="probeBadge">${p.source==='XInput'?'XINPUT':'USB'}　/　${p.slot+1} 号手柄</div>
+  </div><div class="probeText">
+   <strong id="probeCue">平放手柄，松开${title}</strong>
+   <div class="gateProgress"><i id="probeFill"></i></div>
+   <div class="probeNumbers"><div>中心偏差<b id="probeOffset">—</b></div><div>静置抖动<b id="probeNoise">—</b></div></div>
+   <div class="probeNumbers probePeaks">${returnDirections.map((dir,i)=>'<div>'+dir+'推<b>—</b>'+(prior?'<small>上次 '+(prior[i]*100).toFixed(1)+'%</small>':'')+'</div>').join('')}</div>
+   <div id="probePrompt">先静置 2 秒，再按箭头依次推杆。</div>
+  </div>
+ </div>
+ <div class="stopNote">中心偏差已扣除本机校准值。抖动取静置时的均方根。四向读数为回到中心附近后 100 毫秒内测到的反向峰值，受松手方式和采样间隔影响。</div>`;
+ dialog(title+'回中检测','只测量，不改中心、死区和灵敏度。推杆超过虚线，等提示后直接松手。',[
+  ['probeSwap','测'+other,'X'],['probeRetry','重测','Y'],['back','返回','B']
+ ],detail,'settings',2);
+ $('.modal').classList.add('probePanel');
+ monitor={probe,prior,slot:slot(p),last:-1,phase:'',direction:-1};
+ send('fast');paintProbe();
+}
+function probeTick(){
+ const m=monitor;
+ if(!p.source||slot(p)!==m.slot){settings();toast('手柄连接已变化，本次检测已取消。');return}
+ const d=m.probe;
+ if(d.phase==='done')return;
+ d.feed(p,input.batch,now,p.source==='XInput'&&input.lost);
+ if(m.phase!==d.phase||m.direction!==d.turns.length||now-m.last>=30)paintProbe();
+ if(d.phase==='done')send('idle');
+}
+function paintProbe(){
+ const m=monitor,d=m.probe,n=d.turns.length;
+ const finished=d.phase==='done',still=d.phase==='still',dir=returnDirections[n];
+ const percent=(v,k=1)=>(v*100).toFixed(k)+'%';
+ const cue=finished?'四个方向已测完':still?'静置　'+Math.max(0,2-d.span).toFixed(1)+' 秒':d.phase==='held'?'松开摇杆':d.phase==='tail'?'保持松开':'向'+dir+'推杆　'+(n+1)+' / 4';
+ const prompt=finished?'本组最大采样间隔 '+(1000*Math.max(...d.turns.map(r=>r.gap))).toFixed(1)+' ms。按 Y 再测，比较同一方向的两次读数。':
+  d.interrupted?(still?'请松开摇杆，重新连续静置 2 秒。':'方向或采样间隔异常，重新测当前方向。'):
+  still?'保持静止，静置结束后再推杆。':d.phase==='ready'?'沿箭头推到虚线外，短暂停住。':'让摇杆自行回中，不要往回推。';
+ const put=(id,v)=>{const el=$(id);if(el.textContent!==v)el.textContent=v};
+ put('#probeCue',cue);put('#probePrompt',prompt);
+ $('#probeFill').style.width=(still?d.span*.5:n/4)*100+'%';
+ const dot=$('#probeDot'),r=90/Math.max(1,Math.hypot(d.x,d.y));
+ dot.setAttribute('cx',110+d.x*r);dot.setAttribute('cy',110-d.y*r);
+ if(m.phase!==d.phase||m.direction!==n){
+  if(!still){put('#probeOffset',percent(d.offset,2));put('#probeNoise',percent(d.noise,2))}
+  all('.probeArc').forEach((arc,i)=>{
+   arc.classList.toggle('lit',!still&&i===n);arc.classList.toggle('hit',i<n);
+  });
+  all('.probePeaks b').forEach((b,i)=>{if(i<n)b.textContent=percent(d.turns[i].peak)});
+ }
+ m.last=now;m.phase=d.phase;m.direction=n;
+}
+
+
 function gateName(){return sweep?.right?'right':'left'}
 function gateStart(right=true){
  if(!p.source){toast('请先连接手柄。');return}
@@ -206,6 +274,7 @@ function rangePage(){
  station.mount();
 }
 function screen(name,body='',index=0){
+ if(monitor){monitor=null;send('idle')}
  sweep=null;
  if(station){station.close();station=null}
  if(film){film.close();film=null}
@@ -241,7 +310,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button id="aimHome" data-cmd="import" title="同步手感 · F4">同步手感</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.9.0</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.10.0</span></div>
  </section>`,f);
  updateAimBadge();choose(f);
 }
@@ -526,7 +595,7 @@ function slotPicker(writing){
 }
 function startCenter(){
  if(!p.source){toast('请先连接手柄');return}
- center={device:slot(p),start:performance.now()+850,taps:[],values:[0,0,0,0]};
+ center={device:slot(p),start:performance.now()+850,window:new CenterWindow()};
  dialog('摇杆中心校准','平放手柄并松开双杆。校准值按设备槽位保存，检测到明显移动时自动取消。',[['back','取消','B']],'<div class="centerRead">准备测量</div>','settings');
 }
 function sampleCenter(){
@@ -534,19 +603,16 @@ function sampleCenter(){
  if(!c)return;
  if(!p.source||slot(p)!==c.device){settings();toast('手柄已断开，保留原校准');return}
  if(now<c.start)return;
- const sample=[p.lx,p.ly,p.rx,p.ry];
- if(sample.some(a=>Math.abs(a)>.15)){settings();toast('摇杆偏移超过 15%。请松开双杆后重试。');return}
- c.taps.push(sample);
- for(let i=0;i<4;i++)c.values[i]+=sample[i];
+ c.window.feed(p,input.batch,now,p.source==='XInput'&&input.lost);
+ if(c.window.failure){settings();toast(c.window.failure==='gap'?'采样中断，请重新校准。':'摇杆偏移超过 15%。请松开双杆后重试。');return}
  const remain=Math.max(0,2000-now+c.start);
  $('.centerRead').textContent='采样中　'+(remain/1000).toFixed(1)+' 秒';
  if(remain)return;
- const average=c.values.map(t=>t/c.taps.length);
- if(c.taps.length<24||c.taps.some(v=>v.some((n,i)=>Math.abs(n-average[i])>.04))){
-  settings();toast('检测到摇杆移动，请保持静止后重试。');return;
+ const offsets=c.window.result();
+ if(!offsets){
+  settings();toast('读数不足或摇杆有移动。请保持静止后重试。');return;
  }
- const data={};
- ['leftOffsetX','leftOffsetY','rightOffsetX','rightOffsetY'].forEach((k,i)=>data[k]=Math.round(average[i]*1000));
+ const data=Object.fromEntries(hwNames.map((key,i)=>[key,offsets[i]]));
  const old=!!config[gateKey];
  const applied=saveDevice(data,config[gateKey]);settings();
  if(applied)toast(old?'中心已校准。中心变化的摇杆需重测外圈。':'摇杆中心已校准。仍有漂移时可适当增大死区。',3200);
@@ -936,9 +1002,72 @@ function stopMenu(index=0){
   ['back','返回','B']
  ],'<div class="stopNote">无目标补偿，不开火。回中后继续测量 100 毫秒，记录准星位移。</div>','settings',index);
 }
-function reviewStops(){
- const set=game.trial.series,m=set.summary(),tag=set.key<0?'腰射':optics[set.key];
- const title=set.group.name+'急停　·　'+tag;
+const stopSigned=value=>(value>=.005?'+':'')+(Math.abs(value)<.005?0:value).toFixed(2)+'°';
+function attemptChoices(set,chosen=-1){
+ return '<div class="stopBars">'+set.results.map((v,n)=>{
+  const hint='第 '+(n+1)+' 杆　'+(v.dir>0?'右':'左')+'转 '+v.target+'°　'+stopSigned(v.error);
+  return '<button class="stopPick" aria-label="'+hint+'" title="'+hint+'" data-cmd="inspectStop:'+n+'" aria-pressed="'+(chosen===n)+'"><span class="'+(v.ok?'on':'')+'">'+(v.ok?'✓':v.error>0?'+':'−')+'</span></button>';
+ }).join('')+'</div>';
+}
+function stopChart(v){
+ const a=v.trace,t=v.seconds,cut=433,l=32,r=628;
+ const horizontal=s=>s<=t?l+(cut-l)*s/Math.max(1e-10,t):cut+(r-cut)*clamp((s-t)*10,0,1);
+ const tol=Math.max(.3,v.target*.05);
+ let low=Math.min(0,v.target-tol),high=v.target+tol;
+ for(let i=1;i<a.length;i+=3){low=Math.min(low,a[i]);high=Math.max(high,a[i])}
+ const scale=105/(high-low),y=h=>+(126-(h-low)*scale).toFixed(2);
+ let turnLine='',pushLine='';
+ for(let i=0;i<a.length;i+=3){
+  const x=+horizontal(a[i]).toFixed(2),p=(i?' L':'M')+x+' ';
+  turnLine+=p+y(a[i+1]);
+  pushLine+=p+(171-21*clamp(a[i+2],-1,1)).toFixed(2);
+ }
+ const band=y(v.target+tol),height=Math.max(1,y(v.target-tol)-band);
+ return `<svg class="stopChart" viewBox="0 0 660 225" role="img" aria-label="上图为相对起点的水平转角，下图为响应曲线处理后的水平推杆量。竖线右侧为松杆后的 100 毫秒。">
+  <rect width="660" height="225" rx="9" fill="#091921"/>
+  <path d="M433 10H628V198H433Z" fill="#17333e"/>
+  <path d="M32 48H628M32 87H628M32 145H628M131 14V198M232 14V198M332 14V198M530 14V198" stroke="#29414e" stroke-width="1"/>
+  <rect x="32" y="${band}" width="596" height="${height}" fill="#5fdbba" fill-opacity=".15"/>
+  <path d="M32 ${y(0)}H628M32 171H628" stroke="#546d76"/>
+  <path d="M32 ${y(v.target)}H628" stroke="#82dfc6" stroke-dasharray="5 5" stroke-width="1.5"/>
+  <path d="M433 10V198" stroke="#f5f5ec" stroke-dasharray="3 4"/>
+  <path d="${pushLine}" stroke="#78c8fc" fill="none" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="${turnLine}" stroke="#ffb373" fill="none" stroke-width="3.2" stroke-linejoin="round"/>
+  <circle cx="433" cy="${y(v.release)}" r="4.2" fill="white"/>
+  <circle cx="628" cy="${y(v.angle)}" r="5.3" fill="${v.ok?'#79e9be':'#ff9665'}"/>
+  <g font-size="15" fill="#c3d6e2"><text x="32" y="215">起杆</text><text x="433" y="215" text-anchor="middle">松杆　${Math.round(t*1000)} ms</text><text x="628" y="215" text-anchor="end">+100 ms</text></g>
+ </svg>`;
+}
+function inspectStop(i){
+ const set=modal?.stops;
+ if(!set||!Number.isInteger(i)||set.results.length!==stopCount)return;
+ const n=(i+stopCount)%stopCount,v=set.results[n];
+ const lens=set.key===-1?'腰射':optics[set.key];
+ const direction=v.dir===1?'右转':'左转';
+ const detail=`<div class="stopStats">
+ <div><small>松杆偏差</small><b>${stopSigned(v.release-v.target)}</b></div>
+ <div><small>最终偏差</small><b>${stopSigned(v.error)}</b></div>
+ <div><small>回中位移峰值</small><b>${v.drift.toFixed(2)}°</b></div></div>
+ <div class="stopKey"><span>水平转角</span><span>水平响应</span><span>目标 ±${Math.max(.3,v.target*.05).toFixed(2)}°</span></div>
+ ${stopChart(v)}
+ ${attemptChoices(set,n)}
+ <div class="stopNote">向目标推杆为正。竖线两侧的时间轴分别缩放。回中位移包含手指修正与摇杆回摆。</div>`;
+ dialog('第 '+(n+1)+' 杆　·　'+direction+' '+v.target+'°　/　'+lens,stopReadout(v),
+  [['stopFocus','加练 '+v.target+'°','A',true],['inspectStop:'+(n-1),'上一杆','LB'],['inspectStop:'+(n+1),'下一杆','RB'],['back','返回成绩','B']],
+  detail,'stopResults');
+ modal.stops=set;modal.trialIndex=n;
+ $('.modal').classList.add('stopPanel','stopReview');
+}
+function startStops(index,angle=0){
+ if(runSettings||!stopGroups[index])return;
+ begin();game.startTrial(index,angle);count=0;document.body.dataset.view=view='run';
+ if(!p.source)toast('连接手柄，按箭头方向推杆后松开。按 Esc 返回。');
+}
+
+
+function reviewStops(set=game.trial.series){
+ const m=set.summary(),tag=set.key<0?'腰射':optics[set.key];
+ const title=(set.single?set.single+'° 加练':set.group.name+'急停')+'　·　'+tag;
  const pos=v=>v.toFixed(2)+'°',sign=v=>Math.abs(v)<.005?'0.00°':(v>0?'+':'')+pos(v);
  const ms=v=>Math.round(1000*v)+' ms';
  const row=(name,a)=>`<tr><th>${name}</th><td>${a.hit} / 6</td><td>${sign(a.bias)}</td><td>${pos(a.drift)}</td><td>${ms(a.time)}</td></tr>`;
@@ -947,11 +1076,12 @@ function reviewStops(){
   Math.abs(m.left.bias-m.right.bias)>.75?'左右偏差不对称。两侧分别核对满杆速度，再检查握持和回中。':
   m.all.hit>=10?'落点稳定。可以换一档转角，或用同一档练开镜。':'保持同一倍率再做一组，优先降低落点偏差。';
  const detail=`<div class="stopStats"><div><small>到位</small><b>${set.correct} / ${stopCount}</b></div><div><small>绝对偏差中位数</small><b>${pos(m.all.error)}</b></div><div><small>推杆中位用时</small><b>${ms(m.all.time)}</b></div></div>
- <div class="stopBars">${set.results.map(v=>`<span class="${v.ok?'on':''}" title="${v.dir>0?'右':'左'}转 ${v.target}°　${sign(v.error)}">${v.ok?'✓':v.error>0?'+':'−'}</span>`).join('')}</div>
+ ${attemptChoices(set)}
  <table class="stopTable"><thead><tr><th>方向</th><th>到位</th><th>偏差</th><th>回中位移</th><th>推杆用时</th></tr></thead><tbody>${row('左转',m.left)}${row('右转',m.right)}</tbody></table>
  <div class="stopNote">表内取中位数。正值为过冲，负值为不足。回中位移取松杆后 100 毫秒内的最大水平偏移。仅显示本组结果。</div>`;
  game=null;again=count=0;
- dialog(title,note,[['runStops:'+set.index,'再练一组','A',true],['stops:'+set.index,'切换转角'],['back','返回设置','B']],detail,'settings');
+ dialog(title,note,[['repeatStops','再练一组','A',true],['inspectStop:'+stopOutlier(set.results),'逐杆复盘','X'],['stops:'+set.index,'切换转角'],['back','返回设置','B']],detail,'settings');
+ modal.stops=set;
  $('.modal').classList.add('stopPanel');
 }
 function begin(repeat=false,pace=false){
@@ -1001,7 +1131,7 @@ function resetAngle(){
   if(game.lesson.trial)repeatLesson();else toast('专项训练期间无法重置视角。可在暂停菜单同轨重试。');return;
  }
  if(game.study)return;
- if(game.trial){game.startTrial(game.trial.series?.index??-1);return}
+ if(game.trial){game.startTrial(game.trial.series?.index??-1,game.trial.series?.single);return}
  game.yaw=0;game.pitch=-.018;game.hold=game.adsHold=0;resetImpulse(game);
 }
 
@@ -1023,6 +1153,7 @@ function back(){
  if(view==='dialog'||view==='list'){
   const dest=modal?.back;center=null;turn=null;preview=null;
   if($('#personalCue'))sound.quiet();
+  if(dest==='stopResults'&&modal?.stops)return reviewStops(modal.stops);
   if(dest==='settings')settings();
   else if(dest==='pause')pause();
   else if(dest==='recap')recap(summary,true);
@@ -1186,10 +1317,14 @@ function command(cmd){
   if(!p.source)toast('连接手柄后可试跟。按 Esc 返回设置。');
   break;
  case 'stops':stopMenu(Number.isInteger(i)?i:0);break;
- case 'runStops':
-  if(runSettings||!stopGroups[i])break;
-  begin();game.startTrial(i);count=0;document.body.dataset.view=view='run';
-  if(!p.source)toast('连接手柄，按箭头方向推杆后松开。按 Esc 返回。');
+ case 'runStops':startStops(i);break;
+ case 'repeatStops':if(modal?.stops)startStops(modal.stops.index,modal.stops.single);break;
+ case 'inspectStop':inspectStop(i);break;
+ case 'stopFocus':
+  if(modal?.stops&&Number.isInteger(modal.trialIndex)){
+   const set=modal.stops;
+   startStops(set.index,set.results[modal.trialIndex].target);
+  }
   break;
  case 'spin':
   if(runSettings){toast('请先结束当前训练，再从手感调校进入空场。');break}
@@ -1254,6 +1389,9 @@ function command(cmd){
   if(slots[i])dialog('覆盖方案 '+(i+1)+'？','只更改当前方案。',[['write:'+i,'覆盖','A',true],['back','取消','B']],'','settings');
   else command('write:'+i);break;
  case 'write':slots[i]={...config};save('slots',slots);settings();toast('已保存到方案 '+(i+1));break;
+ case 'probe':probeStart();break;
+ case 'probeSwap':if(monitor)probeStart(!monitor.probe.right);break;
+ case 'probeRetry':if(monitor)probeStart(monitor.probe.right);break;
  case 'gate':gateStart(config.stick!==1);break;
  case 'gateOther':case 'gateRetry':case 'gateKeep':case 'gateErase':gateAction(op);break;
  case 'center':startCenter();break;
@@ -1281,6 +1419,12 @@ function navigate(k,boost=false){
  sound.open();if(!(k&(B.a|B.start)))sound.play({kind:'nav'});
  if(k&B.b){back();return}
  const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
+ if(view==='dialog'&&modal?.stops){
+  const at=modal.trialIndex;
+  if(!Number.isInteger(at)&&(k&B.x)){inspectStop(stopOutlier(modal.stops.results));return}
+  if(Number.isInteger(at)&&(side||h)){inspectStop(at+(side||h));return}
+ }
+ if(monitor&&k&(B.x|B.y)){probeStart(k&B.x?!monitor.probe.right:monitor.probe.right);return}
  if(sweep&&k&(B.x|B.y)){gateAction(k&B.x?'gateOther':'gateRetry');return}
  if(view==='dialog'&&$('#personalCue')){
   if(side||h){switchCue(side||h);return}
@@ -1378,7 +1522,7 @@ function menuInput(dt){
  if(view==='dialog'&&wizard&&!wizard.released){if(!p.buttons&&!p.edge)wizard.released=true;lastAxis=0;return}
  const b=p.buttons,e=p.edge;
  let dir=b&15;
- if(!dir&&!sweep&&Math.max(Math.abs(p.lx),Math.abs(p.ly))>.67)dir=Math.abs(p.ly)>Math.abs(p.lx)?(p.ly>0?B.up:B.down):(p.lx>0?B.right:B.left);
+ if(!dir&&!sweep&&!monitor&&Math.max(Math.abs(p.lx),Math.abs(p.ly))>.67)dir=Math.abs(p.ly)>Math.abs(p.lx)?(p.ly>0?B.up:B.down):(p.lx>0?B.right:B.left);
  const waited=now>=nextAxis;
  if(dir!==lastAxis){axisStart=now;nextAxis=now+365}
  let edge=e&~15;
@@ -1402,7 +1546,7 @@ function loseFocus(){
  if(view==='film3'&&reviewCache.player.playing)reviewCache.player.togglePlay();
  film?.interrupt();station?.video.pause();stopRumble();vent();again=0;
  if(view==='binding'){settings();toast('录入中断，未改动原方案。')}
- if(center||sweep){settings();toast('窗口失焦，校准已取消。')}
+ if(center||sweep||monitor){settings();toast('窗口失焦，校准已取消。')}
  if(active())pause('窗口失焦，训练已暂停。');
 }
 function bindings(){
@@ -1525,13 +1669,14 @@ function frame(stamp){
   if(view==='settings'&&!config.wideSettings&&now-meterAt>32){meterAt=now;meter(config,p,input.step,sound)}
   if(center)sampleCenter();
   if(sweep)gateTick();
+  if(monitor)probeTick();
   if(again&&view==='recap'){
    if(now<again)$('#nextTime').textContent=Math.ceil((again-now)/1000)+' 秒后自动再练';
    else begin();
   }
  }
  if(!active()){
-  if(film||station||view==='settings')return;
+  if(film||station||monitor||view==='settings')return;
   if(view==='film3'){reviewCache.player.tick(dt);return}
   if(view==='armory'||view==='trace'){workshop.refresh(p.rx,dt,p.ry);return}
   if(now-background>=(view==='home'?1000/24:125)){

@@ -320,7 +320,7 @@ export class Hud {
    const number=Math.min(stopCount,v.results.length+(hint?0:1));
    const margin=Math.min(260*u,x-20*u),left=x-margin,bar=margin*2;
    rect(left,pad,bar,88*u,coal,9);
-   text(v.group.name+'　'+number+' / '+stopCount,x-margin+17*u,pad+24*u,16,white);
+   text((v.single?'加练 '+v.single+'°':v.group.name)+'　'+number+' / '+stopCount,x-margin+17*u,pad+24*u,16,white);
    text(label,x+margin-17*u,pad+24*u,15,teal,'right');
    const prompt=rest?(v.blocked?'恢复'+label:'视角杆回中'):phase==='settle'?'保持回中':last?(last.ok?'到位':last.error>0?'过冲':'未到位'):sign+'　'+v.target+'°';
    text(prompt,x,pad+42*u,21,accent,'center');

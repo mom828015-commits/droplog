@@ -129,7 +129,7 @@ static class Ladder {
         string url=page==1?Page(key):"https://apexranked.com/?platform="+key+"&page="+page;
         var req=(HttpWebRequest)WebRequest.Create(url);
         req.Proxy=null;
-        req.Method="GET";req.Accept="text/html,application/xhtml+xml,*/*;q=0.8";req.UserAgent="DroplogApex/5.4.16-beta.1";
+        req.Method="GET";req.Accept="text/html,application/xhtml+xml,*/*;q=0.8";req.UserAgent="DroplogApex/5.4.17-beta.1";
         req.AllowAutoRedirect=false;req.UseDefaultCredentials=false;req.CookieContainer=null;
         req.AutomaticDecompression=DecompressionMethods.Deflate|DecompressionMethods.GZip;
         req.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);

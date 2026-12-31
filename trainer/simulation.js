@@ -4,7 +4,7 @@ import {clamp,mix,rad,deg,turnRate,syncConfig} from './controls.js';
 import {compatible,zoomSwap,OpticDrive} from './sights.js';
 import {weapons,weaponFor,trajectory,travelFactor,gravityDrop,arrowDrop,recoilStep,sprayCone,spreadOffset,damage,projectileRadius,spreadStep} from './armory.js';
 import {allocate,place,ray} from './anatomy.js';
-import {findContact,assistStep,zones} from './contact.js';
+import {findContact,assistStep,zones,cutoff} from './contact.js';
 import {startSession,practiceMove,stepTarget,observe,blocked,recordFire,recordHit} from './mastery.js';
 export {weapons};
 
@@ -109,6 +109,60 @@ export function paceAt(t,out={}){
  out.x=sign*speed/rate*pos;out.vx=sign*speed*v;out.speed=speed;out.stage=stage;
  return out;
 }
+// A left-stick command is relative to the moving camera. The average world
+// wish direction determines displacement, while the exponential response
+// gives later directions slightly more weight in the final velocity.
+// Two symmetric quadrature points integrate a turn and an ADS strafe change
+// without subdividing the whole scene or sampling the controller again.
+const halfNode=1/Math.sqrt(12);
+function integrateFooting(g,m,arc){
+ const h=m.yaw+arc*.5,co=Math.cos(h),si=Math.sin(h);
+ const x=m.side*co+m.fore*si,z=m.side*si-m.fore*co;
+ let tx=x*m.s,tz=z*m.s,ax=tx,az=tz;
+ if(arc||m.slope){
+  const c=Math.cos(arc*halfNode),s=Math.sin(arc*halfNode);
+  tx=m.s*c*x-m.slope*s*z;
+  tz=m.s*c*z+m.slope*s*x;
+  // Centroid of exp(k*t), measured from 1/2 in units of halfNode.
+  // k<=25/240. Use the small-k series to avoid subtracting near equals.
+  const k=m.rate*m.dt,k2=k*k,w=halfNode*k*(1-k2/60+k2*k2/2520);
+  ax=tx+w*(m.slope*c*x-m.s*s*z);
+  az=tz+w*(m.slope*c*z+m.s*s*x);
+ }
+ g.vx=m.vx+(ax-m.vx)*m.response;g.vz=m.vz+(az-m.vz)*m.response;
+ const nx=m.x+tx*m.dt+(m.vx-g.vx)/m.rate,nz=m.z+tz*m.dt+(m.vz-g.vz)/m.rate;
+ g.mx=clamp(nx,-7.7,7.7);g.mz=clamp(nz,-Math.min(6,g.base-1.45),5.95);
+ if(nx!==g.mx)g.vx=0;
+ if(nz!==g.mz)g.vz=0;
+ g.speedNow=Math.hypot(g.vx,g.vz);
+}
+
+
+// An endpoint velocity can be on the other side of the standard brake
+// threshold after a short reversal. Interpolate a quadratic rate constrained
+// by the true change in bearing. The integral is exact for linear acceleration.
+// Cosmetic body lean can move the guide, but never increases the speed gate.
+function relativePath(g,ct,dt){
+ const b=ct.b,m=g.footing;
+ if(!m.valid||b.startId!==b.id)return false;
+ if(!g.vx&&!g.vz&&!b.vx&&!b.vz&&!m.startVX&&!m.startVZ&&!b.startVX&&!b.startVZ&&
+    g.eye===m.startEye&&b.mid===b.startMid&&m.startZoom===g.zoom)return false;
+ const x=b.startX-m.startX,z=m.startZ-b.startZ,d2=x*x+z*z;
+ if(d2<.0064)return false;
+ const d=Math.sqrt(d2),a=((b.startVX-m.startVX)*z-x*(m.startVZ-b.startVZ))/d2;
+ const end=ct.omega;
+ const mean=Math.atan2(ct.x*z-x*ct.z,ct.x*x+ct.z*z)/dt;
+ m.difference=a-end;
+ m.bow=(mean-(a+end)*.5)*6;
+ m.depth=d-ct.d;
+ m.vertical=b.cv-g.eyeSpeed;
+ m.lean=Math.atan2(b.lean*.68,ct.d)-Math.atan2(b.startLean*.68,d);
+ m.rise=Math.atan2(b.mid-g.eye,ct.d)-Math.atan2(b.startMid-m.startEye,d);
+ m.omega=end;m.relative=ct.relativeSpeed;
+ return true;
+}
+
+
 export class Drill {
  constructor(c,seed=37464,lesson=null){
   this.c=syncConfig({...c});this.primary=c.weapon;this.slot=0;
@@ -137,6 +191,7 @@ export class Drill {
   this.rounds[this.slots[1]]=weaponFor(c,this.slots[1],c.backupAlt).capacity;
   this.targets=[];this.shots=[];this.fx=[];this.impacts=[];this.landed=[];this.lastHit=-1;this.streak=0;
   this.history=[];this.latencies=[];this.current=null;this.didMove=false;this.guided=false;this.angles=[];this.focus=0;
+  this.footing={active:false,arc:0,valid:false};
   this.stats={shots:0,melee:0,bullets:0,hits:0,heads:0,kills:0,damage:0,track:0,aim:0,active:0,best:0,steps:0,air:0,close:0,switches:0,taps:0};
   this.elapsedChart=0;this.lastPoints=0;this.completing=0;this.done=false;
   this.nextId=1;this.reps=0;
@@ -175,6 +230,10 @@ export class Drill {
  }
  stepBot(b,dt){
   if(!b.live){if(this.time>=b.when)this.spawn(b.i);return}
+  if(this.footing.valid){
+   b.startId=b.id;b.startX=b.x;b.startZ=b.z;b.startVX=b.vx;b.startVZ=b.vz;
+   b.startMid=b.mid;b.startLean=b.lean;
+  }
   b.flash=Math.max(0,b.flash-dt*8);
   if(this.lesson){
    stepTarget(this,b);b.phase+=Math.abs(b.vx)*dt*2.43;
@@ -193,14 +252,15 @@ export class Drill {
   }
   rangeLeg(this,b,dt);place(b,this.mx,this.mz,dt);
  }
- move(u,dt,once){
+ move(u,dt,once,initialZoom=this.zoom){
   if(once&&u.slideTap&&this.c.crouch)this.duckOn=!this.duckOn;
   const down=this.c.crouch?this.duckOn:u.slide;
   if(once&&u.zoomTap&&this.zoom<.1&&!u.aim&&!this.adsOn)this.sprintOn=true;
   if(u.move.y<.38||down||this.zoom>.1)this.sprintOn=false;
   const sprint=u.sprint||(!this.c.sprintHold&&this.sprintOn);
-  let gain=mix(sprint?1.27:1,this.weapon.strafe,this.zoom);
-  if(down)gain*=.55;
+  const gain=5.36*(down?.55:1),hip=sprint?1.27:1;
+  const oldSpeed=gain*mix(hip,this.weapon.strafe,this.c.turnModel?initialZoom:this.zoom);
+  const speed=gain*mix(hip,this.weapon.strafe,this.zoom);
   if(this.grounded&&down&&this.speedNow>=4.58&&this.time>this.slideReady&&this.crouch<.36){
    this.sliding=.6;this.slideReady=this.time+1.34;this.vx*=1.43;this.vz*=1.43;
   }
@@ -208,31 +268,30 @@ export class Drill {
   this.sliding=Math.max(0,this.sliding-dt);
   if(!down)this.sliding=0;
   this.crouch=approach(this.crouch,down&&this.grounded?1:0,18,dt);
-  const co=Math.cos(this.yaw),si=Math.sin(this.yaw),s=5.36*gain;
-  const x=this.vx,z=this.vz,rate=this.sliding?.87:this.grounded?25:2.35;
-  const tx=this.sliding?0:(u.move.x*co+u.move.y*si)*s;
-  const tz=this.sliding?0:(u.move.x*si-u.move.y*co)*s;
-  const a=1-Math.exp(-rate*dt);
-  this.vx+=(tx-x)*a;this.vz+=(tz-z)*a;
-  const nx=this.mx+tx*dt+(x-this.vx)/rate,nz=this.mz+tz*dt+(z-this.vz)/rate;
-  this.mx=clamp(nx,-7.7,7.7);
-  this.mz=clamp(nz,-Math.min(6,this.base-1.45),5.95);
-  if(nx!==this.mx)this.vx=0;
-  if(nz!==this.mz)this.vz=0;
-  this.speedNow=Math.hypot(this.vx,this.vz);
+  const m=this.footing;
+  m.rate=this.sliding?.87:this.grounded?25:2.35;
+  m.dt=dt;m.response=1-Math.exp(-m.rate*dt);
+  m.x=this.mx;m.z=this.mz;m.vx=this.vx;m.vz=this.vz;m.yaw=this.yaw;
+  m.side=this.sliding?0:u.move.x;m.fore=this.sliding?0:u.move.y;
+  m.s=(oldSpeed+speed)*.5;m.slope=(speed-oldSpeed)*halfNode;
+  m.active=!!(this.c.turnModel&&(m.side||m.fore)&&u.st.x);
+  // Predict this substep's target contact from the last rate. The accepted
+  // displacement below always uses this substep's actual right-stick arc.
+  m.arc=m.active&&this.appliedX*u.st.x>0?this.appliedX*rad*dt:0;
+  integrateFooting(this,m,m.arc);
   if(!this.grounded){
    this.my+=(this.vy-8*dt)*dt;this.vy-=16*dt;
    if(this.my<=1e-9&&this.vy<0){this.my=0;this.vy=0;this.grounded=true;this.fx.push({kind:'land'})}
   }
   this.eye=1.62+this.my-this.crouch*.53;
-  this.walk+=this.speedNow*dt*1.9;
+  if(!m.active)this.walk+=this.speedNow*dt*1.9;
  }
  // A private, target-free bench uses the same sampled stick, optics and
  // angular integrator as a live drill. It never records a score.
- startTrial(stops=-1){
+ startTrial(stops=-1,angle=0){
   this.duration=this.left=0;this.targets.length=0;this.pitch=this.yaw=0;
   this.hold=this.adsHold=0;
-  this.trial={series:stops<0?null:new StopSeries(stops),flick:emptyTurn(),key:-2,x:0,r:0,sign:0,arc:0,elapsed:0,lap:0,laps:0,ready:false,hint:''};
+  this.trial={series:stops<0?null:new StopSeries(stops,angle),flick:emptyTurn(),key:-2,x:0,r:0,sign:0,arc:0,elapsed:0,lap:0,laps:0,ready:false,hint:''};
  }
  trialStep(st,edge,speed,dt){
   const v=this.trial,z=this.zoom===1,key=z?this.optic:-1;
@@ -275,7 +334,8 @@ export class Drill {
   // only the angular response. World motion, collision, telemetry, scoring
   // and recoil still advance once, and the native poll rate is unchanged.
   let slices=1,kx=0,ky=0,vx=0,vy=0;
-  const side=ct?.side,up=ct?.signedY;
+  const side=ct?.side,up=ct?.signedY,m=this.footing;
+  let path=false;
   if(c.turnModel&&c.zoneModel&&ct&&ct.env.fade>0&&u.hasPad&&!u.pointer&&c.targetComp&&
      !ct.b.plate&&this.meleeTime<=0&&!this.lesson?.hidden&&st.r>0&&Math.max(st.r,u.move.r)>.03&&Math.abs(ct.ax)<1.5){
    const rx=ct.d*Math.cos(this.pitch)/ct.env.sx,ry=ct.d/ct.env.sy;
@@ -289,12 +349,21 @@ export class Drill {
     const spanX=dt*rx*(Math.abs(vx)+Math.abs(ct.omega)),spanY=dt*ry*(Math.abs(vy)+Math.abs(ct.vomega));
     if(Math.abs(side)<3.65+spanX&&Math.abs(up)<1.98+spanY){
      kx=rx;ky=ry;
+     path=relativePath(this,ct,dt);
      const sweep=Math.max(spanX,spanY);
      slices=Math.min(48,Math.max(1,Math.ceil(sweep*14)));
      if(sweep>.012&&slices<8){
       const brake=Math.hypot(side,up),boost=Math.hypot(side/zones.goldX,up/zones.goldY);
       if(Math.abs(side)<.05+spanX||Math.abs(1-brake)<.08+1.6*sweep||Math.abs(1-boost)<.08+sweep)
        slices=Math.max(slices,Math.ceil(dt*1850));
+     }
+     if(path){
+      const gate=cutoff(c,this.zoom,ct.env.tier);
+      // Only refine a velocity crossing, never the entire render frame.
+      if(gate>0&&Math.abs(Math.abs(ct.omega)*deg-gate)<.02+(Math.abs(m.difference)+.25*Math.abs(m.bow))*deg+40*Math.abs(m.startZoom-this.zoom))
+       slices=Math.max(slices,Math.ceil(dt*7200));
+      else if(sweep>.003&&(Math.abs(side)<.09+spanX||Math.abs(1-Math.hypot(side,up))<.09+sweep))
+       slices=Math.max(slices,Math.ceil(dt*1700));
      }
      // Entry cancels stored extra speed, so a small timing error persists
      // after exit. Bound the time step only when crossing this boundary.
@@ -318,12 +387,23 @@ export class Drill {
     // its start. Evaluate both at a common midpoint. Preserve the original
     // contact for the post-turn error and the nearest-target selector.
     const lag=dt-(i+.5)*interval;
-    const ax=dx+vx*.5*interval+ct.omega*lag,ay=dy+vy*.5*interval+ct.vomega*lag;
+    const p=lag/dt;
+    let turn=ct.omega*lag,rise=ct.vomega*lag;
+    if(path){
+     const v=m.omega+p*(m.difference+m.bow*(1-p));
+     const distance=ct.d+p*m.depth;
+     ct.omega=v;
+     ct.relativeSpeed=Math.hypot(v*distance,m.vertical);
+     ct.sampleZoom=this.zoom+(m.startZoom-this.zoom)*p;
+     turn=lag*(m.omega+p*(.5*m.difference+m.bow*(.5-p/3)))+p*m.lean;
+     rise=p*m.rise;
+    }
+    const ax=dx+vx*.5*interval+turn,ay=dy+vy*.5*interval+rise;
     // Rotate the unit-depth ray in the original camera plane. Near a
     // 3 m target the centre and the far side do not share a pixel scale.
     const sx=Math.sin(ax),mx=Math.cos(ax),sy=Math.sin(ay),my=Math.cos(ay);
     const delta=cx*sx+depth*(mx-1),front=1+cos*delta,localY=cy-sin*delta;
-    const project=1/Math.max(.01,front*my+localY*sy);
+    const project=(path?1+p*m.depth/ct.d:1)/Math.max(.01,front*my+localY*sy);
     ct.side=(cx*mx-depth*sx)*unit*project;
     ct.signedY=(localY*my-front*sy)*ky*project;
    }
@@ -336,9 +416,18 @@ export class Drill {
    dx+=vx*interval;dy+=vy*interval;
   }
   if(ky){ct.side=side;ct.signedY=up}
+  if(path){ct.omega=m.omega;ct.relativeSpeed=m.relative;ct.sampleZoom=undefined}
+  m.valid=false;
   if(c.turnModel&&this.zoom===1)this.hold=0;
   const hx=slices===1?vx:dx/dt,hy=slices===1?vy:dy/dt;
   this.appliedX=hx*deg;this.appliedY=hy*deg;
+  const motion=this.footing;
+  if(motion.active){
+   const arc=hx*dt;
+   if(Math.abs(arc-motion.arc)>1e-10)integrateFooting(this,motion,arc);
+   this.walk+=this.speedNow*dt*1.9;
+   motion.active=false;
+  }
   const before=this.pitch;
   this.yaw=normal(this.yaw+hx*dt);this.pitch=clamp(before+hy*dt,-1.49,1.49);
   if(this.lesson){this.motionX=hx*dt;this.motionY=this.pitch-before}
@@ -427,7 +516,7 @@ export class Drill {
  }
  tickMelee(dt){
   if(this.meleeTime<=0)return;
-  this.meleeTime=Math.max(0,this.meleeTime-dt);
+  this.meleeTime=this.meleeTime<=dt+1e-9?0:this.meleeTime-dt;
   const ct=this.contact;
   if(ct&&!ct.b.plate&&ct.d<=3.8&&this.meleeGuide&&this.meleeTime>.32&&Math.abs(ct.ax)<.32&&Math.abs(ct.ay)<.38){
    this.yaw=normal(this.yaw+ct.ax*(1-Math.exp(-6*dt)));
@@ -441,8 +530,12 @@ export class Drill {
  }
  prepare(dt,u,adsOn){
   const w=this.weapon,id=w.id;
+  // Reload, draw and melee can end at the right edge of this slice. The
+  // elapsed time still belongs to the action. A shell cancel is immediate.
+  const cancelShell=w.shell&&this.ammo>0&&(u.tap||u.shoot);
+  const lockedAtStart=this.swapping>0||this.meleeTime>0||(this.reload>0&&!cancelShell);
   if(this.reload>0){
-   if(w.shell&&this.ammo>0&&(u.tap||u.shoot)){this.reload=0;this.loadState=null}
+   if(cancelShell){this.reload=0;this.loadState=null}
    else{
     this.reload=this.reload<=dt+1e-9?0:this.reload-dt;
     const load=this.loadState;
@@ -472,7 +565,7 @@ export class Drill {
    if(this.cool>=1){this.rounds[this.gun]=Math.min(w.capacity,this.ammo+Math.floor(this.cool));this.cool=this.ammo===w.capacity?0:this.cool%1}
   }
   if(!this.ammo&&!this.reload&&!this.swapping&&(this.c.autoReload||w.manual||this.overheat))this.startReload();
-  const up=adsOn&&!this.reload&&!this.swapping&&!this.meleeTime;
+  const up=adsOn&&!lockedAtStart&&!this.reload&&!this.swapping&&!this.meleeTime;
   const previousZoom=this.zoom;
   this.zoom=clamp(this.zoom+(up?dt/Math.max(.01,w.zoom):-dt/Math.max(.01,w.zoomOut)),0,1);
   if(this.zoom>1-1e-10)this.zoom=1;
@@ -705,6 +798,12 @@ export class Drill {
    if(due>1e-9&&due<step)step=due;
    if(this.swapping>1e-9&&this.swapping<step)step=this.swapping;
    if(this.reload>1e-9&&this.reload<step)step=this.reload;
+   if(this.meleeTime>1e-9&&this.meleeTime<step)step=this.meleeTime;
+   if(this.meleeTime>.32+1e-9&&this.meleeTime-.32<step)step=this.meleeTime-.32;
+   if(!up&&this.zoom>0){
+    const endZoom=this.zoom*Math.max(.01,this.weapon.zoomOut);
+    if(endZoom>1e-9&&endZoom<step)step=endZoom;
+   }
    if(this.weapon.charge>0&&this.charge<1&&(u.shoot||this.buffer>0)){
     const rem=(1-this.charge)*this.weapon.charge;
     if(rem>1e-9&&rem<step)step=rem;
@@ -716,10 +815,16 @@ export class Drill {
    }
    this.time+=step;
    this.left=this.duration?Math.max(0,this.duration-this.time):this.time;
+   const initialZoom=this.zoom;
    this.lens.step(step);this.prepare(step,u,up);
    if(this.trial){this.look(u,step);continue}
-   const previousEye=this.eye;
-   if(this.lesson)practiceMove(this,u,step);else if(!this.study)this.move(u,step,i===0);
+   const previousEye=this.eye,m=this.footing;
+   m.valid=this.c.turnModel&&this.c.zoneModel&&this.c.targetComp&&u.hasPad&&!u.pointer&&u.st.r>0;
+   if(m.valid){
+    m.startX=this.mx;m.startZ=this.mz;m.startEye=previousEye;
+    m.startVX=this.vx;m.startVZ=this.vz;m.startZoom=initialZoom;
+   }
+   if(this.lesson)practiceMove(this,u,step);else if(!this.study)this.move(u,step,i===0,initialZoom);
    this.eyeSpeed=clamp((this.eye-previousEye)/step,-12,12);
    for(const b of this.targets)this.stepBot(b,step);
    this.look(u,step);
@@ -802,9 +907,63 @@ export const stopGroups=[
 const order=[1,-2,3,2,-1,-3,-1,2,-3,-2,1,3];
 export const stopCount=order.length;
 const returnWindow=.100;
+// This transient trace is only allocated after a real push in a stop trial.
+// Store a regular time base for the chart. Decimate a long initial sweep
+// in place, never the player's release or the final 100 ms.
+const plotStep=1/120;
+class StopTrace{
+ constructor(){
+  this.points=[];this.period=plotStep;this.next=0;this.lastPush=0;
+ }
+ mark(t,y,x){
+  const a=this.points,n=a.length;
+  if(n&&t<=a[n-3]+1e-8){a[n-3]=t;a[n-2]=y;a[n-1]=x;return}
+  a.push(t,y,x);
+ }
+ sample(start,span,from,to,x){
+  const end=start+span;
+  while(this.next<=end+1e-9){
+   const t=this.next,part=clamp((t-start)/span,0,1);
+   this.mark(t,mix(from,to,part),x);
+   if(!this.released&&this.points.length===240*3){
+    const v=this.points;
+    for(let i=0;i<120;i++){v[3*i]=v[6*i];v[3*i+1]=v[6*i+1];v[3*i+2]=v[6*i+2]}
+    v.length=360;
+    this.period*=2;this.next=this.period*120;
+   }else this.next+=this.period;
+  }
+  this.lastPush=x;
+ }
+ release(at,angle){
+  this.released=true;this.mark(at,angle,this.lastPush);
+  this.period=plotStep;this.next=at+plotStep;
+ }
+}
+// A miss counts in units of the actual acceptance window, which differs
+// between a 3 degree trim and a 180 degree turn.
+export function stopOutlier(results){
+ let index=0,worst=-1;
+ for(const [i,r] of results.entries()){
+  const ratio=Math.abs(r.error)/Math.max(.30,r.target*.05);
+  if(ratio>worst){worst=ratio;index=i}
+ }
+ return index;
+}
+export function stopReadout(v){
+ const slop=Math.max(.3,v.target*.05),at=v.release-v.target;
+ if(v.angle<0)return '方向相反。先确认箭头，再水平推杆。';
+ if(!v.ok&&Math.abs(at)<=slop)return '松杆时已到位。回中后'+(v.error>0?'继续向前。':'往回偏移。')+'下一杆放松拇指，观察末段。';
+ if(v.ok&&Math.abs(at)>slop)return '靠回中后的位移进入容差带。下一杆试着在目标线上松手。';
+ if(v.over>slop&&v.error<=slop)return '越过标线后又拉回。下一杆试着一次停住。';
+ if(v.ok)return '松杆和最终落点都在容差带内。保持相同的推杆节奏。';
+ return v.error>0?'松杆时已越线。下一杆提前一点松手。':'松杆时还没到线。下一杆稍晚松手。';
+}
+
+
 export class StopSeries{
- constructor(index=0){
+ constructor(index=0,angle=0){
   this.index=stopGroups[index]?index:0;this.group=stopGroups[this.index];
+  this.single=this.group.angles.includes(angle)?angle:0;
   this.results=[];this.key=null;this.correct=0;this.done=false;
   this.waiting=true;this.reset();
  }
@@ -812,7 +971,8 @@ export class StopSeries{
   this.elapsed=this.neutral=this.moved=this.post=this.drift=this.peak=0;
   this.phase='rest';this.blocked=false;
   const item=order[this.results.length];
-  this.target=this.group.angles[Math.abs(item)-1];this.dir=Math.sign(item);
+  this.trace=null;
+  this.target=this.single||this.group.angles[Math.abs(item)-1];this.dir=Math.sign(item);
   this.tolerance=Math.max(.3,this.target*.05);
  }
  step(st,speed,dt,transition,key,pitch){
@@ -843,26 +1003,31 @@ export class StopSeries{
   if(this.phase==='ready'){
    if(st.r<.05&&Math.abs(this.moved)<.7)return;
    if(st.r<.05){this.reset();return}
-   this.phase='move';this.key=key;
+   this.phase='move';this.key=key;this.trace=new StopTrace();
   }
   if(this.phase==='move'){
    if(!quiet){
+    this.trace.sample(this.elapsed,dt,this.moved-this.dir*speed*dt,this.moved,(st.x??0)*this.dir);
     this.elapsed+=dt;this.peak=Math.max(this.peak,this.moved);return;
    }
    this.phase='settle';this.release=this.moved-this.dir*speed*dt;
+   this.trace.release(this.elapsed,this.release);
   }
   if(this.phase==='settle'){
    const tail=this.moved-this.dir*speed*Math.max(0,this.post+dt-returnWindow);
+   this.trace.sample(this.elapsed+this.post,Math.min(dt,returnWindow-this.post),
+    this.moved-this.dir*speed*dt,tail,(st.x??0)*this.dir);
    this.drift=Math.max(this.drift,Math.abs(tail-this.release));
    this.post+=dt;
    if(this.post<returnWindow-1e-9)return;
    // The endpoint includes the entire first 100 ms after neutral. Do
    // not classify a player's second correction as hardware snap-back.
    this.moved=tail;
+   this.trace.mark(this.elapsed+returnWindow,tail,(st.x??0)*this.dir);
    const error=tail-this.target,ok=Math.abs(error)<=this.tolerance;
    if(ok)this.correct++;
    this.results.push({dir:this.dir,target:this.target,angle:tail,error,ok,
-    release:this.release,drift:this.drift,seconds:this.elapsed,
+    release:this.release,drift:this.drift,seconds:this.elapsed,trace:this.trace.points,
     over:Math.max(0,this.peak-this.target),vertical:(pitch-this.vertical)*deg});
    this.phase='show';this.elapsed=0;
   }

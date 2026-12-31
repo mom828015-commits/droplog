@@ -135,7 +135,7 @@ function zoneStep(g,u,ct,dt,baseRate){
  const c=g.c,s=u.st,env=ct?.env;
  const live=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0&&!g.lesson?.hidden);
  const w=live?env.fade*band((Math.max(s.r,u.move.r)-.03)/.03):0;
- const gate=cutoff(c,g.zoom,env?.tier);
+ const gate=cutoff(c,ct?.sampleZoom??g.zoom,env?.tier);
  const angular=ct?ct.omega*deg:0,vertical=ct?ct.vomega*deg:0;
  const z=zoneWeights(ct?.side??999,ct?.signedY??999,angular,gate,g.zones||(g.zones={}));
  // Only manual turn input can get faster. No position correction, replayed

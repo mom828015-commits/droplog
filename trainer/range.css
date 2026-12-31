@@ -952,3 +952,65 @@ body[data-view=range] #toast{bottom:auto;top:4vh;max-width:48vw;pointer-events:n
 .stopPanel .stacked{display:grid;grid-template-columns:1.15fr 1fr 1fr;flex:none}
 .stopPanel .stacked button{font-size:.9em;min-width:0;padding-inline:.8em}
 @media(max-width:600px){.stopStats{gap:.3em}.stopStats>div{padding:.65em}.stopStats b{font-size:1.25em}.stopPanel .stacked{grid-template-columns:1fr}.stopTable{font-size:.83em}}
+/* Stop trial. All traces are transient, including on the recap screen. */
+.stopPanel .stopBars .stopPick{appearance:none;display:block;background:none;margin:0;border:0;padding:0;min-width:0;min-height:0;color:inherit;font:inherit;cursor:pointer;box-shadow:none;border-radius:.26em}
+.stopPick span{display:block}
+.stopPick[aria-pressed=true],.mouse .stopPick:hover,.stopPick:focus-visible{outline:2px solid #ffbc85;outline-offset:2px}
+.stopPanel.modal{width:min(94vw,44em);gap:.69em;flex:none}
+.stopPanel .stacked{grid-template-columns:repeat(2,minmax(0,1fr));gap:.45em}
+.stopPanel>*{flex:none}
+.stopKey{display:flex;align-items:center;gap:1.75em;flex-wrap:wrap;font-size:.84em;color:#c4d4dc}
+.stopKey span::before{display:inline-block;content:"";width:1.15em;height:3px;border-radius:3px;background:#ffb373;margin-right:.56em;vertical-align:middle}
+.stopKey span:nth-child(2)::before{background:#78c8fc}
+.stopKey span:nth-child(3)::before{background:#82dfc6}
+.stopChart{display:block;width:100%;height:auto;font-family:Bahnschrift,"Microsoft YaHei UI",sans-serif;margin:-.2em auto .1em}
+.stopReview h2{font-size:clamp(16px,1.4em,26px)}
+.stopReview .stopStats>div{padding:.55em .8em}
+.stopReview .stopStats b{font-size:1.28em}
+.stopReview .stopNote{font-size:.82em;color:#b2c9d7}
+@media(max-height:730px){
+ .stopPanel.modal{padding:1em;gap:.45em}
+ .stopPanel .eyebrow{display:none}
+ .stopReview .stopChart{max-height:27vh}
+ .stopPanel .stopStats>div{padding:.5em}
+ .stopPanel .stacked button{padding-block:.54em}
+ .stopPanel .sub{line-height:1.32}
+}
+@media(max-width:630px){
+ .stopPanel .stopStats{gap:.45em;grid-template-columns:1fr 1.2fr 1fr}
+ .stopPanel .stopStats>div{padding:.45em}
+ .stopPanel .stopStats b{font-size:1.06em}
+ .stopPanel .stopKey{gap:.75em}
+ .stopPanel .stacked button{font-size:.85em}
+}
+.probePanel.modal{width:min(94vw,45em);gap:.75em;padding:clamp(14px,2.4vw,30px)}
+.probePanel>*{flex:none}
+.probeBench{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:1.1em;align-items:center;background:#0c1c25aa;border-radius:10px;padding:.85em}
+.probeMeter{text-align:center;color:#9fc8d0}
+.probeMeter svg{width:100%;max-height:32vh;display:block}
+.probeBadge{font:600 .8em Bahnschrift,"Microsoft YaHei UI";letter-spacing:.04em}
+.probeArc{stroke:#36505e;stroke-width:5;fill:none;stroke-linecap:round}
+.probeArc .probeArrow{opacity:0;stroke-width:4}
+.probeArc.lit{stroke:#ffb575}.probeArc.lit .probeArrow{opacity:1}
+.probeArc.hit{stroke:#71dfc4}
+.probeText{display:grid;gap:.83em;min-width:0;color:#bbced9;font-variant-numeric:tabular-nums}
+#probeCue{font-size:1.27em;color:#ffce91}
+.probeNumbers{display:grid;grid-template-columns:repeat(2,1fr);gap:.33em;font-size:.88em}
+.probeNumbers>div{min-width:0}
+.probeNumbers b{display:block;color:#80efdb;font:600 1.52em Bahnschrift,"Microsoft YaHei UI";margin-top:.25em}
+.probePeaks{grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid #375665;padding-top:.75em}
+.probePeaks b{color:#f5f1e5;font-size:1.2em}
+#probePrompt{min-height:2.9em;line-height:1.45;font-size:.88em}
+.probePanel .stacked{grid-template-columns:repeat(3,minmax(0,1fr));flex:none;gap:.5em}
+.probePanel .stacked button{min-width:0;padding:.67em .9em}
+@media(max-height:690px){
+ .probePanel.modal{padding:1em;gap:.48em}.probePanel .eyebrow{display:none}
+ .probeMeter svg{max-height:26vh}.probeText{gap:.5em}
+ .probeBench{padding:.6em}.probePanel .stopNote{font-size:.82em}
+}
+@media(max-width:575px){
+ .probeBench{grid-template-columns:minmax(0,1fr);gap:.6em}
+ .probeMeter svg{max-height:20vh}
+ .probeText{gap:.48em}.probePanel .stacked button{font-size:.9em;padding:.55em .4em}
+}
+.probePeaks small{display:block;color:#a9bdc8;white-space:nowrap;font-size:.8em;font-variant-numeric:tabular-nums}

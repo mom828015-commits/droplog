@@ -432,6 +432,44 @@
   a.link({...device,lx:.012,ry:-.02});await waitFor(()=>a.view()==='settings',4450);
   ok(c.leftOffsetX===12&&c.rightOffsetY===-20,'center samples persist');
   {
+   const key='pr1.offset.XInput_0',old=localStorage.getItem(key),history=localStorage.getItem('pr1.history');
+   let tick=40000000;
+   const feed=(rx,ry,n=1,dt=4000)=>{
+    while(n--){
+     tick+=dt;a.link({...device,lx:.012,ly:0,rx,ry:ry-.02,micros:tick});
+     a.frame(performance.now());
+    }
+   };
+   cmd('probe');
+   ok(q('.probePanel')&&q('#probeCue').innerText.includes('静置'),'return probe begins stationary');
+   feed(.12,.02,12);feed(.42,.06,5);
+   feed(.011,-.004,502);
+   ok(q('#probeOffset').innerText==='1.17%'&&q('#probeNoise').innerText==='0.00%','return probe separates static centre from noise');
+   ok(q('#probeCue').innerText.includes('向右'),'right direction first');
+   await shot('probeReady');
+   for(const [i,[x,y]] of [[1,0],[-1,0],[0,1],[0,-1]].entries()){
+    feed(.011+.85*x,-.004+.85*y,18);
+    ok(q('#probeCue').innerText==='松开摇杆','stable outer hold '+i);
+    feed(.011+.04*x,-.004+.04*y);
+    feed(.011-(.015+i*.01)*x,-.004-(.015+i*.01)*y);
+    feed(.011,-.004,40);
+    ok(all('.probePeaks b')[i].innerText===(1.5+i).toFixed(1)+'%','measured reverse peak '+i);
+   }
+   ok(q('#probeCue').innerText.includes('已测完')&&all('.probeArc.hit').length===4,'all four directions confirmed');
+   await shot('probeDone');
+   go(B.y);ok(all('.probePeaks small').length===4&&q('.probePeaks small').textContent.includes('1.5%'),'a retry retains a local side-by-side reference');
+   send('compact');await wait(360);
+   ok(q('.probePanel').scrollWidth<=q('.probePanel').clientWidth+1&&q('.probePanel').getBoundingClientRect().bottom<=innerHeight+1,'compact return probe fits');
+   await shot('probeMini');send('wide');await wait(380);
+   go(B.x);ok(!q('.probePeaks small')&&q('.probePanel h2').innerText.includes('左杆')&&q('#probeOffset').innerText==='—','swap stick clears private measurements');
+   go(B.y);ok(q('.probePanel h2').innerText.includes('左杆'),'retry selected stick');
+   go(B.b);ok(a.view()==='settings'&&localStorage.getItem(key)===old&&localStorage.getItem('pr1.history')===history,'diagnostic does not write centre or session results');
+   cmd('probe');a.link({...device,slot:1});a.frame(performance.now());
+   ok(a.view()==='settings'&&!q('.probePanel'),'switch device discards unfinished diagnostic');
+   a.link({...device,lx:.012,ry:-.02});a.frame(performance.now());
+  }
+
+  {
    const state=()=>JSON.parse(localStorage.getItem('pr1.offset.XInput_0')),saved=JSON.stringify(state());
    const sample=(rx=0,ry=0,lx=0,ly=0)=>{a.link({...device,lx:lx+.012,ly,rx,ry:ry-.02});a.frame(performance.now())};
    const circle=(right,n,short=.88)=>{
@@ -492,7 +530,29 @@
    ok(all('.stopBars .on').length===6&&all('.stopTable tbody tr').length===2,'report separates overshoot and short turns');
    ok(localStorage.getItem('pr1.history')===priors&&!a.g(),'stop practice cannot change scores or retain game');
    await shot('stopSummary');
-   go(B.a);ok(a.g().trial.series.results.length===0,'stop replay starts fresh');
+   go(B.x);
+   const selected=()=>all('.stopPick').findIndex(v=>v.getAttribute('aria-pressed')==='true');
+   ok(q('.stopReview')&&selected()>=0&&all('.stopChart circle').length===2,'stop trace presents release and final anchor');
+   ok(!q('.stopChart').outerHTML.match(/NaN|undefined|Infinity/)&&q('.stopReview .sub').innerText.length>5,'finite stop trace and feedback');
+   const at=selected();
+   go(B.rb);ok(selected()===(at+1)%12,'shoulder next');
+   go(B.lb);ok(selected()===at,'shoulder previous');
+   cmd('inspectStop:0');go(B.left);ok(selected()===11,'left wraps to final attempt');
+   go(B.right);ok(selected()===0,'right wraps to first attempt');
+   all('.stopPick')[1].click();
+   ok(selected()===1&&q('.stopReview h2').textContent.includes('左转 6°'),'click on second stop');
+   await shot('stopDetail');
+   send('compact');await wait(370);
+   ok(q('.stopReview').scrollWidth<=q('.stopReview').clientWidth+1&&q('.stopReview').getBoundingClientRect().bottom<=innerHeight+1,'small review fits');
+   await shot('stopMini');send('wide');await wait(380);
+   go(B.b);ok(q('.stopPanel')&&!q('.stopReview')&&all('.stopPick').length===12,'stop trace returns to same report');
+   cmd('inspectStop:1');go(B.a);
+   const fixed=a.g().trial.series;
+   ok(fixed.single===6&&fixed.results.length===0&&fixed.target===6,'practice selected angle without a new profile');
+   a.g().advance(.152,make(0));go(B.start);if(a.view()==='run')cmd('pause');
+   ok(a.view()==='settings'&&localStorage.getItem('pr1.history')===priors,'focused stop exits without history');
+   cmd('stops');go(B.a);
+   ok(a.g().trial.series.results.length===0,'stop replay starts fresh');
    go(B.start);if(a.view()==='run')cmd('pause');
    ok(a.view()==='settings','stop practice returns to the settings page');
   }

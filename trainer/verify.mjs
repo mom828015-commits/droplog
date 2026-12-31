@@ -1611,7 +1611,7 @@ test('hit feedback survives bursts and pointing around a menu cannot evict it',(
 
 test('Every control and disabled state has a concise field description without changing the profile',()=>{
  const controls=new Set(sections.flatMap(([, ,rows])=>rows.map(([name])=>name)));
- assert.equal(controls.size,179);
+ assert.equal(controls.size,180);
  const available=new Set();
  for(const alc of [0,1])for(const zoneModel of [0,1])for(const bank of [0,1])for(const optic of [0,2,7,15]){
   const c=sanitize({...defaults,optic,weapon:1,backup:7,zoneModel,useOptic:bank,standardOptic:bank,moveZone:3,triggerMode:5,responseCal:1,aspect:1});
@@ -2836,4 +2836,230 @@ test('zero-dead-zone motion still rotates the camera while the stop detector ign
  durationPlay(g,.11,aim);assert.equal(g.trial.series.results.length,1);assert.equal(g.trial.series.key,g.optic);
  durationPlay(g,1,make(defaults));assert.ok(g.trial.series.blocked);
  g.startTrial(1);assert.equal(g.trial.series.results.length,0);
+});
+
+// 2.10.0. Direct synthetic input for the local simulation only.
+import {stopOutlier,stopReadout} from './simulation.js';
+test('combined strafe and camera turn follow the analytic rotating velocity solution',()=>{
+ // v' = k(U exp(i wt) - v). Check position and velocity independently.
+ for(const hz of [30,59.94,144,360])for(const sign of [-1,1])for(const forward of [0,.51]){
+  const c={...defaults,drill:2,duration:3,targetComp:0};
+  const g=new Drill(c),u=make(c,{source:'XInput',lx:.67,ly:forward,rx:sign*.74});
+  const t=.674,k=25,w=turnRate(g.c,u.st,0,0).x*rad;
+  const x=u.move.x*5.36,z=-u.move.y*5.36,a=Math.cos(w*t)-Math.exp(-k*t),b=Math.sin(w*t);
+  const p=k*(k*a+w*b)/(k*k+w*w),q=k*(k*b-w*a)/(k*k+w*w);
+  const vx=p*x-q*z,vz=p*z+q*x;
+  const px=(x*Math.sin(w*t)-z*(1-Math.cos(w*t)))/w-vx/k,pz=(z*Math.sin(w*t)+x*(1-Math.cos(w*t)))/w-vz/k;
+  durationPlay(g,t,u,hz);
+  close(g.mx,px,.000002);close(g.mz,pz,.000002);
+  close(g.vx,vx,.000002);close(g.vz,vz,.000002);
+ }
+});
+test('diagonal movement during repeated ADS transitions has the same endpoint across render schedules',()=>{
+ for(const optic of [0,1,3])for(const d of [-1,1]){
+  const c=ref42(optic,5);Object.assign(c,{targetComp:0,drill:2,duration:3});
+  const run=hz=>{
+   const g=new Drill(c);
+   for(const [t,l,r,z] of [[.134,.8,-1,0],[.312,-1,.65,1],[.172,1,-1,0],[.143,-.9,.74,1],[.157,.61,-.52,0]]){
+    durationPlay(g,t,make(g.c,{lx:d*l,ly:.19,rx:d*r,buttons:z?B.lt:0,source:'XInput'}),hz);
+   }
+   return g;
+  };
+  const ref=run(4000);
+  for(const hz of [30,60,120,144,165,275,360]){
+   const g=run(hz);close(g.mx,ref.mx,.0001);close(g.mz,ref.mz,.0001);
+   close(g.vx,ref.vx,.0001);close(g.vz,ref.vz,.0001);close(g.yaw,ref.yaw,1e-5);
+  }
+ }
+});
+test('double-stick contact at three metres resolves turns without a stale gate or positional lock',()=>{
+ const c=ref42(0,0);Object.assign(c,{drill:2,duration:3,distance:7,targetComp:1});
+ for(const ads of [false,true])for(const side of [-1,1]){
+  const run=hz=>{
+   const g=new Drill(c);
+   assert.equal(g.base,3);
+   for(const [t,l,r] of [[.12,-1,.2],[.185,1,-.28],[.142,-.93,.36],[.164,1,-.41],[.131,-1,.30],[.115,.52,-.17]]){
+    durationPlay(g,t,make(c,{lx:side*l,rx:side*r,buttons:ads?B.lt:0,source:'XInput'}),hz);
+    assert.ok(g.contact&&!g.contact.sampleZoom&&Number.isFinite(g.contact.omega));
+   }
+   const y=g.yaw;
+   durationPlay(g,.075,make(c,{lx:side,source:'XInput'}),hz);
+   close(g.yaw,y,1e-8);
+   return y*deg;
+  };
+  const ref=run(5000);
+  for(const hz of [30,60,120,144,165,240,360])close(run(hz),ref,.012);
+ }
+});
+test('holding ADS across draw, reload and melee waits for the entire action',()=>{
+ for(const hz of [30,60,144,240,360])for(const which of ['swap','reload','melee']){
+  const g=new Drill({...defaults,duration:3,targetComp:0,drill:2});
+  const aim=make(g.c,{source:'XInput',buttons:B.lt});
+  durationPlay(g,.25,aim,hz);
+  if(which==='swap')g.swap();
+  else if(which==='reload'){g.rounds[g.gun]--;g.startReload()}
+  else g.melee(make(g.c));
+  const t=g.swapping||g.reload||g.meleeTime;assert.ok(t>.1);
+  durationPlay(g,t,aim,hz);close(g.zoom,0,1e-9);
+  assert.equal(g.swapping+g.reload+g.meleeTime,0);
+  g.advance(.002,aim);close(g.zoom,.002/g.weapon.zoom,1e-8);
+ }
+});
+test('movement keeps the original timing option and cannot cross physical course bounds',()=>{
+ for(const flag of [0,1]){
+  const g=new Drill({...defaults,turnModel:flag,duration:3,drill:2,distance:7});
+  for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   durationPlay(g,4,make(g.c,{lx:x,ly:y}),75);
+   assert.ok(g.mx>=-7.7&&g.mx<=7.7&&g.mz>=-1.55&&g.mz<=5.95);
+   if(x){close(g.mx,7.7*x);close(g.vx,0)}else close(g.vz,0);
+  }
+ }
+});
+test('release diagnostic separates saved offset from noise without changing calibration',()=>{
+ const c={...defaults,leftOffsetX:10,rightOffsetX:40,rightOffsetY:-20},before=JSON.stringify(c);
+ for(const right of [false,true]){
+  const a=new pad.ReturnProbe(c,right);
+  for(let i=0;i<1000;i++)a.sample((right?.052:.022)+(i%2?.003:-.003),right?-.02:0,.002);
+  close(a.offset,.012,1e-9);close(a.noise,.003,1e-9);assert.equal(a.phase,'ready');
+ }
+ assert.equal(JSON.stringify(c),before);
+});
+test('short flicks and motion gaps cannot arm or fake a release reading',()=>{
+ const p=new pad.ReturnProbe(defaults);
+ for(let n=0;n<450;n++)p.sample(.02,0,.004);
+ p.sample(.14,.04,.004);assert.equal(p.span,0);
+ for(let n=0;n<500;n++)p.sample(.01,0,.004);
+ p.sample(.95,0,.02);p.sample(.01,0,.02);assert.equal(p.phase,'ready');
+ p.sample(.95,0,.061);assert.equal(p.phase,'ready');p.sample(.95,0,.061);assert.equal(p.phase,'held');
+ p.sample(.01,0,.201);assert.equal(p.turns.length,0);assert.equal(p.phase,'ready');
+ p.sample(.95,0,.004);p.sample(.95,0,.061);p.sample(-.80,0,.005);assert.equal(p.phase,'ready');
+ p.sample(.95,0,.004);p.sample(.95,0,.061);p.sample(.03,0,.01);p.sample(.11,.65,.01);assert.equal(p.phase,'ready');
+ p.sample(1,0,.004);p.sample(1,0,.061);p.sample(.01,0,.02);p.sample(.01,0,.065);p.sample(.01,0,.065);
+ assert.equal(p.phase,'ready');assert.equal(p.turns.length,0);
+});
+test('native release samples keep a brief reverse peak between repaints, including a clock wrap',()=>{
+ const p=new pad.ReturnProbe(defaults),o=0xffe1f200;
+ let index=0;
+ const item=(rx=0,ry=0)=>({source:'XInput',micros:(o+index++*2000)>>>0,rx,ry});
+ const start=item();p.feed(start,[],0);
+ for(let i=0;i<100;i++){const a=Array.from({length:10},()=>item());p.feed(a.at(-1),a,1);p.feed(a.at(-1),[],1)}
+ assert.equal(p.count,1000);assert.equal(p.phase,'ready');
+ for(const [x,y]of [[1,0],[-1,0],[0,1],[0,-1]]){
+  for(let i=0;i<35;i++)p.feed(item(.9*x,.9*y),[],0);
+  const batch=[item(.06*x,.06*y),item(-.082*x,-.082*y),item()];
+  p.feed(batch[2],batch,0);
+  for(let i=0;i<50;i++)p.feed(item(),[],0);
+  close(p.turns.at(-1).peak,.082);assert.equal(p.turns.at(-1).count,51);
+ }
+ assert.equal(p.phase,'done');assert.equal(p.turns.length,4);
+});
+test('USB fallback measures from visible frames and cannot double-count duplicate observations',()=>{
+ const p=new pad.ReturnProbe(defaults,false),frame={source:'USB',lx:.03,ly:.01};
+ for(let i=0;i<121;i++){p.feed(frame,[],i*1000/60);p.feed(frame,[],i*1000/60)}
+ assert.equal(p.phase,'ready');assert.equal(p.count,120);close(p.offset,Math.hypot(.03,.01),1e-8);
+});
+test('a focused stop set alternates sides, retains the chosen angle and omits live fire',()=>{
+ for(const [i,group] of stopGroups.entries()){
+  for(const angle of group.angles){
+   const g=new Drill(defaults);g.startTrial(i,angle);
+   const s=g.trial.series;
+   assert.equal(s.single,angle);
+   for(let n=0;n<12;n++){
+    durationPlay(g,.78,make(g.c),60);
+    assert.equal(s.target,angle);
+    durationPlay(g,.1,make(g.c,{rx:.33*s.dir,buttons:B.rt}),144);
+    durationPlay(g,.101,make(g.c),144);
+   }
+   assert.equal(s.results.filter(v=>v.dir<0).length,6);
+   assert.equal(g.stats.shots,0);assert.equal(g.helpTime,0);
+  }
+  assert.equal(new StopSeries(i,777).single,0);
+ }
+});
+test('review trace is bounded and retains release and 100 ms anchors even on long holds',()=>{
+ for(const t of [.001,.346,1.985,1.99,2,4.021,129.03]){
+  const s=new StopSeries();
+  const step=(r,speed,dt)=>s.step({r:Math.abs(r),x:r},speed,dt,false,-1,0);
+  step(0,0,.13);
+  for(let left=t;left>1e-8;left-=.003)step(.4,96,Math.min(left,.003));
+  step(0,0,.003);step(-.2,-38,.035);step(0,0,.064);
+  const v=s.results[0],a=v.trace;
+  assert.ok(a.length<=3*255&&a.length>=9&&a.length%3===0&&a.every(Number.isFinite));
+  for(let i=3;i<a.length;i+=3)assert.ok(a[i]>a[i-3]);
+  close(a[0],0);close(a.at(-3),t+.1,1e-6);close(a.at(-2),v.angle);
+  assert.ok(a.some((x,i)=>i%3===0&&Math.abs(x-t)<1e-7&&Math.abs(a[i+1]-v.release)<1e-6));
+  close(v.drift,1.33);
+ }
+});
+test('a mixed-lens retry discards its incomplete graph, not prior attempts',()=>{
+ const s=new StopSeries(),step=(r,t,zoom=-1,change=false)=>s.step({r:Math.abs(r),x:r},r*120,t,change,zoom,0);
+ step(0,.13);step(.5,.05);step(0,.1);step(0,.67);
+ const v=s.results[0];assert.ok(v.trace.length);step(-.4,.093);step(0,.01,1,true);
+ assert.equal(s.trace,null);assert.equal(s.results.length,1);assert.ok(s.blocked);
+ step(0,.2);step(-.4,.1);step(0,.101);assert.equal(s.results.length,2);
+ close(s.results[1].trace.at(-3),.2);assert.equal(s.results[0],v);
+});
+test('stop review compares tolerance-normalized misses and distinguishes late displacement',()=>{
+ assert.equal(stopOutlier([{target:90,error:5.4},{target:3,error:-1.1},{target:180,error:-7.3}]),1);
+ const v={target:3,release:3,angle:3.56,ok:false,error:.56,over:.14};
+ assert.match(stopReadout(v),/回中/);
+ assert.match(stopReadout({...v,release:3.56}),/越线/);
+ assert.match(stopReadout({...v,release:4,angle:3,ok:true,error:0}),/回中/);
+ assert.match(stopReadout({...v,release:2,angle:2.3,error:-.7}),/稍晚/);
+});
+
+test('native centre calibration rejects a hidden tap inside an otherwise quiet repaint',()=>{
+ const a=new pad.CenterWindow(),s={...blank(),source:'XInput',slot:0,ry:-.02,lx:.01};
+ for(let n=0;n<=100;n++){
+  const batch=Array.from({length:10},(_,j)=>({...s,rx:n===16&&j===4?.085:0,micros:(n*10+j)*2000}));
+  a.feed(batch.at(-1),batch,0);
+ }
+ assert.equal(a.count,1010);assert.equal(a.result(),null);
+});
+test('centre calibration measures elapsed time across 32 bit wrap and variable native polling',()=>{
+ const a=new pad.CenterWindow(),s={...blank(),source:'XInput',lx:.032,ry:-.02};
+ let us=0;
+ while(us<=2000000){
+  const v={...s,rx:.004+us/100000000,micros:(0xfffe3765+us)>>>0};
+  a.feed(v,[],0);a.feed(v,[],0);us+=us<1000000?2000:8000;
+ }
+ assert.equal(a.count,626);assert.deepEqual(a.result(),[32,0,14,-20]);
+ assert.equal(a.elapsed,2000000);
+});
+test('centre calibration refuses stale input, extended gaps, invalid values and cross-source samples',()=>{
+ const a=new pad.CenterWindow(),v={...blank(),source:'USB',lx:.0345,ly:.018,rx:-.0345,ry:-.0002};
+ for(let n=0;n<=120;n++)a.feed(v,[{rx:1}],n*1000/60);
+ assert.deepEqual(a.result(),[35,18,-35,0]);
+ a.feed(v,[],2312);assert.equal(a.result(),null);
+ for(const rx of [NaN,Infinity,.16]){
+  const b=new pad.CenterWindow();b.feed({...v,rx},[],1);assert.equal(b.failure,'moved');
+ }
+ const c=new pad.CenterWindow();
+ for(let n=0;n<1024;n++)c.feed({...v,source:'XInput',micros:1000},[],n*4);
+ assert.equal(c.count,1);assert.equal(c.result(),null);
+});
+
+test('diagnostics detect an overwritten packet even when the time gap fits under 80 ms',()=>{
+ const {input,add}=ring(),c={...defaults,device:1};
+ add();input.read(c);for(let n=0;n<32;n++)add();
+ input.read(c);assert.equal(input.lost,false);
+ add({rx:24000});for(let n=0;n<32;n++)add();
+ const state=input.read(c);assert.equal(input.lost,true);assert.equal(state.rx,0);
+ const a=new pad.CenterWindow(),p=new pad.ReturnProbe(c);
+ for(let i=0;i<520;i++)p.sample(0,0,.004);
+ p.sample(.85,0,.01);p.sample(.85,0,.061);assert.equal(p.phase,'held');
+ for(const d of [a,p])d.feed(state,input.batch,0,input.lost);
+ assert.equal(a.failure,'gap');assert.equal(p.phase,'ready');assert.ok(p.interrupted);
+ assert.equal(p.turns.length,0);
+ add();input.read(c);assert.equal(input.lost,false);
+ add({slot:-1});add();input.read(c);assert.equal(input.lost,true);
+});
+test('elapsed hold starts at first aligned observation, not a previous low-rate frame',()=>{
+ for(const dt of [.002,.004,.016,.033,.061,.078]){
+  const p=new pad.ReturnProbe(defaults);
+  for(let i=0;i<500;i++)p.sample(0,0,.004);
+  p.sample(.9,0,dt);assert.equal(p.phase,'ready');
+  p.sample(0,0,.002);p.sample(.9,0,dt);p.sample(.9,0,.059);
+  assert.equal(p.phase,'ready');p.sample(.9,0,.001);assert.equal(p.phase,'held');
+ }
 });

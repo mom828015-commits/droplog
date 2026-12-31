@@ -286,6 +286,138 @@ export function gateProfile(value,c){
  }
  return out.right||out.left?out:null;
 }
+// Integrate each observed controller interval exactly once. A stale native
+// reading cannot count as another sample. Keep only moments and extrema,
+// not a variable-sized list of physical controller observations.
+export class CenterWindow{
+ constructor(){
+  this.previous=null;this.clock=null;this.count=this.elapsed=0;this.failure='';
+  this.min=[1,1,1,1];this.max=[-1,-1,-1,-1];this.sum=[0,0,0,0];
+ }
+ add(raw,clock){
+  if(this.failure)return;
+  const span=this.clock===null?0:(clock-this.clock)>>>0;
+  if(this.clock!==null&&(!span||span>0x80000000))return;
+  if(span>100000){this.failure='gap';return}
+  const sample=[raw.lx,raw.ly,raw.rx,raw.ry];
+  for(let i=0;i<4;i++){
+   const v=sample[i];
+   if(!Number.isFinite(v)||Math.abs(v)>.15){this.failure='moved';return}
+   this.min[i]=Math.min(this.min[i],v);this.max[i]=Math.max(this.max[i],v);
+   if(span)this.sum[i]+=(v+this.previous[i])*.5*span;
+  }
+  this.previous=sample;this.count++;this.elapsed+=span;this.clock=clock;
+ }
+ feed(state,batch,stamp,lost=false){
+  if(lost){this.failure='gap';return}
+  if(state.source==='XInput'){
+   for(const next of batch)this.add(next,next.micros>>>0);
+   this.add(state,state.micros>>>0);
+  }else this.add(state,Math.round(stamp*1000)>>>0);
+ }
+ result(){
+  if(this.failure||this.elapsed<1850000||this.count<24)return null;
+  const avg=this.sum.map(v=>v/this.elapsed);
+  if(avg.some((v,i)=>this.max[i]-v>.04||v-this.min[i]>.04))return null;
+  // Keep half-step ties symmetric even after summing irregular intervals.
+  return avg.map(v=>Math.sign(v)*Math.round(Math.abs(v)*1000+1e-10)||0);
+ }
+}
+
+
+// One diagnostic session, owned by the visible controller window. No
+// smoothing, calibration writes, simulated input or device access here.
+// dt is time between observed samples, not a claim about USB polling.
+export const returnDirections=['右','左','上','下'];
+export class ReturnProbe{
+ constructor(c,right=true){
+  this.right=right;this.center=offsetKey(c,right).map(v=>v*.001);
+  this.clock=null;this.x=this.y=0;this.phase='still';this.turns=[];
+  this.resetBaseline();
+ }
+ resetBaseline(){
+  this.meanX=this.meanY=this.energy=this.span=this.count=0;
+  this.interrupted=false;
+ }
+ resetTurn(){
+  this.phase='ready';this.arm=0;this.pressing=false;this.rebound=0;
+  this.tail=this.post=this.samples=this.gap=0;
+ }
+ feed(raw,batch,stamp,lost=false){
+  if(this.phase==='done')return;
+  if(lost){
+   this.clock=null;
+   if(this.phase==='still')this.resetBaseline();else this.resetTurn();
+   this.interrupted=true;return;
+  }
+  if(raw.source==='XInput'&&batch?.length){
+   for(const p of batch)this.next(p,p.micros>>>0);
+  }else this.next(raw,raw.source==='XInput'?raw.micros>>>0:Math.round(stamp*1000)>>>0);
+ }
+ next(raw,us){
+  if(this.clock==null){this.clock=us;return}
+  const delta=(us-this.clock)>>>0;
+  // Duplicate display refreshes are not additional hardware readings.
+  if(!delta||delta>0x80000000)return;
+  this.clock=us;
+  this.sample(this.right?raw.rx:raw.lx,this.right?raw.ry:raw.ly,delta*.000001);
+ }
+ sample(x,y,dt){
+  if(this.phase==='done'||!(dt>0))return;
+  if(!Number.isFinite(x+y+dt)||dt>.080){
+   if(this.phase==='still')this.resetBaseline();
+   else this.resetTurn();
+   this.interrupted=true;return;
+  }
+  if(this.phase==='still'){
+   this.x=x;this.y=y;
+   if(Math.max(Math.abs(x),Math.abs(y))>.15||this.count>0&&Math.hypot(x-this.meanX,y-this.meanY)>.045){
+    this.resetBaseline();this.interrupted=true;return;
+   }
+   // Weighted Welford estimate. Repeated display frames cannot inflate
+   // the sample count. Static bias and motion around that bias are distinct.
+   const time=Math.min(dt,2-this.span),dx=x-this.meanX,dy=y-this.meanY;
+   this.count++;this.span+=time;
+   this.meanX+=dx*time/this.span;this.meanY+=dy*time/this.span;
+   this.energy+=time*(dx*(x-this.meanX)+dy*(y-this.meanY));
+   if(this.span<2-1e-9)return;
+   this.noise=Math.sqrt(Math.max(0,this.energy/this.span));
+   this.offset=Math.hypot(this.meanX-this.center[0],this.meanY-this.center[1]);
+   this.resetTurn();this.interrupted=false;
+   return;
+  }
+  const n=this.turns.length,dx=this.x=x-this.meanX,dy=this.y=y-this.meanY;
+  const along=(n<2?dx:dy)*(n%2?-1:1),across=Math.abs(n<2?dy:dx);
+  if(this.phase==='ready'){
+   const aligned=along>=.70&&across<=.24;
+   // The first high reading marks the start, not the end, of the hold.
+   this.arm=aligned&&this.pressing?this.arm+dt:0;this.pressing=aligned;
+   if(this.arm>=.060-1e-9){this.phase='held';this.interrupted=false}
+   return;
+  }
+  if(across>.29||along<-.55||this.phase==='tail'&&along>.45){
+   this.resetTurn();this.interrupted=true;return;
+  }
+  if(this.phase==='held'){
+   if(along>.10)return;
+   this.phase='tail';this.post=0;
+  }else this.post+=dt;
+  this.gap=Math.max(this.gap,dt);
+  if(this.post<=.100+1e-9){
+   this.rebound=Math.max(this.rebound,-along);
+   this.tail=Math.hypot(dx,dy);this.samples++;
+  }
+  if(this.post<.100-1e-9)return;
+  if(this.samples<3){
+   this.resetTurn();this.interrupted=true;return;
+  }
+  this.turns.push({peak:this.rebound,tail:this.tail,count:this.samples,gap:this.gap});
+  this.resetTurn();
+  if(this.turns.length===returnDirections.length)this.phase='done';
+ }
+}
+
+
 // Measure two separate rim visits to every direction. Repeated polls do
 // not count as another visit. Let the user pause or reverse at any time.
 export class GateSweep{
@@ -602,28 +734,32 @@ export function mapExtra(p,guard){
 
 const normal=n=>n<0?n/32768:n/32767;
 export class Input {
- constructor(){this.view=null;this.prev=blank();this.serial=0;this.step=0;this.changed=false;this.batch=[]}
+ constructor(){this.view=null;this.prev=blank();this.serial=0;this.step=0;this.changed=false;this.batch=[];this.lost=false}
  setBuffer(array){if(array?.byteLength>=1312)this.view=new DataView(array)}
  readRing(c){
   const v=this.view;
   if(!v)return null;
   const current=v.getInt32(0,true);
+  // A diagnostic must never interpret an overwritten part of the ring as
+  // a still stick. Gameplay can continue using the most recent samples.
+  if(this.serial&&(current<this.serial||current-this.serial>32))this.lost=true;
   if(!current)return null;
   const begin=Math.max(1,current-31,current<this.serial?current:this.serial+1);
   let accumulated=0,last=this.prev,p;
   for(let n=Math.min(begin,current);n<=current;n++){
    const off=32+40*(n&31);
-   if(v.getInt32(off,true)!==n)continue;
+   if(v.getInt32(off,true)!==n){this.lost=true;continue}
    const slot=v.getInt32(off+4,true);
    p=blank();p.slot=slot;p.source=slot>=0?'XInput':'';
    p.buttons=v.getUint16(off+12,true);p.lt=v.getUint8(off+16)/255;p.rt=v.getUint8(off+17)/255;
    p.lx=normal(v.getInt16(off+20,true));p.ly=normal(v.getInt16(off+22,true));
    p.rx=normal(v.getInt16(off+24,true));p.ry=normal(v.getInt16(off+26,true));
    p.micros=v.getUint32(off+28,true);p.mask=v.getInt32(off+32,true);
-   if(v.getInt32(off,true)!==n){p=null;break}
+   if(v.getInt32(off,true)!==n){this.lost=true;p=null;break}
    addTriggers(p,c);
    if(n>this.serial&&(!p.source||p.slot!==last.slot||p.source!==last.source)){
     // A second device can be selected between two repaints.
+    if(this.serial)this.lost=true;
     this.batch.length=0;this.step=0;accumulated=0;
    }
    if(n>this.serial&&p.source&&p.slot===last.slot&&p.source===last.source){
@@ -645,6 +781,7 @@ export class Input {
  }
  read(c){
   this.batch.length=0;
+  this.lost=false;
   const old=this.prev;
   let p=c.device===5?null:this.readRing(c);
   if(!p?.source&&(c.device===0||c.device===5)){

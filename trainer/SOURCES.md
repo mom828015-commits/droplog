@@ -1,6 +1,14 @@
-# 脉场 2.9.0 的数据与素材
+# 脉场 2.10.0 的数据与素材
 
 资料核对至 2026 年 12 月 31 日（北京时间）。数值随版本固定，平衡调整以游戏公告和实际靶场为准。练习不需要联网。
+
+## 2.10.0　双杆跟枪、急停复盘与回中检测
+
+- 双杆轨迹按视角旋转和开镜进度在每个逻辑步内积分。近距离按玩家与靶子的相对方位和速度估计经过各补偿区的时间。补偿系数、区域形状和满效阈值仍是本训练器的近似参数。换弹、切枪、近战占用的时段不推进开镜。
+- 复盘从第一次明显输入开始采样，保留松杆与回中后 100 毫秒两个时间点。每杆限长，长推杆时抽稀图形，计分使用原始计算结果。观察有无反向输入时，结合回中检测判断。
+- 回中检测和校准只使用前台控制器读数。参考 [Microsoft XInput](https://learn.microsoft.com/en-us/windows/win32/xinput/getting-started-with-xinput) 和 [Gamepad API](https://www.w3.org/TR/gamepad/)。原生输入检查帧间样本和计时连续性。浏览器手柄接口只能看到页面实际读取的帧。采样间隔不能用来推断手柄硬件轮询率。
+- 四向检测以本次静置均值为基准。沿指定方向至少推到 70%，连续保持 60 毫秒。回程降至 10% 以内或越过中心时开始计时，记录随后 100 毫秒内的最大反向行程。间隔超过 80 毫秒、缓存覆盖或观测不足时重测。以上均为工具的检测规则。
+- 同一种子、相同摇杆序列，组合 4 套设置、4 个距离、2 条路线、左右两向、腰射与开镜，分别按 30、59.94、120、144、165、240、360 Hz 及一组不等间隔运行。1,024 个结果分别与各版自身 4,000 Hz 数值参考对照。靶心相对准星的终点角度偏差均值由 0.02505° 降至 0.00063°。该检查只衡量模拟步长造成的误差。没有测量游戏内的实际角速度、手柄延迟或硬件精度。
 
 ## 2.9.0　摇杆行程、变倍和移动靶
 
@@ -25,7 +33,7 @@
 - 检视页使用训练器的实时模型。斜侧、左、右、上、前、后六个视角为正交投影。第一人称使用透视投影，按当前配置显示腰射与瞄准。外观自动取景，不能据图比较武器实际尺寸。
 - `anatomy.js` 的 26 个关节点和 19 个胶囊体同时供命中测试与检视页使用。四套外观共用判定。头部为橙色，躯干与手臂为青色，腿部为蓝紫色。检视图不含弹丸半径、散布和运动外推，仅代表训练器的判定范围。
 - 用提供的靶场录像核对 R-99 的后盖与 1 倍瞄准窗、哈沃克机瞄及弹药窗的高度、2–4 倍镜的框径和长弓上导轨的走向。镜框以 4∶3 拉伸后的画面为参考。未拍到的部分自行设计。取景变化不参与右摇杆转速、弹道和目标补偿计算。
-- [多角度图册](https://github.com/mom828015-commits/droplog/tree/v5.4.16/docs/atlas)由本地训练模型渲染，检视功能离线可用。图册不含原始录像、第三方图片、游戏文件或账号资料。
+- [多角度图册](https://github.com/mom828015-commits/droplog/tree/v5.4.17/docs/atlas)由本地训练模型渲染，检视功能离线可用。图册不含原始录像、第三方图片、游戏文件或账号资料。
 - 对照资料可查看 [Ryan Lastimosa 的 R-99](https://brockhaurd.artstation.com/projects/1nX1wX)、[Dallas Doan 的作品展示](https://dallasdoan.artstation.com/projects/xJ4n4W)、[Mirco Bürger 的哈沃克](https://mircobrg.artstation.com/projects/GXWkV4)、[Stevo Chang 的长弓概念稿](https://stevochang.artstation.com/projects/oAPw9L)和[靶场设计展示](https://www.artstation.com/artwork/Xgdx9L)。这些作品各有版本和造型差异，只作参考链接。
 - 关节动作、机体布局和动态持枪的参考资料包括 [Quaternius 的动作库](https://quaternius.com/packs/universalanimationlibrary.html)、[Atlas 机器人](https://bostondynamics.com/products/atlas)、[程序化第一人称动作](https://www.devunallocated.com/projects/project-killhouse/procedural-weapon-animations)。未打包上述作品的网格、贴图、绑定和动画文件。
 
