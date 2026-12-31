@@ -50,7 +50,7 @@ if($Check){
 $extra+='/resource:..\repository.txt,repository'
 if($WithTrainer -and !$Check){
  $practice=Get-Item -LiteralPath '..\PulseRange.exe'
- if(($practice.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $practice.Length -gt 10485760 -or [Reflection.AssemblyName]::GetAssemblyName($practice.FullName).Name -cne 'PulseRange' -or $practice.VersionInfo.ProductVersion -cne '2.11.0'){throw 'Build the matching PulseRange first.'}
+ if(($practice.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $practice.Length -gt 10485760 -or [Reflection.AssemblyName]::GetAssemblyName($practice.FullName).Name -cne 'PulseRange' -or $practice.VersionInfo.ProductVersion -cne '2.12.0'){throw 'Build the matching PulseRange first.'}
  [IO.File]::WriteAllText((Join-Path $PSScriptRoot '..\practice.sha256'),(Get-FileHash -LiteralPath $practice.FullName -Algorithm SHA256).Hash,[Text.Encoding]::ASCII)
  $extra+='/resource:..\practice.sha256,practiceDigest'
 }

@@ -30,6 +30,8 @@ export function blocked(x,y,z,tx,ty,tz){
  return true;
 }
 export const sets=['入门','稳定','进阶','高速','极限'];
+// Calibrated for this comparison only. Never inserted into the user's slots.
+export const VIDEO_WIDTH=230;
 export const labNames=['近身 · 标准 2–1','近身 · ALC 50 / 30','视频 · 标准 1–2','视频 · ALC 50 / 50','当前手感','同速 ALC'];
 export const unitSeconds=45;
 export const attemptLimit=96;
@@ -42,7 +44,7 @@ export function practiceRun(config,id,level=0,raw=false,seed=1731){
  if(trial){
   Object.assign(c,{assistGuide:2,stickGuide:1});
   if(index<=3){
-   Object.assign(c,{zoneModel:1,targetComp:1,zoneNear:10,assistHip:1,assistHighHip:1,compStyle:0,assist:30,adhere:30,fullSpeed:27,bubble:100,body:0,baseCurve:0,baseDead:0,scale:100,vertical:100,moveZone:0,moveDead:12,alc:index%2,cutoffScale:100,standardOptic:0,useOptic:0,responseCal:0,
+   Object.assign(c,{zoneModel:1,targetComp:1,zoneNear:10,assistHip:1,assistHighHip:1,compStyle:0,assist:30,adhere:30,fullSpeed:27,bubble:100,body:0,alcWidth:index===3?VIDEO_WIDTH:100,baseCurve:0,baseDead:0,scale:100,vertical:100,moveZone:0,moveDead:12,alc:index%2,cutoffScale:100,standardOptic:0,useOptic:0,responseCal:0,
     look:index<2?2:1,zoom:index<2?1:2,dead:0,outer:2,expo:0,yaw:50,pitch:index===1?30:50,extra:250,extraY:250,ramp:0,delay:0,hipReach:33});
    if(index===1){c.extra=0;c.extraY=0}
   }

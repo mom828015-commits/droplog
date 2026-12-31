@@ -80,7 +80,7 @@ export function findContact(g){
   const omega=lateral/d;
   const radial=(x*relX+z*relDepth)/d;
   const vomega=(verticalSpeed*d-(b.center-g.eye)*radial)/(d*d+(b.center-g.eye)**2);
-  const candidate={b,d,x,z,side,signedY,ax:axTarget,ay,err,on,omega,vomega,relativeSpeed,env};
+  const candidate={b,d,x,z,side,signedY,ax:axTarget,ay,err,on,omega,vomega,relativeSpeed,verticalSpeed,env};
   if(focus)g.lesson.focusContact=candidate;
   if(g.lesson?.hidden){env.fade=0;candidate.on=false}
   if(level<low){best=candidate;low=level}
@@ -126,55 +126,69 @@ export function assistStep(g,u,ct,dt,baseRate=null){
 export const zones=Object.freeze({blueX:3.55,blueY:1.87,goldX:2.17,goldY:1.23});
 const hipCut=[20,30,50,55,60,60,60,-1],adsCut=[20,20,30,35,50,-1,-1,-1];
 export function cutoff(c,zoom=0,tier=c.standardOptic?c['s'+scopeIndex[c.optic]]:c.zoom){
- if(c.alc)return -1;
+ if(c.alc||c.benchWhole===true)return -1;
  const hip=hipCut[c.look-1],ads=adsCut[tier-1];
  const base=hip<0||ads<0?(zoom<.5?hip:ads):mix(hip,ads,zoom);
  return base>0?base*c.cutoffScale*.01:-1;
 }
+// The optional ALC comparison widens only the horizontal hip response.
+// Keep B nested in A, keep D and vertical radii fixed. A fully raised
+// sight always uses the stored ADS geometry, even with an ALC sample.
+export const brakeWidth=(c,zoom)=>c.alc&&c.zoneModel?mix((c.alcWidth??100)*.01,1,zoom):1;
+export const amberWidth=width=>Math.max(zones.goldX,width*1.15);
 const inside=(x,y)=>band((1-x*x-y*y)/.13);
 // x and y point from the reticle towards the body. An object travelling
 // right keeps the brake on its right half. The same applies in reverse.
-export function zoneWeights(side,up,travel,gate,out={}){
- const {blueX,blueY,goldX,goldY}=zones;
+export function zoneWeights(side,up,travel,gate,out={},width=1){
+ const {blueX,blueY,goldY}=zones;
+ const goldX=amberWidth(width);
  out.blue=inside(side/blueX,up/blueY);
  out.gold=inside(side/goldX,up/goldY);
  out.direction=gate>0&&Math.abs(travel)>=gate?Math.sign(travel):0;
- out.brake=inside(side,up)*(out.direction?band(.5-side*out.direction/.075):1);
+ out.brake=inside(side/width,up)*(out.direction?band(.5-side*out.direction/.075):1);
  return out;
+}
+// The coefficient is referenced to each manual axis before the common
+// brake. The stationary share is a training assumption. Changing direction
+// never reuses an earlier velocity or injects a new source of rotation.
+export function inwardShare(speed,fullSpeed){
+ return .60+.40*speedGain(Math.abs(speed),fullSpeed);
+}
+function axisGain(rate,offset,speed,limit,fullSpeed){
+ if(rate*offset<=0)return 0;
+ return limit*inwardShare(speed,fullSpeed)*band(Math.abs(offset)/.04);
 }
 function zoneStep(g,u,ct,dt,baseRate){
  const c=g.c,s=u.st,env=ct?.env;
  const live=!!(u.hasPad&&!u.pointer&&c.targetComp&&ct&&!ct.b.plate&&g.meleeTime<=0&&!g.lesson?.hidden);
- const w=live?(ct.sampleFade??env.fade)*band((Math.max(s.r,u.move.r)-.03)/.03):0;
+ const fade=live?(ct.sampleFade??env.fade):0;
+ const w=fade*band((Math.max(s.r,u.move.r)-.03)/.03);
  const gate=cutoff(c,ct?.sampleZoom??g.zoom,env?.tier);
- const angular=ct?ct.omega*deg:0,vertical=ct?ct.vomega*deg:0;
- const z=zoneWeights(ct?.side??999,ct?.signedY??999,angular,gate,g.zones||(g.zones={}));
+ const angular=ct?ct.omega*deg:0;
+ const z=zoneWeights(ct?.side??999,ct?.signedY??999,angular,gate,g.zones||(g.zones={}),brakeWidth(c,ct?.sampleZoom??g.zoom));
  // Only manual turn input can get faster. No position correction, replayed
  // motion, target lock or stored acceleration on the way through the ring.
  const blue=z.blue*w,brake=z.brake*w*c.assist*.01;
  const hold=blue>.005,friction=1-brake;
  const speed=ct?.relativeSpeed||0;
- let x=0,y=0,boost=0;
- if(w>0&&z.gold>0&&c.adhere&&s.r>0){
+ // A moving left stick must not amplify an idle look stick. Use physical
+ // travel for intent, independent of response curve and the manual speed.
+ const intent=band((s.r-.03)/.03);
+ const horizontal=ct?Math.abs(ct.omega*(ct.sampleDistance??ct.d)):0;
+ const lift=Math.abs(ct?.verticalSpeed??0);
+ z.horizontal=horizontal;z.lift=lift;z.manual=intent;
+ z.gainX=0;z.gainY=0;
+ let x=0,y=0;
+ if(w>0&&z.gold>0&&c.adhere&&intent>0){
   const r=baseRate||turnRate(c,s,g.manualZoom??g.lens.response(g.zoom),0,0,0,0,c.turnModel?g.lens.sample:g.lens.active);
-  // The scoring mark (ct.ay) is higher than the amber zone centre.
-  // Use the same signed offset for both eligibility and inward motion.
-  const verticalOffset=ct.signedY;
-  const intoX=r.x*ct.side>0,intoY=r.y*verticalOffset>0;
-  // Below the velocity setting, blend the stationary sweep into the
-  // moving-target response. The default limit is 30% of the reference
-  // speed and falls to zero as the player's own stick returns to centre.
-  const travel=speedGain(speed,c.fullSpeed);
-  const scale=(c.adhere/100)*z.gold*w*(.60+.40*travel);
-  const gain=(rate,omega,error)=>{
-   if(!rate)return 0;
-   const ref=rate*omega>0?mix(Math.abs(rate),clamp(Math.abs(omega),Math.abs(rate)*.5,Math.abs(rate)*2),travel):Math.abs(rate);
-   return Math.sign(rate)*ref*scale*band(Math.abs(error)/.04);
-  };
-  if(intoX)x=gain(r.x,angular,ct.side);
-  if(intoY)y=gain(r.y,vertical,verticalOffset);
-  if(x||y)boost=scale*Math.max(intoX?band(Math.abs(ct.side)/.04):0,intoY?band(Math.abs(verticalOffset)/.04):0);
+  const limit=c.adhere/100*z.gold*fade*intent;
+  // Figure motion on one axis cannot fill the other axis. Keep the
+  // projected outline centre independent of the higher chest scoring mark.
+  z.gainX=axisGain(r.x,ct.side,horizontal,limit,c.fullSpeed);
+  z.gainY=axisGain(r.y,ct.signedY,lift,limit,c.fullSpeed);
+  x=r.x*z.gainX;y=r.y*z.gainY;
  }
+ const boost=Math.max(z.gainX,z.gainY);
  x*=friction*rad;y*=friction*rad;
  g.contact=ct;g.relativeSpeed=speed;g.angularSpeed=angular;g.cutoff=gate;
  g.slow=brake;g.turnHelp=x;g.tipHelp=y;g.followGain=boost;

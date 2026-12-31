@@ -11,9 +11,9 @@ using System.Collections.Generic;
 
 [assembly: AssemblyTitle("脉场 · Pulse Range")]
 [assembly: AssemblyProduct("脉场 / PULSE RANGE")]
-[assembly: AssemblyVersion("2.11.0.0")]
-[assembly: AssemblyFileVersion("2.11.0.0")]
-[assembly: AssemblyInformationalVersion("2.11.0")]
+[assembly: AssemblyVersion("2.12.0.0")]
+[assembly: AssemblyFileVersion("2.12.0.0")]
+[assembly: AssemblyInformationalVersion("2.12.0")]
 
 static class EntryPoint {
     internal static byte[] Asset(string key){

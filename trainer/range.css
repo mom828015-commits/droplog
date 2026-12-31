@@ -1070,3 +1070,43 @@ body[data-view=range] #toast{bottom:auto;top:4vh;max-width:48vw;pointer-events:n
  .clockModal .stacked button{font-size:.8em}
  .clockHead span:last-child{margin-left:0}
 }
+
+.modal.crossPanel{width:min(94vw,45em);overflow-y:auto;overscroll-behavior:contain}
+.crossPanel>*{flex:none}
+.crossPanel .clockLine{margin:.44em 0 .28em}
+.crossPanel .clockLine:first-child{margin-top:0}
+.crossPanel .clockPicks button{padding:.52em .15em}
+.crossPanel .crossDistances{grid-template-columns:repeat(10,minmax(0,1fr))}
+.crossPanel .crossSpeeds{grid-template-columns:repeat(6,minmax(0,1fr))}
+.crossResult{padding:.85em 1em;background:#101d26;border:1px solid #304652;border-radius:.48em}
+.crossResult p,.crossEmpty,.crossScore{font-size:.87em;line-height:1.5;color:#bccfd6}
+.crossResult p{margin:.7em 0 0}
+.crossValues,.crossScore{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5em}
+.crossValues small{font-size:.8em;display:block;color:#b5c7d1}
+.crossValues b{font-weight:650;font-size:1.14em;display:block;margin-top:.22em;color:#edf8ff}
+.crossValues [data-zone=half] b{color:#78f1c1}
+.crossValues [data-zone=all] b{color:#ffd485}
+.crossHistory{padding:.32em .86em;background:#0c181f;border-left:.16em solid #4ca696}
+.crossScore strong{color:#a4e7d7}
+.crossScore+.crossScore{margin-top:.22em}
+.orbitPanel .crossLink{margin-top:.52em;display:inline-flex;min-width:0;padding:.38em .8em;font-size:.97em}
+@media(max-height:690px){
+ .modal.crossPanel{gap:.4em;padding:.98em}
+ .crossPanel h2{font-size:1.28em}
+ .crossPanel .clockPicks button{padding:.34em .08em}
+ .crossPanel .clockLine{margin:.2em 0}
+ .crossResult{padding:.55em .8em}
+ .crossResult p{margin-top:.3em}
+ .crossValues b{font-size:1em;line-height:1.25}
+ .crossPanel .clockFoot{font-size:.8em}
+ .orbitPanel .crossLink{margin-top:.26em;padding:.25em .65em}
+}
+@media(max-width:590px){
+ .crossPanel .crossDistances{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .crossValues{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .crossPanel .crossSpeeds{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .crossValues b{font-size:1.02em}
+ .crossScore{grid-template-columns:1.15fr .75fr 1fr 1fr;font-size:.79em}
+}
+.crossPanel .crossModes{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:490px){.crossPanel .crossModes{grid-template-columns:repeat(3,minmax(0,1fr))}}

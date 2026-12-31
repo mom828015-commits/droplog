@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.18 -ValidateOnly -Version 5.4.18
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.19 -ValidateOnly -Version 5.4.19
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -127,13 +127,14 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.18 随附脉场 2.11.0。按 Y 打开「校准与方案 → 定角急停」。
+          跃点 5.4.19 随附脉场 2.12.0。按下右摇杆，依次按 X、X 打开「补偿校验」。
 
-          - 按 X 查看收杆时机。LB、RB 选角度，方向键左右选杆量，Y 对照当前瞄具。按 A 单练，第一杆按实际开镜状态计分。
-          - 逐杆复盘中按 X，带入这一杆的角度和倍率。按 B 回到原来那一杆。
-          - 同步预览对比单独改变视野和同时更新分镜的结果。修正中远距目标在开镜过渡时过早或过晚进入补偿区的问题。
+          - 默认 12 米、5.36 米/秒。选标准 4–2，开镜跟靶 12 秒，再用 4–3 练一轮。对照在靶率与减速时间，短测单独显示。
+          - 三区补偿分轴计算。PC 预设下每轴向内增加的转速最多为该轴手动基础转速的 30%。用「同速整区」单独检查减速区。
+          - 贴身跟靶时，减速范围随目标蹲起连续变化，修正了跨帧取样偏差。
+          - ALC 常规腰射宽度保留 100%。录像对照组使用估算宽度，瞄具完全抬起后恢复开镜范围。
 
-          离线手感为独立模拟。需要原生手感可按 LT 或 F6 打开靶场计划。查看[校准与训练说明](https://github.com/mom828015-commits/droplog/blob/v5.4.18/trainer/README.md)。
+          离线手感为独立模拟。需要原生手感可按 LT 或 F6 打开靶场计划。查看[校准与训练说明](https://github.com/mom828015-commits/droplog/blob/v5.4.19/trainer/README.md)。
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

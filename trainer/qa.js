@@ -205,6 +205,57 @@
   go(B.y);ok(q('.cupMeta').innerText.includes('无补偿')&&c.targetComp===1,'manual practice does not edit settings');go(B.y);
   go(B.x);ok(a.view()==='orbit'&&all('.orbitBtn').length===6&&fits3(),'comparison menu fit');
   await shot('orbitMenu');
+  const zonePanelFits=()=>all('.crossPanel,.crossPanel .clockPicks,.crossResult,.crossValues > div,.crossScore,.crossPanel .stacked button').every(e=>e.scrollWidth<=e.clientWidth+2)&&q('.crossPanel').scrollHeight<=q('.crossPanel').clientHeight+2;
+  go(B.x);
+  ok(q('.crossPanel')&&q('[data-cmd="crossRun"]')&&zonePanelFits(),'crossing from orbit fits desktop');
+  go(B.x);
+  ok(q('.crossResult').innerText.includes('25.6°/s')&&q('.crossResult').innerText.includes('20°/s')&&q('.crossValues [data-zone="half"]'),'4–2 preview crosses at 12m');
+  await shot('crossPreview');
+  go(B.x);
+  ok(q('.crossResult').innerText.includes('30°/s')&&q('.crossResult').innerText.includes('整区减速'),'4–3 preview below threshold');
+  go(B.x);ok(q('.crossResult').innerText.includes('固定为整区'),'unchanged rates with whole brake');
+  go(B.x);ok(q('.crossResult').innerText.includes('补偿关闭'),'unassisted preview stays explicit');
+  go(B.y);go(B.lb);go(B.left);
+  ok(q('.crossPanel h2').innerText.includes('腰射')&&q('[data-cmd="crossDistance:3"]').getAttribute('aria-pressed')==='true'&&q('[data-cmd="crossSpeed:3"]').getAttribute('aria-pressed')==='true','distance, speed, sight keys are independent');
+  cmd('crossSpeed:0');cmd('crossMode:1');go(B.rb);
+  ok(q('.crossResult').innerText.includes('静止靶')&&q('.crossResult').innerText.includes('55°/s'),'static target avoids directional cut');
+  go(B.y);cmd('crossSpeed:4');
+  for(const testMode of [1,2]){
+   cmd('crossMode:'+testMode);go(B.a);
+   const trial=a.g();
+   ok(a.view()==='count'&&trial.bench?.distance===12&&trial.bench.ads&&trial.c.zoom===testMode+1&&trial.c.record===0,'temporary crossing slot '+testMode);
+   a.forcePlay();
+   a.link({...mock3,rx:.14,lx:.72,lt:1,rt:1,buttons:B.lt|B.rt});
+   ok(await waitFor(()=>trial.bench.sampled>1.15||!q('#failure').hidden,4400)&&q('#failure').hidden,'cross trial uses requested pose '+testMode);
+   ok(trial.bench.active>1&&trial.stats.shots===0&&!trial.shots.length&&trial.mx===0&&!trial.stats.kills,'stationary manual strafe without shots '+testMode);
+   if(testMode===1)await shot('crossLive');
+   a.link(mock3);a.pause();
+   ok(q('.crossPanel')&&all('.crossScore').length===testMode&&zonePanelFits()&&JSON.stringify(c)===original3,'time table survives return '+testMode);
+  }
+  ok(q('.crossHistory').innerText.includes('短测')&&q('.crossHistory').innerText.includes('4–2')&&q('.crossHistory').innerText.includes('4–3'),'two comparison runs match conditions');
+  await shot('crossPair');
+  go(B.left);ok(!q('.crossScore'),'changing speed clears only the comparison view');
+  go(B.right);ok(all('.crossScore').length===2,'matching speed restores the local comparison');
+  go(B.x);go(B.a);
+  const fullPass=a.g();
+  a.forcePlay();
+  a.link({...mock3,rx:.11,lt:1,buttons:B.lt});
+  ok(await waitFor(()=>fullPass.bench.sampled>.7,4300),'same-rate pass starts with the sight settled');
+  a.link(mock3);
+  ok(await waitFor(()=>fullPass.zoom===0,3600),'trigger release pauses the same-route pass');
+  const heldAt=fullPass.bench.sampled,xAt=fullPass.targets[0].x;
+  await waitFor(()=>fullPass.zoom===1,220);
+  ok(fullPass.bench.sampled===heldAt&&fullPass.targets[0].x===xAt,'idle stance holds both distance and time');
+  a.link({...mock3,lt:1,buttons:B.lt});
+  ok(await waitFor(()=>a.view()==='dialog'&&q('.crossPanel'),24000)&&fullPass.done&&fullPass.bench.sampled===12&&q('.clockFoot').textContent.includes('12 秒')&&all('.crossScore').length===1&&q('.crossScore').textContent.includes('同速整区'),'only complete passes belong to timed results');
+  a.link(mock3);go(B.x);go(B.a);
+  const freePass=a.g();
+  a.forcePlay();a.link({...mock3,rx:.18,lt:1,buttons:B.lt});
+  ok(await waitFor(()=>freePass.bench.sampled>.8,3900)&&!freePass.guided&&!freePass.bench.brake,'unassisted trial stays manual');
+  a.link({...mock3,lt:1,buttons:B.lt});
+  ok(await waitFor(()=>a.view()==='dialog'&&q('.crossPanel'),24000)&&freePass.done&&all('.crossScore').length===2&&!q('.crossHistory').innerText.includes('短测')&&q('.crossScore').textContent.includes('关闭补偿')&&zonePanelFits(),'two complete trials align without mixing short trials');
+  a.link(mock3);await shot('crossComplete');
+  go(B.b);ok(a.view()==='orbit'&&JSON.stringify(c)===original3,'return to the same orbit menu with no config writes');
   for(let i=0;i<6;i++){
    cmd('orbitRun:'+i);
    const g=a.g();
@@ -213,7 +264,10 @@
    ok(await waitFor(()=>g.lesson.paired>.15||!q('#failure').hidden,2200)&&g.zoom===0&&!g.stats.shots&&q('#failure').hidden,'hip-only orbit in production renderer '+i);
    if(i<=1)await shot(i?'orbitRed':'orbitGreen');
    if(i===2)ok(await waitFor(()=>Math.abs(g.lesson.error)<1&&g.zones.direction===-1),'standard settles by the midline');
-   if(i===3)ok(await waitFor(()=>g.lesson.error>3||g.lesson.error< -3),'ALC keeps outside offset');
+   if(i===3){
+    ok(g.c.alcWidth===230&&await waitFor(()=>Math.abs(g.lesson.error)>9),'ALC recorded contact remains outside the centre');
+    await shot('crossOrbit');
+   }
    a.link(mock3);a.pause();ok(a.view()==='orbit'&&JSON.stringify(c)===original3,'manual exit preserves settings '+i);
   }
   go(B.b);go(B.a);
@@ -341,7 +395,11 @@
   send('compact');await wait(360);await shot('sStats');
   ok(fitsHeight()&&fits3(),'minimum window score overview');
   go(B.b);await shot('sCamp');ok(fitsHeight()&&fits3(),'minimum window practice menu');
-  go(B.x);await shot('sOrbit');ok(fitsHeight()&&fits3(),'minimum window orbit menu');go(B.b);
+  go(B.x);await shot('sOrbit');ok(fitsHeight()&&fits3(),'minimum window orbit menu');
+  go(B.x);go(B.x);go(B.left);
+  await shot('crossSmall');
+  ok(zonePanelFits()&&!q('.crossScore'),'minimum crossing fits and prior comparisons are cleared');
+  go(B.b);go(B.b);
   go(B.back);go(B.x);
   ok(a.g()?.lesson?.id===0,'fresh lap from progress');
   a.pause();cmd('leaveLesson');go(B.b);send('wide');await wait(380);
@@ -703,6 +761,10 @@
   ok(q('[data-setting="zoneModel"]').innerText.includes('三区')&&q('#keys').innerText.includes('门槛'),'zone panel shows the angular thresholds');
   q('[data-cmd="orbit"]').click();go(B.b);
   ok(a.view()==='settings'&&q('.rail .on').dataset.cmd==='tab:5','return to target compensation menu');
+  ok(q('[data-setting="alcWidth"]')&&q('[data-slider="alcWidth"]').disabled,'standard mode protects the ALC width');
+  cmd('zoneBench');
+  ok(q('.crossPanel')&&q('[data-cmd="crossMode:0"]').getAttribute('aria-pressed')==='true','open crossing from compensation settings');
+  go(B.b);ok(a.view()==='settings'&&q('[data-setting="zoneModel"]'),'crossing returns to compensation settings');
   a.set('zoneModel',0);
   ok(q('#keys').textContent.includes('1.35 → 0.15'),'gain legend updates in the same settings event, independent of frame timing');
   const threshold=q('[data-slider="fullSpeed"]'),settingsBefore=JSON.stringify(c),scoresBefore=a.history().length;

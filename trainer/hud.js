@@ -1,7 +1,7 @@
 import {shown} from './actions.js';
 import {clamp,mag,optics,layoutFor,labelKey} from './controls.js';
 import {drills,stopCount} from './simulation.js';
-import {gainText,zones} from './contact.js';
+import {gainText,zones,brakeWidth,amberWidth} from './contact.js';
 import {isLong,zoomSwap} from './sights.js';
 import {sprayCone,trajectory} from './armory.js';
 import {cycleTrace} from './dynamics.js';
@@ -206,8 +206,9 @@ export class Hud {
      };
      c.save();c.globalAlpha=.42+.50*e.fade;
      outline(zones.blueX,zones.blueY,'#58beff',g.influence>.005);
-     outline(zones.goldX,zones.goldY,'#ffd158',g.followGain>0);
-     outline(1,1,g.c.alc?'#ff615e':'#82ef94',g.slow>.001,dir);
+     const width=brakeWidth(g.c,g.zoom);
+     outline(amberWidth(width),zones.goldY,'#ffd158',g.followGain>0);
+     outline(width,1,g.c.alc?'#ff615e':'#82ef94',g.slow>.001,dir);
      c.restore();
     }else{
     c.save();c.translate(P.x,P.y);c.scale(rx,ry);
@@ -455,6 +456,15 @@ export class Hud {
    rect(x-156*u,pad+58*u,312*u*g.left/g.duration,3*u,a.withAssist?teal:hot,2);
    rect(x-161*u,h-pad-44*u,322*u,44*u);
    text('只用右摇杆，跟住胸部中线',x,h-pad-22*u,15,white,'center');
+  }else if(g.bench){
+   const b=g.bench,matching=g.zoom===+b.ads;
+   rect(x-158*u,pad,316*u,60*u);
+   text('补偿校验　'+b.distance+' m　·　'+b.speed.toFixed(2)+' m/s',x,pad+19*u,16,white,'center');
+   text(!b.hand?'等待手柄':matching?(b.ads?'开镜':'腰射')+'　·　'+b.sampled.toFixed(1)+' / 12 s':b.ads?'开镜稳定后采样':'退镜后采样',x,pad+42*u,14,matching?teal:hot,'center');
+   rect(x-161*u,h-pad-44*u,322*u,44*u);
+   const label=!b.hand?'接入手柄，使用右杆跟靶':b.active<.5?'只用右杆跟靶，按菜单结束':
+    '在靶 '+Math.round(b.on/b.sampled*100)+'%　·　减速 '+Math.round(b.brake/b.sampled*100)+'%';
+   text(label,x,h-pad-22*u,14,white,'center');
   }else if(g.pace){
    const p=g.pace;
    rect(x-173*u,pad,346*u,60*u);
@@ -477,7 +487,7 @@ export class Hud {
    text(lab.trial?lab.distance+' m':'Lv.'+(lab.level+1)+'  '+(lab.raw?'无补偿':'实练'),pad+221*u,pad+19*u,13,teal,'right');
   }else{
   rect(pad,pad,176*u,37*u);
-  text(g.study?'变向对照':g.pace?'横移试跟':drills[g.kind][0],pad+14*u,pad+19*u,15);
+  text(g.bench?'定速横移':g.study?'变向对照':g.pace?'横移试跟':drills[g.kind][0],pad+14*u,pad+19*u,15);
   text((g.study?g.base:g.distance)+' m',pad+161*u,pad+19*u,14,teal,'right');
   }
   const t=h-pad;
@@ -516,14 +526,14 @@ export class Hud {
    const threshold=g.cutoff>0?Number(g.cutoff.toFixed(1))+'°/s':'整区';
    rect(pad,pad+44*u,235*u,146*u);
    text(g.helpState||'等待输入',pad+13*u,pad+62*u,15,white);
-   text(g.c.alc?'ALC':z.direction?(z.direction>0?'右半区':'左半区'):'完整区',pad+221*u,pad+62*u,14,inner,'right');
+   text(!g.c.targetComp?'—':g.c.alc?'ALC '+Math.round(brakeWidth(g.c,g.zoom)*100)+'%':z.direction?(z.direction>0?'右半区':'左半区'):'完整区',pad+221*u,pad+62*u,14,inner,'right');
    line(pad+12*u,pad+79*u,pad+222*u,pad+79*u,'#57717b',1);
    text('角速度 / 门槛',pad+13*u,pad+96*u,12.3,'#c4d5d9');
    text(Math.abs(g.angularSpeed||0).toFixed(1)+' / '+threshold,pad+221*u,pad+96*u,13,white,'right');
    text('蓝 · 额外转向',pad+13*u,pad+119*u,13,'#78cbff');
    text(g.influence>.005?'停用':'保留',pad+221*u,pad+119*u,13,white,'right');
-   text('黄 · 加速系数',pad+13*u,pad+143*u,13,'#ffdd88');
-   text(gainText(g.followGain,g.c.adhere),pad+221*u,pad+143*u,13,white,'right');
+   text('黄 · 水平 / 垂直',pad+13*u,pad+143*u,13,'#ffdd88');
+   text(gainText(z.gainX||0,g.c.adhere)+' / '+gainText(z.gainY||0,g.c.adhere),pad+221*u,pad+143*u,13,white,'right');
    text((g.c.alc?'红':'绿')+' · 内圈减速',pad+13*u,pad+167*u,13,inner);
    text(Math.round(g.slow*100)+'%',pad+221*u,pad+167*u,13,white,'right');
   }else if(g.c.assistGuide===2){

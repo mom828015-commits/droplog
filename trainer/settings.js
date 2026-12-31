@@ -3,7 +3,7 @@ import {drills,weapons,lengths,ranges,lives,paces} from './simulation.js';
 import {solutions,ratios,scopeIndex,groups,zoomRatio,rawFov,fov43,describeScreen,allowed} from './sights.js';
 import {bodyNames} from './anatomy.js';
 import {weaponFor,basis} from './armory.js';
-import {speedGain,gainText,cutoff} from './contact.js';
+import {speedGain,gainText,cutoff,brakeWidth,amberWidth,zones} from './contact.js';
 
 const on=['关闭','开启'],hold=['按住','切换'];
 export const levels=['入门','标准','进阶','极限'],caps=[0,60,120,144,240,165,360];
@@ -32,7 +32,7 @@ export function display(k,v,c){
   return !w.alt?'无备用模式':v?w.alt:w.mode;
  }
  if(c&&k==='res'&&c.aspect===8)return c.width+' × '+c.height;
- if(k==='cutoffScale')return v+'%';
+ if(k==='cutoffScale'||k==='alcWidth')return v+'%';
  if(k==='near'||k==='zoneNear')return (v/10).toFixed(1)+' m';
  if(k==='fullSpeed')return (v/10).toFixed(1)+' m/s';
  if(k==='adhere')return (v/100).toFixed(2);
@@ -68,8 +68,8 @@ export const sections=[
   ['useOptic','每个光学变焦等级的 ADS 灵敏度'],...groups.map((s,i)=>['o'+i,scopeLabel(i)])
  ]],
  ['目标补偿','蓝圈抑制额外转向，黄圈向内加速，内圈减速。仅对训练场人形靶生效。',[
-  ['targetComp','目标补偿'],['zoneModel','补偿模型'],['compStyle','训练预设'],['@orbit','绕靶对照 · 标准与 ALC'],['@pace','横移试跟 · 不计成绩'],['assistGuide','气泡可视化'],['stickGuide','训练时显示摇杆'],
-  ['cutoffScale','半区角速度门槛（估算）'],['fullSpeed','相对速度满效值（估算）'],['assist','内圈减速强度'],['adhere','加速 / 跟随系数上限'],['bubble','范围尺寸'],['zoneNear','三区近距离截止'],['near','2.2 对照近距离截止'],['hipReach','腰射最远距离'],['meleeComp','近战目标补偿'],
+  ['targetComp','目标补偿'],['zoneModel','补偿模型'],['compStyle','训练预设'],['@orbit','绕靶对照 · 标准与 ALC'],['@zoneBench','补偿校验 · 定速横移'],['@pace','横移试跟 · 不计成绩'],['assistGuide','气泡可视化'],['stickGuide','训练时显示摇杆'],
+  ['cutoffScale','半区角速度门槛（估算）'],['fullSpeed','相对速度满效值（估算）'],['assist','内圈减速强度'],['adhere','加速 / 跟随系数上限'],['bubble','范围尺寸'],['alcWidth','ALC 腰射减速区宽度'],['zoneNear','三区近距离截止'],['near','2.2 对照近距离截止'],['hipReach','腰射最远距离'],['meleeComp','近战目标补偿'],
   ['assistHip','低倍镜 · 腰射补偿'],['assistAds','低倍镜 · 开镜补偿'],['assistHighHip','狙击镜 · 腰射补偿'],['assistHighAds','狙击镜 · 开镜补偿许可']
  ]],
  ['武器与弹道','武器库提供射击模式、后坐轨迹与弹道数据。切换倍率不改变弹道。',[
@@ -96,6 +96,7 @@ const advanced=['dead','outer','expo','yaw','pitch','extra','extraY','delay','ra
 export function blocked(k,c){
  if(k==='near'&&c.zoneModel)return '仅在 2.2 跟随对照中使用';
  if((k==='cutoffScale'||k==='zoneNear')&&!c.zoneModel)return '请选择三区模型';
+ if(k==='alcWidth'&&(!c.zoneModel||!c.alc))return '仅供高级视角控制的三区模型使用。';
  if(k==='cutoffScale'&&c.alc)return 'ALC 使用完整减速区，此项仅适用于标准档。';
  if(advanced.includes(k)&&!c.alc)return '需开启「自定义视角控制」。';
  if((['look','zoom','baseCurve','baseDead','standardOptic'].includes(k)||/^s\d$/.test(k))&&c.alc)return '关闭「自定义视角控制」后可调整普通档位。';
@@ -133,6 +134,7 @@ const fieldHelp={
  '@bindwizard':'逐项录入控制器按键。完成后可核对全部映射再应用。',
  '@help':'查看当前按键映射和菜单快捷键。',
  '@pace':'15 米横移靶每 4 秒切换速度。用于对照相对速度变化，不计分。',
+ '@zoneBench':'定速跟靶 12 秒。可切换当前方案、标准 4–2、4–3、同速整区和关闭补偿。',
  '@orbit':'对比标准档与 ALC 的减速区域。测试配置仅在本次绕靶时生效。',
  '@armory':'查看武器参数、瞄具兼容性、后坐轨迹和弹道参考。',
  '@recommend':'主武器随训练项目切换。手动选择主武器后停止自动切换。',
@@ -175,6 +177,7 @@ const fieldHelp={
  assistGuide:'显示补偿范围和实时读数。蓝色抑制额外转向，黄色向内加速，绿色或红色减速。',
  stickGuide:'训练画面显示双杆输入，便于对照推量和移动方向。',
  cutoffScale:'以对应灵敏度档位的角速度为基准。调低百分比可提前切换至半区减速。',
+ alcWidth:'ALC 腰射水平宽度。常规 100%，录像对照 230%。黄区可随之扩宽，蓝区和开镜稳定后不变。',
  bubble:'按比例调整目标周围的补偿区域。命中判定范围保持不变。',
  hipReach:'腰射补偿的最远距离，接近上限时强度逐渐衰减。',
  assistHip:'控制低倍镜和机瞄在腰射状态下的目标补偿。',
@@ -270,9 +273,9 @@ export function describe(c,k){
  if(/^(a?delay|a?ramp)$/.test(k))return c[k]+' ms。'+(k.endsWith('delay')?'达到外部阈值后，等待该时长再开始额外加速。':'额外转速从 0 增至最大值所需的时间。');
  if(/^cal\d+$/.test(k))return '将 '+k.slice(3)+'% 响应点的输出按 '+c[k]+'% 缩放。相邻区间平滑过渡。';
  if(k==='compStyle')return '减速强度 '+c.assist+'%，系数上限 '+(c.adhere*.01).toFixed(2)+'。切换训练预设会保留两项速度门槛。';
- if(k==='fullSpeed')return '相对速度达到 '+(c.fullSpeed/10).toFixed(1)+' m/s 时，速度权重达到上限。减速区切换另按角速度计算。';
+ if(k==='fullSpeed')return (c.zoneModel?'该轴相对速度达到 ':'相对速度达到 ')+(c.fullSpeed/10).toFixed(1)+' m/s 时，速度权重达到上限。减速区切换另按角速度计算。';
  if(k==='near'||k==='zoneNear')return '距离不超过 '+(c[k]/10).toFixed(1)+' 米时停用补偿。仅作用于当前模型。';
- if(k==='adhere')return c.zoneModel?'向目标中心推杆时的加速系数上限。松开视角杆不会自动跟踪。':'跟随系数上限。实际值随相对速度和距离变化。';
+ if(k==='adhere')return c.zoneModel?'分轴限制向内加速。0.30 表示该轴基础转速最多增加 30%，再计算减速。松杆即停止加速。':'跟随系数上限。实际值随相对速度和距离变化。';
  if(k==='assist')return !c.zoneModel?'控制跟随对照模式下的减速幅度。':c.alc?'ALC 在整个内圈减速，强度由此项设置。':'标准档达到角速度门槛后，仅保留目标一侧的减速区域。';
  if(k==='fov'||k==='fovType')return '4∶3 水平视野 '+fov43(c)+'°。开镜换算采用 '+Number(rawFov(c).toFixed(3))+'°。';
  if(k==='weapon')return weapons[c.weapon].code+'　·　'+basis(weaponFor(c),c);
@@ -464,7 +467,8 @@ export function meter(c,p,step,sound){
    ctx.beginPath();ctx.ellipse(61,195,a,b,0,partial?-Math.PI*.5:0,partial?Math.PI*.5:Math.PI*2);ctx.closePath();
    ctx.fillStyle=color+'1b';ctx.fill();ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.stroke();ctx.lineWidth=1;
   };
-  ellipse(48,44,'#6dcaff');ellipse(29.3,29,'#ffd36d');ellipse(13.52,23.53,c.alc?'#ff6864':'#83e8ae',half);
+  const width=brakeWidth(c,0);
+  ellipse(48,44,'#6dcaff');ellipse(48*amberWidth(width)/zones.blueX,29,'#ffd36d');ellipse(48*width/zones.blueX,23.53,c.alc?'#ff6864':'#83e8ae',half);
   label('蓝   停用额外转向',119,167,'#79cbff');label('黄   向内加速',119,197,'#ffda80');
   label(c.alc?'红   整区减速':half?'绿   右移超阈值':'绿   整区减速',119,226,c.alc?'#ff8682':'#96edba');
  }else if(follow){

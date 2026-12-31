@@ -3,10 +3,10 @@ import {waveInfo} from './sound.js';
 import {RangeDesk} from './native.js';
 import {GateSweep,CenterWindow,ReturnProbe,returnDirections,sectors,gateProfile,gateKey,B,options,optics,curves,bounds,defaults,settingNumber,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,aimProfile,sameAim,restoreAim,syncDecision,completeProfile,aimSnapshot,lookTitle,lookStick,turnRate,launchTime,stopTiming} from './controls.js';
-import {Drill,stopGroups,stopCount,stopOutlier,stopReadout,drills,weapons,ranges,lengths,paceAt} from './simulation.js';
+import {Drill,stopGroups,stopCount,stopOutlier,stopReadout,drills,weapons,ranges,lengths,paceAt,benchProfile,benchReadout,benchDistances,benchSpeeds} from './simulation.js';
 import {Arena} from './arena.js';
 import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRoute,advanceLevel,nextCourse,validAttempt,sessionResult,courseFeedback} from './mastery.js';
-import {cutoff} from './contact.js';
+import {cutoff,gainText} from './contact.js';
 import {Playback,cloneSegment,segmentStats} from './debrief.js';
 import {Sound,Hud,clock} from './hud.js';
 import {levels,caps,key,button,configPage,display,sections,meter,visibleSettings,syncRow,valueStep,tabOrder,numericFactor,timing,mapping,fmt,blocked,describe,shownValue,pickFile} from './settings.js';
@@ -310,7 +310,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button id="aimHome" data-cmd="import" title="同步手感 · F4">同步手感</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.11.0</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.12.0</span></div>
  </section>`,f);
  updateAimBadge();choose(f);
 }
@@ -789,6 +789,76 @@ function progressPage(complete=false){
   <div class="cupFoot">${previous?other+'记录仅供参照，不计入当前成绩与升档。':(complete?'本组每项取最后一轮。':'各项取最近一轮。')+'变化只对比同配置、同难度的上一条不同路线。'}${config.record?'只在本机保留最近 96 轮。':'已关闭成绩保存。'}</div>
  </section>`,courses.length);
 }
+// One panel for preview, a repeatable manual pass and side-by-side trials.
+// Results stay in this dialog and never become course grades or profile data.
+const testModes=['当前方案','标准 4–2','标准 4–3','同速整区','关闭补偿'];
+function openCrossing(entry){
+ const c=benchProfile(config,entry.mode),ads=entry.ads;
+ const d=benchDistances[entry.distance],v=benchSpeeds[entry.speed];
+ const vText=v.toFixed(2)+' m/s',r=benchReadout(c,ads,d,v);
+ const picks=(name,values,active)=>values.map((label,i)=>'<button type="button" data-cmd="'+name+':'+i+'" aria-pressed="'+(active===i)+'">'+label+'</button>').join('');
+ const state=r.reason||(!c.zoneModel?'跟随对照':r.half?'半区减速':'整区减速');
+ const gate=r.enabled&&r.gate>0?+r.gate.toFixed(2)+'°/s':'—';
+ const share=r.enabled?gainText(r.share,c.adhere):'—';
+ const desc=r.reason?'当前条件下没有补偿。仍可练习手动跟靶。':!c.zoneModel?'当前使用 2.2 跟随对照，标准档对照使用三区。':
+  c.benchWhole?'保留当前转速和倍率，只把三区模型的减速区固定为整区。':
+  c.alc?'ALC 保留完整减速区。当前水平宽度 '+Math.round(r.width*100)+'%。':
+  r.gate<0?'当前档位不切换半区。':!v?'静止靶不切半区。只推右杆，观察进入内圈后的减速。':
+  '以此速度过中线，约 '+r.edge.toFixed(2)+' 米内切半区。'+(r.half?'右移留右侧减速，左移留左侧。':'当前距离保留整区减速。');
+ const matches=entry.rounds.filter(a=>a.d===d&&a.v===v&&a.ads===ads);
+ // A stopped pass is useful for a quick check, never compare it with a full pass.
+ const recent=matches.filter(a=>a.complete===matches[0].complete);
+ const history=recent.length?recent.slice(0,2).map(a=>`<div class="crossScore"><strong>${testModes[a.mode]}</strong><span>${a.complete?`12 秒`:`短测 ${(Math.floor(a.time*10)/10).toFixed(1)} s`}</span><span>在靶 ${a.on}%</span><span>减速 ${a.brake}%</span></div>`).join(''):
+  '<div class="crossEmpty">同距离、同速度、同姿态的两次结果在这里对照。退出校验后清空。</div>';
+ const detail=`<div class="crossChoices">
+  <div class="clockLine"><em>对照方案</em><small>X 切换</small></div>
+  <div class="clockPicks crossModes" role="group" aria-label="对照方案">${picks('crossMode',testModes,entry.mode)}</div>
+  <div class="clockLine"><em>距离 · 米</em><small>LB / RB</small></div>
+  <div class="clockPicks crossDistances" role="group" aria-label="横移距离">${picks('crossDistance',benchDistances,entry.distance)}</div>
+  <div class="clockLine"><em>横移速度 · m/s</em><small>方向键 ← / →</small></div>
+  <div class="clockPicks crossSpeeds" role="group" aria-label="横移速度">${picks('crossSpeed',benchSpeeds.map(v=>v?v.toFixed(2):'静止'),entry.speed)}</div>
+ </div><div class="crossResult">
+ <div class="crossValues"><div><small>过线角速度</small><b>${r.angular.toFixed(1)}°/s</b></div><div><small>切半门槛</small><b>${gate}</b></div><div><small>${c.zoneModel?'向内增益上限':'跟随系数'}</small><b>${share}</b></div><div data-zone="${r.half?'half':'all'}"><small>过线状态</small><b>${state}</b></div></div>
+ <p>${desc}</p></div>
+ <div class="crossHistory">${history}</div>
+ <p class="clockFoot">${entry.tip||(ads?'先开镜，等镜头稳定后用右杆跟靶。':'保持腰射，用右杆跟靶。')+'采满 12 秒自动结束。菜单 / Esc 可提前结束，不改档案。'}</p>`;
+ dialog('补偿校验　·　'+(ads?optics[c.optic]:'腰射'),lookTitle(c)+'　/　'+d+' 米　/　'+vText,
+  [['crossRun','开始试跟','A',true],['crossSight',ads?'看腰射':'看开镜','Y'],['back','返回','B']],detail,'crossPanel');
+ modal.crossing=entry;
+ $('.modal').classList.add('clockModal','crossPanel');
+}
+function crossingCommand(op,i){
+ if(op==='zoneBench'){
+  if(runSettings){toast('请先结束当前训练。');return}
+  if(view!=='orbit'&&view!=='settings')return;
+  openCrossing({from:view,prev:nav,mode:0,distance:4,speed:4,ads:true,rounds:[]});
+  return;
+ }
+ const s=modal?.crossing;
+ if(view!=='dialog'||!s)return;
+ s.tip='';
+ if(op==='crossRun'){begin(false,true,s);return}
+ if(op==='crossSight')s.ads=!s.ads;
+ else{
+  const [field,n]=op==='crossSpeed'?['speed',benchSpeeds.length]:op==='crossMode'?['mode',testModes.length]:['distance',benchDistances.length];
+  if(!Number.isInteger(i))return;
+  s[field]=(i%n+n)%n;
+ }
+ openCrossing(s);
+}
+function closeCrossing(msg){
+ const s=game.crossing,b=game.bench;
+ const complete=game.done;
+ if(!msg&&b.sampled>=1&&b.active>=.5){
+  const pct=n=>Math.round(100*n/b.sampled);
+  const result={d:b.distance,v:b.speed,ads:b.ads,mode:s.mode,complete,time:b.sampled,on:pct(b.on),brake:pct(b.brake)};
+  s.rounds.unshift(result);
+  if(s.rounds.length>12)s.rounds.pop();
+  s.tip=complete?'本轮 12 秒。按 X 换方案再练。只对比同条件的完整记录。':'提前结束。本页仅显示短测，练满 12 秒后显示完整记录。';
+ }else s.tip=msg||'本轮未记录。所选姿态保持 1 秒以上，用右杆跟靶至少 0.5 秒。';
+ game=null;count=again=0;openCrossing(s);
+}
+
 function orbitMenu(index=0){
  if(runSettings){toast('结束当前训练后再进入绕靶对照。');return}
  if(view==='settings'||view==='school')labFrom=view;
@@ -808,7 +878,8 @@ function orbitMenu(index=0){
     <path d="M31 74H68M62 68L68 74L62 80" stroke="#fff" fill="none"/></g></svg>
    <div><div class="cupLegend"><b>蓝 · 停额外转向</b><b>黄 · 向内加速</b><b>绿 · 标准减速</b><b>红 · ALC 整区</b></div>
     <p>双杆水平反向输入，观察准星相对中线的偏移。近身组移动杆约 60%、视角杆满杆。视频组双杆均满杆。按查看键重置。</p>
-    <small>固定绕靶半径，手动控制视角。前四组使用参考参数，后两组匹配当前腰射基础转速。距离和补偿强度为估算值。</small>
+    <small>固定半径，手动控制。视频 ALC 组用 230% 腰射宽度。其余参考组用常规宽度。</small>
+    <button class="clockLink crossLink" data-cmd="zoneBench">X　补偿校验　·　定速横移</button>
    </div></div>
    <div class="orbitGrid">${layouts}</div>
    <div class="cupFoot">方向键选择　·　A 开始　·　菜单 / Esc 返回　·　不计分，不保存临时参数</div>
@@ -1158,24 +1229,29 @@ function reviewStops(set=game.trial.series){
  modal.stops=set;
  $('.modal').classList.add('stopPanel');
 }
-function begin(repeat=false,pace=false){
+function begin(repeat=false,pace=false,cross=null){
  if(!repeat)seed=crypto.getRandomValues(new Uint32Array(1))[0]||1;
  again=0;count=2.9;runSettings=false;pausedMessage='';summary=null;
- const run=pace?{...config,drill:1,stance:0,duration:3,distance:3,life:5,assistGuide:2}:config;
+ const run=cross?benchProfile(config,cross.mode):pace?{...config,drill:1,stance:0,duration:3,distance:3,life:5,assistGuide:2}:config;
  game=new Drill(run,seed);
+ if(cross){
+  game.crossing=cross;
+  game.startBench(benchDistances[cross.distance],benchSpeeds[cross.speed],cross.ads);
+ }
  if(game.kind===2&&run.record&&!pace){
   const session=game;
   session.onLaunch=(w,r,i)=>workshop.book.add(session,w,r,i);
  }
  game.initial={...run};game.key=signature(run);wasPad=!!p.source;modal=null;hud.reset();vent();
  arena.viewModel.prepare(game);
- if(pace)game.pace=paceAt(0);
+ if(pace&&!cross)game.pace=paceAt(0);
  sound.open();sound.play({kind:'tick'});screen('count');
  $('#toast').classList.remove('show');
 }
 function pause(msg=''){
  if(!active()&&view!=='settings'&&view!=='pause'&&view!=='dialog')return;
  if(!game)return;
+ if(game.bench){closeCrossing(msg);return}
  if(game.study){leaveTest(msg||'对照已中止，本轮不计。');return}
  if(game.lesson){lessonExit(msg);return}
  if(game.trial||game.pace){game=null;count=again=0;settings();if(msg)toast(msg);return}
@@ -1204,7 +1280,7 @@ function resetAngle(){
  if(game.lesson){
   if(game.lesson.trial)repeatLesson();else toast('专项训练期间无法重置视角。可在暂停菜单同轨重试。');return;
  }
- if(game.study)return;
+ if(game.study||game.bench)return;
  if(game.trial){game.startTrial(game.trial.series?.index??-1,game.trial.series?.single);return}
  game.yaw=0;game.pitch=-.018;game.hold=game.adsHold=0;resetImpulse(game);
 }
@@ -1227,6 +1303,11 @@ function back(){
  if(view==='dialog'||view==='list'){
   const dest=modal?.back;center=null;turn=null;preview=null;
   if($('#personalCue'))sound.quiet();
+  if(dest==='crossPanel'&&modal?.crossing){
+   const s=modal.crossing;
+   if(s.from==='orbit')orbitMenu(s.prev);else settings();
+   return;
+  }
   if(dest==='stopClock'&&modal?.timing){
    const s=modal.timing;
    if(s.set){modal.stops=s.set;return inspectStop(s.n)}
@@ -1390,6 +1471,8 @@ function command(cmd){
    const n=parts.findIndex((r,i)=>i>course&&!r);
    course=n<0?parts.findIndex(r=>!r):n;tier=planned();startPractice();
   }else if(lastRound)repeatLesson();break;
+ case 'zoneBench':case 'crossSight':case 'crossSpeed':case 'crossDistance':case 'crossMode':case 'crossRun':
+  crossingCommand(op,i);break;
  case 'pace':
   if(runSettings){toast('请先结束当前训练，再进入横移试跟。');break}
   begin(false,true);count=0;document.body.dataset.view=view='run';
@@ -1500,6 +1583,15 @@ function navigate(k,boost=false){
  sound.open();if(!(k&(B.a|B.start)))sound.play({kind:'nav'});
  if(k&B.b){back();return}
  const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
+ if(view==='dialog'&&modal?.crossing){
+  const trial=modal.crossing;
+  if(side)crossingCommand('crossDistance',trial.distance+side);
+  else if(h)crossingCommand('crossSpeed',trial.speed+h);
+  else if(k&B.x)crossingCommand('crossMode',trial.mode+1);
+  else if(k&B.y)crossingCommand('crossSight');
+  else if(confirm)crossingCommand('crossRun');
+  return;
+ }
  if(view==='dialog'&&modal?.timing){
   const choice=modal.timing;
   if(side)timingCommand('timeAngle',choice.angle+side);
@@ -1534,6 +1626,7 @@ function navigate(k,boost=false){
  }
  if(view==='progress3'&&k&B.x){command('newBatch');return}
  if(view==='orbit'){
+  if(k&B.x){command('zoneBench');return}
   if(axis||h)focus(nav+(axis*2||h),true);
   if(confirm)command($('#ui .navFocus')?.dataset.cmd||'orbitRun:0');
   return;

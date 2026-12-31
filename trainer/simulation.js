@@ -4,7 +4,7 @@ import {clamp,mix,rad,deg,turnRate,syncConfig} from './controls.js';
 import {compatible,zoomSwap,OpticDrive} from './sights.js';
 import {weapons,weaponFor,trajectory,travelFactor,gravityDrop,arrowDrop,recoilStep,sprayCone,spreadOffset,damage,projectileRadius,spreadStep} from './armory.js';
 import {allocate,place,ray} from './anatomy.js';
-import {findContact,assistStep,zones,cutoff,zoneFade} from './contact.js';
+import {findContact,assistStep,zones,cutoff,zoneFade,brakeWidth,amberWidth,inwardShare,speedGain} from './contact.js';
 import {startSession,practiceMove,stepTarget,observe,blocked,recordFire,recordHit} from './mastery.js';
 export {weapons};
 
@@ -109,6 +109,66 @@ export function paceAt(t,out={}){
  out.x=sign*speed/rate*pos;out.vx=sign*speed*v;out.speed=speed;out.stage=stage;
  return out;
 }
+// Optional fixed-speed crossing. This path moves a local dummy only.
+// Velocity is constant across the centre, with a continuous reversal at
+// both ends. At t=0 it crosses the centre in the positive X direction.
+export const benchDistances=[3,5,7,10,12,15,18,20,25,40];
+export const benchSpeeds=[0,1.35,2.7,3,5.36,6.28];
+export function traverseAt(t,d,speed,p={}){
+ p.speed=speed;
+ if(!speed){p.x=p.vx=0;return p}
+ const leg=Math.max(.35,Math.min(.88,d*.62/speed)),r=.22*leg;
+ const phase=t%(4*leg),sign=phase<2*leg?1:-1;
+ const v=phase%(2*leg)-leg;
+ p.x=sign*speed*(leg-(Math.abs(v)<r?.5*(r+v*v/r):Math.abs(v)));
+ p.vx=sign*speed*clamp(-v/r,-1,1);
+ return p;
+}
+// The preview is a horizontal centre crossing, before the right-stick
+// input gate and the inner brake. All fields come from live math.
+export function benchReadout(c,ads,d,speed){
+ const env={},zoom=+ads,fade=zoneFade(c,d,zoom,env);
+ const gate=c.zoneModel?cutoff(c,zoom,env.tier):-1;
+ const angular=speed*deg/d;
+ const reason=!c.targetComp?'补偿关闭':env.normalScale<=0?'普通 8 档':env.adsScale<=0?'高倍镜关闭':
+  env.enabled<=0?'姿态关闭':env.reach<=0?'距离范围外':'';
+ const enabled=!reason,half=enabled&&gate>0&&angular>=gate;
+ const edge=gate>0?speed*deg/gate:0;
+ const share=enabled?c.adhere/100*fade*(c.zoneModel?inwardShare(speed,c.fullSpeed):speedGain(speed,c.fullSpeed)):0;
+ return {angular,gate,edge,reason,enabled,half,share,fade,width:brakeWidth(c,zoom)};
+}
+export function benchProfile(config,mode){
+ const c={...config,drill:1,stance:0,botStyle:3,duration:3,distance:3,life:5,assistGuide:2,record:0};
+ if(mode===1||mode===2){
+  c.alc=0;c.look=4;c.zoom=mode===1?2:3;c.standardOptic=0;c.zoneModel=1;
+ }
+ if(mode===3){c.zoneModel=1;c.benchWhole=true}
+ if(mode===4)c.targetComp=0;
+ return syncConfig(c);
+}
+export const benchLength=12;
+function prepareBench(g,u,step,initialZoom){
+ const b=g.bench;
+ b.hand=!!(u.hasPad&&!u.pointer);
+ // Start both directions from the same phase. Trigger travel, a pause in
+ // ADS and missing pad packets never spend any of the timed route.
+ b.activePose=b.hand&&initialZoom===+b.ads&&g.zoom===+b.ads;
+ b.liveStep=b.activePose?Math.min(step,Math.max(0,benchLength-b.sampled)):0;
+}
+function noteBench(g,u){
+ const b=g.bench,dt=b.liveStep;
+ if(!dt)return;
+ b.sampled+=dt;
+ if(u.st.r>.03)b.active+=dt;
+ // Only the comparison lane needs the end-of-sample hit after the turn.
+ // Leave the original contact used for this substep's response untouched.
+ if(g.getContact()?.on)b.on+=dt;
+ if(g.guided&&g.zones?.direction)b.half+=dt;
+ if(g.slow>0)b.brake+=dt;
+ if(g.followGain>0)b.inward+=dt;
+ if(b.sampled>=benchLength-1e-9){b.sampled=benchLength;g.done=true}
+}
+
 // A left-stick command is relative to the moving camera. The average world
 // wish direction determines displacement, while the exponential response
 // gives later directions slightly more weight in the final velocity.
@@ -156,6 +216,10 @@ function relativePath(g,ct,dt){
  m.bow=(mean-(a+end)*.5)*6;
  m.depth=d-ct.d;
  m.vertical=b.cv-g.eyeSpeed;
+ // Sample height at the same instant as the centre. Reusing the final
+ // radius for the entire step narrows the brake early on a crouch and
+ // widens it early on a rise. The bubble scale cancels in this ratio.
+ m.heightSlope=(b.startHalfY-b.halfY)/(b.halfY+.055*b.size);
  m.lean=Math.atan2(b.lean*.68,ct.d)-Math.atan2(b.startLean*.68,d);
  m.rise=Math.atan2(b.mid-g.eye,ct.d)-Math.atan2(b.startMid-m.startEye,d);
  m.omega=end;m.relative=ct.relativeSpeed;
@@ -200,6 +264,13 @@ export class Drill {
   if(this.kind!==5&&this.kind!==3)this.pitch=Math.atan2(this.targets[0].center-this.eye,this.base);
   if(lesson)startSession(this,lesson);
  }
+ startBench(distance,speed,ads){
+  if(!benchDistances.includes(distance)||!benchSpeeds.includes(speed)||this.kind!==1||this.time||this.lesson||this.trial||this.study)throw new RangeError('Crossing selection');
+  this.bench={distance,speed,ads:!!ads,sampled:0,active:0,on:0,half:0,brake:0,inward:0};
+  this.duration=0;this.left=0;this.base=distance;this.pace=traverseAt(0,distance,speed);this.pace.vx=0;
+  const b=this.targets[0];b.z=b.homeZ=-distance;b.x=0;b.vx=this.pace.vx;
+  place(b,0,0);this.pitch=Math.atan2(b.center-this.eye,distance);
+ }
  random(){return roll.call(this)}
  get weapon(){return this.spec}
  get ammo(){return this.rounds[this.gun]}
@@ -232,7 +303,7 @@ export class Drill {
   if(!b.live){if(this.time>=b.when)this.spawn(b.i);return}
   if(this.footing.valid){
    b.startId=b.id;b.startX=b.x;b.startZ=b.z;b.startVX=b.vx;b.startVZ=b.vz;
-   b.startMid=b.mid;b.startLean=b.lean;
+   b.startMid=b.mid;b.startLean=b.lean;b.startHalfY=b.halfY;
   }
   b.flash=Math.max(0,b.flash-dt*8);
   if(this.lesson){
@@ -240,8 +311,9 @@ export class Drill {
    place(b,this.mx,this.mz,dt);return;
   }
   if(this.pace){
-   const p=this.study?this.study.path(this.time,this.pace):paceAt(this.time,this.pace);
-   b.x=p.x;b.vx=p.vx;b.phase+=Math.abs(b.vx)*dt*2.43;
+   const p=this.bench?traverseAt(this.bench.sampled+this.bench.liveStep,this.base,this.bench.speed,this.pace):this.study?this.study.path(this.time,this.pace):paceAt(this.time,this.pace);
+   if(this.bench&&!this.bench.liveStep)p.vx=0;
+   b.x=p.x;b.vx=p.vx;b.phase+=Math.abs(b.vx)*(this.bench?this.bench.liveStep:dt)*2.43;
    place(b,this.mx,this.mz,dt);return;
   }
   const k=this.kind;
@@ -356,13 +428,28 @@ export class Drill {
      path=relativePath(this,ct,dt);
      const sweep=Math.max(spanX,spanY);
      slices=Math.min(48,Math.max(1,Math.ceil(sweep*14)));
+     const width=brakeWidth(c,this.zoom);
      if(sweep>.012&&slices<8){
-      const brake=Math.hypot(side,up),boost=Math.hypot(side/zones.goldX,up/zones.goldY);
+      const brake=Math.hypot(side/width,up),boost=Math.hypot(side/amberWidth(width),up/zones.goldY);
       if(Math.abs(side)<.05+spanX||Math.abs(1-brake)<.08+1.6*sweep||Math.abs(1-boost)<.08+sweep)
        slices=Math.max(slices,Math.ceil(dt*1850));
      }
      if(path){
+      // Resolve the steep brake transition during a moving pass. No
+      // additional physics, ray casts or input reads outside that rim.
+      if(Math.abs(1-Math.hypot(side/width,up))<.095+1.3*sweep)
+       slices=Math.max(slices,Math.ceil(dt*3300));
       const diff=Math.abs(m.startZoom-this.zoom);
+      // Entering ADS can move a brake or acceleration boundary through
+      // an otherwise stationary reticle. Only refine near that boundary.
+      if(diff>0&&c.alc&&c.alcWidth!==100){
+       const prior=brakeWidth(c,m.startZoom),delta=Math.abs(prior-width);
+       const margin=.09+sweep+delta;
+       if(Math.abs(1-Math.hypot(side/width,up))<margin||
+          Math.abs(1-Math.hypot(side/amberWidth(width),up/zones.goldY))<margin){
+        slices=Math.min(48,Math.max(slices,Math.ceil(delta*30),Math.ceil(dt*2100)));
+       }
+      }
       if(diff>0||m.depth!==0){
        const near=c.zoneNear*.1,front=ct.env.range,prior=front+(250-c.hipReach)*(m.startZoom-this.zoom);
        const distal=Math.max(front,prior),proximal=Math.min(front,prior);
@@ -380,7 +467,7 @@ export class Drill {
       // Only refine a velocity crossing, never the entire render frame.
       if(gate>0&&Math.abs(Math.abs(ct.omega)*deg-gate)<.02+(Math.abs(m.difference)+.25*Math.abs(m.bow))*deg+40*Math.abs(m.startZoom-this.zoom))
        slices=Math.max(slices,Math.ceil(dt*7200));
-      else if(sweep>.003&&(Math.abs(side)<.09+spanX||Math.abs(1-Math.hypot(side,up))<.09+sweep))
+      else if(sweep>.003&&(Math.abs(side)<.09+spanX||Math.abs(1-Math.hypot(side/width,up))<.09+sweep))
        slices=Math.max(slices,Math.ceil(dt*1700));
      }
      // Entry cancels stored extra speed, so a small timing error persists
@@ -410,7 +497,7 @@ export class Drill {
     if(path){
      const v=m.omega+p*(m.difference+m.bow*(1-p));
      const distance=ct.d+p*m.depth;
-     ct.omega=v;
+     ct.omega=v;ct.sampleDistance=distance;
      ct.relativeSpeed=Math.hypot(v*distance,m.vertical);
      ct.sampleZoom=this.zoom+(m.startZoom-this.zoom)*p;
      if(weighted)ct.sampleFade=zoneFade(c,distance,ct.sampleZoom);
@@ -424,7 +511,7 @@ export class Drill {
     const delta=cx*sx+depth*(mx-1),front=1+cos*delta,localY=cy-sin*delta;
     const project=(path?1+p*m.depth/ct.d:1)/Math.max(.01,front*my+localY*sy);
     ct.side=(cx*mx-depth*sx)*unit*project;
-    ct.signedY=(localY*my-front*sy)*ky*project;
+    ct.signedY=(localY*my-front*sy)*ky*project/(path?1+p*m.heightSlope:1);
    }
    const help=assistStep(this,u,ct,interval,baseRate);
    const blocked=help.extraFactor<.35;
@@ -435,7 +522,7 @@ export class Drill {
    dx+=vx*interval;dy+=vy*interval;
   }
   if(ky){ct.side=side;ct.signedY=up}
-  if(path){ct.omega=m.omega;ct.relativeSpeed=m.relative;ct.sampleZoom=undefined;ct.sampleFade=undefined}
+  if(path){ct.omega=m.omega;ct.relativeSpeed=m.relative;ct.sampleZoom=undefined;ct.sampleFade=undefined;ct.sampleDistance=undefined}
   m.valid=false;
   if(c.turnModel&&this.zoom===1)this.hold=0;
   const hx=slices===1?vx:dx/dt,hy=slices===1?vy:dy/dt;
@@ -774,7 +861,8 @@ export class Drill {
   }
   if(this.study)u=this.study.filter(u);
   if(u.adsTap&&this.c.toggle)this.adsOn=!this.adsOn;
-  const dry=this.study||this.lesson&&!this.lesson.liveFire;
+  if(this.bench&&u.move.r)u={...u,move:{x:0,y:0,r:0,edge:false}};
+  const dry=this.bench||this.study||this.lesson&&!this.lesson.liveFire;
   if(!this.trial&&!dry){
    if(u.swap&&!this.lesson)this.swap();
    if(u.switchMode&&!this.lesson)this.switchMode();
@@ -788,7 +876,7 @@ export class Drill {
    }
   }
   const up=!this.lesson?.trial&&(this.c.toggle?this.adsOn:u.aim);
-  if(u.zoomTap&&!this.lesson&&(this.zoom>.32||up))this.switchOptic();
+  if(u.zoomTap&&!this.lesson&&!this.bench&&(this.zoom>.32||up))this.switchOptic();
   this.panInput=0;
   if(u.pointer&&!this.trial){
    const m=.00148*this.c.mouse*.01*mix(1,this.c.mouseAds*.01,this.zoom)/this.lens.ratio(this.zoom);
@@ -843,10 +931,12 @@ export class Drill {
     m.startX=this.mx;m.startZ=this.mz;m.startEye=previousEye;
     m.startVX=this.vx;m.startVZ=this.vz;m.startZoom=initialZoom;
    }
-   if(this.lesson)practiceMove(this,u,step);else if(!this.study)this.move(u,step,i===0,initialZoom);
+   if(this.lesson)practiceMove(this,u,step);else if(!this.study&&!this.bench)this.move(u,step,i===0,initialZoom);
    this.eyeSpeed=clamp((this.eye-previousEye)/step,-12,12);
+   if(this.bench)prepareBench(this,u,step,initialZoom);
    for(const b of this.targets)this.stepBot(b,step);
    this.look(u,step);
+   if(this.bench){noteBench(this,u);if(this.done)break;continue}
    if(this.study){this.study.mark(this,u,step);continue}
    if(this.lesson){observe(this,u,step);if(dry)continue}
    this.tickMelee(step);

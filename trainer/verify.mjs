@@ -979,7 +979,7 @@ test('annular lab remains manual and symmetric at 30–360 Hz, including the hig
    const u=hand(g,-sign,0,sign*(i<2?.63:1),{rt:1,lt:1,buttons:B.rt|B.lt});
    play(g,3.2,u,hz);
    const e=Math.abs(g.lesson.error);
-   assert.ok(i%2?e>3.5&&e<9.2:e<1,[hz,sign,i,e].join('/'));
+   assert.ok(i===3?e>9.7&&e<10.1:i%2?e>3.5&&e<9.2:e<1,[hz,sign,i,e].join('/'));
    assert.equal(g.zones.direction,i%2?0:-sign);
    assert.equal(g.stats.shots,0);close(g.zoom,0);assert.equal(sessionResult(g),null);
    close(Math.hypot(g.mx,g.mz+g.base),g.base);
@@ -1611,7 +1611,7 @@ test('hit feedback survives bursts and pointing around a menu cannot evict it',(
 
 test('Every control and disabled state has a concise field description without changing the profile',()=>{
  const controls=new Set(sections.flatMap(([, ,rows])=>rows.map(([name])=>name)));
- assert.equal(controls.size,180);
+ assert.equal(controls.size,182);
  const available=new Set();
  for(const alc of [0,1])for(const zoneModel of [0,1])for(const bank of [0,1])for(const optic of [0,2,7,15]){
   const c=sanitize({...defaults,optic,weapon:1,backup:7,zoneModel,useOptic:bank,standardOptic:bank,moveZone:3,triggerMode:5,responseCal:1,aspect:1});
@@ -3194,5 +3194,230 @@ test('no target compensation during glass transitions when it is switched off',(
    close(plain.yaw,withTarget.yaw,1e-9);close(plain.pitch,withTarget.pitch,1e-9);
    assert.equal(withTarget.guided,false);
   }
+ }
+});
+
+// Directional gain and the fixed-speed manual comparison use the same units.
+import * as benchMath from './simulation.js';
+import * as zoneMath from './contact.js';
+function crossGame(mode=1,ads=true,d=12,speed=5.36,extra={}){
+ const c=benchMath.benchProfile(sanitize({...defaults,...extra}),mode);
+ const g=new Drill(c,874);g.startBench(d,speed,ads);return g;
+}
+function movingSample(g,u,lateral,lift,side=1.35,up=.21,base={x:67,y:31},fields={}){
+ const ct=g.getContact();
+ Object.assign(ct,{side,signedY:up,omega:lateral/ct.d,vomega:lift/ct.d,relativeSpeed:Math.hypot(lateral,lift),verticalSpeed:lift},fields);
+ return assistStep(g,u,ct,1/240,base);
+}
+test('each axis ramps up from rest to its own limit at the selected speed',()=>{
+ for(const cap of [0,1,10,30,45,80])for(const fullSpeed of [5,27,41,100]){
+  const g=crossGame(0,false,12,0,{adhere:cap,fullSpeed}),u=hand(g,.62,.32);
+  for(const [k,part] of [[0,.60],[.5,.8],[1,1],[1.5,1]])for(const sign of [-1,1]){
+   const v=k*sign*fullSpeed/10,r=movingSample(g,u,v,0);
+   close(r.x*deg/67,cap*.01*part,1e-10);close(r.y*deg/31,cap*.006,1e-10);
+   close(g.zones.gainX,r.x*deg/67);close(g.zones.gainY,r.y*deg/31);
+   assert.equal(g.followFull,!!cap&&k>=1);
+   const t=movingSample(g,u,0,v);
+   close(t.x*deg/67,cap*.006);close(t.y*deg/31,cap*.01*part);
+  }
+ }
+});
+test('the gain multiplies only the deliberate inward components, before braking',()=>{
+ const g=crossGame(0,false),u=hand(g,.31,.16);
+ for(const x of [-60,0,60])for(const y of [-30,0,30])for(const side of [-.4,0,.4])for(const up of [-.22,0,.22]){
+  const r=movingSample(g,u,0,0,side,up,{x,y});
+  close(r.friction,.7);close(r.x*deg,x*side>0?x*.18*.7:0);close(r.y*deg,y*up>0?y*.18*.7:0);
+  assert.equal(g.followFull,false);
+ }
+});
+test('walking cannot inflate idle look drift, gate blend does not alter raw manual axes',()=>{
+ const g=crossGame(0,false),u=hand(g,.1,0,1);
+ for(const [r,w] of [[0,0],[.02,0],[.03,0],[.045,.5],[.06,1],[.9,1]]){
+  const v={...u,st:{x:r,y:0,r,edge:false}},copy=JSON.stringify(v.st);
+  const a=movingSample(g,v,9,0,1.5,0,{x:80*r,y:0});
+  close(a.x*deg,80*r*.30*w);close(a.y,0);assert.equal(copy,JSON.stringify(v.st));
+ }
+ for(const option of [{hasPad:false},{pointer:{x:3,y:-2}}]){
+  const a=movingSample(g,{...u,...option},5,5);close(a.x,0);close(a.y,0);close(a.friction,1);close(a.extraFactor,1);
+ }
+});
+test('horizontal speed uses the same distance sample as its angular velocity',()=>{
+ const g=crossGame(0,false),u=hand(g,.6,-.3);
+ const p=movingSample(g,u,5.4,0,1.4,0,{x:90,y:0},{sampleDistance:3});
+ close(g.zones.horizontal,1.35);close(p.x*deg,90*.24);close(p.y,0);
+ const high=movingSample(g,u,0,0,1.4,.13,{x:90,y:40},{vomega:9});
+ close(high.x*deg,90*.18);close(high.y*deg,40*.18);
+});
+test('matching lateral motion cancels, opposing motion adds, forward-only motion stays at rest share',()=>{
+ const g=crossGame(0,false),b=g.targets[0],u=hand(g,.27),slope=1.35;
+ for(const [bot,user,raw] of [[slope,slope,0],[slope,-slope,2.7],[0,0,0],[0,-slope,slope]]){
+  b.vx=bot;g.vx=user;g.vz=5.36;
+  const ct=g.getContact();ct.side=1.4;ct.signedY=0;
+  const p=assistStep(g,u,ct,.002,{x:25,y:0});
+  close(g.zones.horizontal,raw);close(p.x*deg,25*.3*zoneMath.inwardShare(raw,27));
+ }
+});
+test('ALC hip width is opt-in, goes back to baseline at ADS, and stays inside amber and blue',()=>{
+ assert.equal(sanitize({}).alcWidth,100);
+ assert.equal(sanitize({alcWidth:33}).alcWidth,75);assert.equal(sanitize({alcWidth:500}).alcWidth,260);
+ for(const factor of [75,100,170,230,260])for(const zoom of [0,.15,.36,.63,.87,1]){
+  const c={...defaults,alc:1,alcWidth:factor},w=zoneMath.brakeWidth(c,zoom);
+  close(w,zoom+(1-zoom)*factor*.01);close(zoneMath.brakeWidth({...c,alc:0},zoom),1);
+  close(zoneMath.brakeWidth({...c,zoneModel:0},zoom),1);
+  for(let x=0;x<3.65;x+=.047)for(let y=0;y<2;y+=.073){
+   const a=zoneWeights(x,y,180,-1,{},w),b=zoneWeights(-x,-y,-180,-1);
+   assert.ok(a.brake<=a.gold+1e-10&&a.gold<=a.blue+1e-10);
+   close(a.blue,b.blue);if(zoom===1||!x)close(a.brake,b.brake);
+  }
+ }
+});
+test('inactive ALC width and its default do not fork existing saved personal best groups',()=>{
+ const a=sanitize({...defaults}),b=sanitize({...a,alcWidth:230});
+ assert.equal(signature(a),signature(b));
+ a.alc=b.alc=1;
+ assert.notEqual(signature(a),signature(b));
+ assert.equal(signature(a),signature({...a,alcWidth:undefined}));
+ a.zoneModel=b.zoneModel=0;assert.equal(signature(a),signature(b));
+});
+test('both ALC orbit widths are exercised on the same 5.36 m/s path',()=>{
+ for(const hz of [30,60,144,240,360])for(const sign of [-1,1]){
+  const g=lesson(labStart+3,0,false,10,defaults);
+  assert.equal(g.c.alcWidth,230);g.c.alcWidth=100;
+  play(g,3.2,hand(g,-sign,0,sign),hz);
+  const e=Math.abs(g.lesson.error);assert.ok(e>3.5&&e<9.2,[hz,sign,e].join('/'));
+  assert.equal(g.zones.direction,0);
+ }
+});
+test('fixed-speed preview predicts 4–2 vs 4–3 and follows manual cutoff adjustment',()=>{
+ const {benchProfile:p,benchReadout:r}=benchMath;
+ for(const [mode,gate] of [[1,20],[2,30]]){
+  const a=p(defaults,mode),v=r(a,true,12,5.36);
+  close(v.gate,gate);close(v.edge,5.36*deg/gate);close(v.angular,5.36*deg/12);close(v.share,.30);
+  assert.equal(v.half,mode===1);
+  assert.equal(r(a,false,12,5.36).half,false);close(r(a,false,12,5.36).gate,55);
+  for(const d of benchMath.benchDistances)for(const s of benchMath.benchSpeeds){
+   const t=r({...a,cutoffScale:130},true,d,s);
+   close(t.gate,gate*1.30);assert.equal(t.half,s*deg/d>=gate*1.30);
+   assert.equal(t.half,!!zoneWeights(0,0,s*deg/d,t.gate).direction);
+   if(!s)close(t.share,.18);
+  }
+ }
+});
+test('preview reports disabled conditions separately from whole-brake and legacy runs',()=>{
+ const r=(c,ads=true,d=12)=>benchMath.benchReadout({...defaults,...c},ads,d,5.36);
+ for(const t of [r({targetComp:0}),r({assistAds:0}),r({zoom:8}),r({optic:13}),r({},false,40),r({zoneNear:40},false,3)]){
+  assert.ok(!t.enabled&&t.reason&&!t.half);close(t.share,0);
+ }
+ for(const t of [r({zoneModel:0}),r({alc:1}),r({benchWhole:true})]){
+  assert.ok(t.enabled&&!t.reason&&!t.half);close(t.edge,0);
+ }
+});
+test('same-rate whole-brake run changes only the directional cut, without changing settings or optical scalars',()=>{
+ const original=ref42(2),frozen=JSON.stringify(original);
+ for(const mode of [0,1,2,3,4]){
+  const copy=benchMath.benchProfile(original,mode);
+  assert.equal(copy.record,0);assert.equal(copy.optic,original.optic);assert.equal(JSON.stringify(original),frozen);
+  if(mode===3){
+   assert.equal(cutoff(copy,0),-1);assert.equal(cutoff(copy,1),-1);
+   const ref=benchMath.benchProfile(original,0);
+   delete copy.benchWhole;assert.deepEqual(copy,ref);
+  }
+  if(mode===4)assert.equal(copy.targetComp,0);
+ }
+ assert.ok(!Object.hasOwn(sanitize(benchMath.benchProfile(original,3)),'benchWhole'));
+});
+test('line motion has no jump at the reversal, signed speed agrees with the derivative',()=>{
+ for(const d of benchMath.benchDistances)for(const v of benchMath.benchSpeeds){
+  const f=t=>benchMath.traverseAt(t,d,v);
+  close(f(0).x,0);close(f(0).vx,v);
+  if(!v){close(f(42).x,0);continue}
+  const leg=Math.max(.35,Math.min(.88,d*.62/v));
+  close(f(leg).vx,0);close(f(2*leg).x,0);close(f(2*leg).vx,-v);
+  for(let i=1;i<=150;i++){
+   const t=leg*i/37,r=f(t),epsilon=.000001;
+   close(f(t+2*leg).x,-r.x);close(f(t+2*leg).vx,-r.vx);
+   close((f(t+epsilon).x-f(t-epsilon).x)/(2*epsilon),r.vx,.0001);
+  }
+ }
+});
+test('crossing selector rejects invalid combinations before starting a trial',()=>{
+ for(const [d,v] of [[0,1.35],[12,-3],[28,5.36],[12,NaN]]){
+  const g=new Drill(benchMath.benchProfile(defaults,1));
+  assert.throws(()=>g.startBench(d,v,true),RangeError);assert.ok(!g.bench);
+ }
+ const g=new Drill(defaults);
+ assert.throws(()=>g.startBench(12,5.36,true),RangeError);
+});
+test('an unready, disconnected or mouse-controlled pass consumes no time and does not move the target',()=>{
+ for(const ads of [false,true]){
+  const g=crossGame(1,ads),u=hand(g,.2,0,.6,{lt:+ads,buttons:ads?B.lt:0});
+  play(g,.4,{...u,hasPad:false});play(g,.5,{...u,pointer:{x:1,y:0}});
+  close(g.bench.sampled,0);close(g.targets[0].x,0);
+  play(g,.6,u);assert.ok(g.bench.sampled>.23);const t=g.bench.sampled,x=g.targets[0].x;
+  play(g,.4,{...u,hasPad:false});play(g,.4,{...u,aim:!ads});
+  close(g.bench.sampled,t);close(g.targets[0].x,x);
+  play(g,.5,u);assert.ok(g.bench.sampled>t+.1);
+  close(g.targets[0].x,benchMath.traverseAt(g.bench.sampled,12,5.36).x);
+ }
+});
+test('crossing clock starts on a fully stable sight and ignores trigger spam, firing, movement and swap',()=>{
+ const g=crossGame(),u=hand(g,.14,0,1,{lt:1,rt:1,buttons:B.lt|B.rt}),old=g.c.weapon;
+ let at=0;
+ for(;at<100&&g.zoom<1;at++)g.advance(1/360,u);
+ assert.equal(g.zoom,1);const ready=at/360-g.weapon.zoom;close(g.bench.sampled,ready,1e-8);
+ play(g,1,{...u,swap:true,tap:true,reload:true,melee:true,zoomTap:true,switchMode:true},360);
+ close(g.bench.sampled,1+ready);close(g.bench.active,1+ready);
+ assert.equal(g.stats.shots,0);assert.equal(g.c.weapon,old);assert.equal(g.stats.kills,0);
+ close(g.mx,0);close(g.mz,0);close(g.meleeTime,0);
+});
+test('twelve valid seconds always end on the same target position, even with a partial last frame',()=>{
+ for(const hz of [30,59.94,120,144,240,360]){
+  const g=crossGame(4,false),u=hand(g,.17);
+  play(g,12.15,u,hz);
+  assert.ok(g.done);assert.equal(g.bench.sampled,benchMath.benchLength);close(g.bench.active,12);
+  close(g.targets[0].x,benchMath.traverseAt(12,12,5.36).x,1e-8);
+  assert.ok(!g.bench.brake&&!g.bench.inward&&!g.bench.half);
+  const end=g.time;play(g,.15,u,hz);close(g.time,end);
+ }
+});
+test('a stationary, centred target stays centred with no generated view rotation',()=>{
+ for(const mode of [0,1,2,3,4]){
+  const g=crossGame(mode,false,12,0),yaw=g.yaw,pitch=g.pitch;
+  play(g,1,hand(g,0,0,-1));close(g.yaw,yaw);close(g.pitch,pitch);
+  close(g.bench.active,0);close(g.bench.on,1);close(g.bench.inward,0);
+ }
+});
+
+function rimPass(hz,near,side){
+ const c={...defaults,distance:near?7:1,drill:0,duration:3,level:2,optic:1,weapon:1,life:5};
+ pad.applyPreset(c,6);
+ const path=near?
+  [[.11,.91,.19,.12],[.158,-1,-.18,.08],[.134,1,-.33,-.09],[.195,-.78,.26,.07],[.172,.74,-.22,-.17],[.106,-.83,.35,.18],[.15,0,.075,-.12]]:
+  [[.084,1,.08,.04],[.182,-.82,.19,-.03],[.093,1,-.51,.06],[.159,-.9,.48,-.08],[.243,1,-.3,0],[.12,-1,.185,0],[.18,0,.04,0]];
+ const g=new Drill(c,near?3917701:1533847);
+ let dip=0,brakes=0;
+ for(const [secs,lx,rx,ry] of path){
+  const u=hand(g,rx*side,ry,lx*side);
+  for(let left=secs;left>1e-9;){
+   const dt=Math.min(left,1/hz);left-=dt;g.advance(dt,u);
+   dip=Math.max(dip,g.targets[0].duck);if(g.slow>0)brakes+=dt;
+  }
+ }
+ const b=g.targets[0],z=g.mz-b.z,x=b.x-g.mx;
+ return {dip,brakes,x:Math.atan2(x,z)-g.yaw,y:Math.atan2(b.mid-g.eye,Math.hypot(x,z))-g.pitch};
+}
+test('close crouching pass samples the changing height and the centre on one clock',()=>{
+ const ref=rimPass(7200,true,1);
+ assert.ok(ref.dip>.7&&ref.brakes>.02);
+ for(const hz of [31,50,75,105,128,156,186,245,300]){
+  const p=rimPass(hz,true,1);
+  assert.ok(Math.hypot(p.x-ref.x,p.y-ref.y)*deg<.005,[hz,p.x,p.y].join('/'));
+ }
+});
+test('five-metre stick reversals hold their exit angle at the steep inner brake edge',()=>{
+ const ref=rimPass(4000,false,-1);
+ for(const hz of [30,59.94,120,144,165,240,360]){
+  const p=rimPass(hz,false,-1);
+  assert.ok(Math.hypot(p.x-ref.x,p.y-ref.y)*deg<.007,[hz,p.x,p.y].join('/'));
  }
 });
