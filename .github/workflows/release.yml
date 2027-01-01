@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Plugin checks failed.' }
           ./tests/test-badges.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Badge controls failed.' }
-          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.19 -ValidateOnly -Version 5.4.19
+          ./release.ps1 -Repository $env:GITHUB_REPOSITORY -Tag v5.4.20 -ValidateOnly -Version 5.4.20
       - name: Build Windows x64 from a clean public checkout
         run: |
           $private = Get-ChildItem -LiteralPath ./src -File -Force | Where-Object {
@@ -127,14 +127,13 @@ jobs:
           $notes = @"
           跃点公开构建，适用于 Windows x64。下载 $file 后解压运行 Droplog.exe。
 
-          跃点 5.4.19 随附脉场 2.12.0。按下右摇杆，依次按 X、X 打开「补偿校验」。
+          跃点 5.4.20 随附脉场 2.13.0。首页按下右摇杆，依次按 X、X 进入「补偿校验」。
 
-          - 默认 12 米、5.36 米/秒。选标准 4–2，开镜跟靶 12 秒，再用 4–3 练一轮。对照在靶率与减速时间，短测单独显示。
-          - 三区补偿分轴计算。PC 预设下每轴向内增加的转速最多为该轴手动基础转速的 30%。用「同速整区」单独检查减速区。
-          - 贴身跟靶时，减速范围随目标蹲起连续变化，修正了跨帧取样偏差。
-          - ALC 常规腰射宽度保留 100%。录像对照组使用估算宽度，瞄具完全抬起后恢复开镜范围。
-
-          离线手感为独立模拟。需要原生手感可按 LT 或 F6 打开靶场计划。查看[校准与训练说明](https://github.com/mom828015-commits/droplog/blob/v5.4.19/trainer/README.md)。
+          - 两靶重叠时，准心先碰到哪个部位就判给哪一靶。后排不再隔着前排影响补偿。
+          - 移动靶跟满 12 秒后按查看键或 H，逐次检查反打时差、首次连续在靶和换向后 300 毫秒在靶率。
+          - 左右切换换向点，X 看最大偏差，LB / RB 对照两轮同一次换向，A 再练。手柄断开时仍可查看已经完成的换向。
+          - 录像校准取同一帧的画面与时间，减少匀速转向被误判为速度波动的情况。
+          - 保留原有档案和键位。复盘只在本次校验中保留。离线补偿为训练模型，原生手感请使用游戏靶场。[训练与测量说明](https://github.com/mom828015-commits/droplog/blob/v5.4.20/trainer/README.md)
 
           此构建不附带游戏图片、地图与点位数据、历史圈型题库、排行榜快照或 FFmpeg。依赖这些资源的功能受限。
 

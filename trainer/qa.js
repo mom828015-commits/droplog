@@ -208,6 +208,7 @@
   const zonePanelFits=()=>all('.crossPanel,.crossPanel .clockPicks,.crossResult,.crossValues > div,.crossScore,.crossPanel .stacked button').every(e=>e.scrollWidth<=e.clientWidth+2)&&q('.crossPanel').scrollHeight<=q('.crossPanel').clientHeight+2;
   go(B.x);
   ok(q('.crossPanel')&&q('[data-cmd="crossRun"]')&&zonePanelFits(),'crossing from orbit fits desktop');
+  go(B.back);ok(!!q('.crossPanel')&&!q('.turnReview'),'empty lane has no review');
   go(B.x);
   ok(q('.crossResult').innerText.includes('25.6°/s')&&q('.crossResult').innerText.includes('20°/s')&&q('.crossValues [data-zone="half"]'),'4–2 preview crosses at 12m');
   await shot('crossPreview');
@@ -251,10 +252,50 @@
   a.link(mock3);go(B.x);go(B.a);
   const freePass=a.g();
   a.forcePlay();a.link({...mock3,rx:.18,lt:1,buttons:B.lt});
-  ok(await waitFor(()=>freePass.bench.sampled>.8,3900)&&!freePass.guided&&!freePass.bench.brake,'unassisted trial stays manual');
-  a.link({...mock3,lt:1,buttons:B.lt});
+  ok(await waitFor(()=>freePass.bench.sampled>.67,3900)&&!freePass.guided&&!freePass.bench.brake,'unassisted trial stays manual');
+  // Fixed test packets inside this isolated QA window only.
+  for(const [ix,when] of [.966,2.59,4.43,6.22,7.9,9.65,11.42].entries()){
+   if(!await waitFor(()=>freePass.bench.sampled>=when,6200))throw Error('mock turn '+ix);
+   a.link({...mock3,lt:1,rx:ix%2?.18:-.18,buttons:B.lt});
+  }
   ok(await waitFor(()=>a.view()==='dialog'&&q('.crossPanel'),24000)&&freePass.done&&all('.crossScore').length===2&&!q('.crossHistory').innerText.includes('短测')&&q('.crossScore').textContent.includes('关闭补偿')&&zonePanelFits(),'two complete trials align without mixing short trials');
   a.link(mock3);await shot('crossComplete');
+  const turnFits=()=>all('.turnReview,.turnCompare,.turnCompare button,.turnPoints,.turnStats div,.turnKey,.turnReview .stacked button').every(e=>e.scrollWidth<=e.clientWidth+2)&&q('.turnReview').scrollHeight<=q('.turnReview').clientHeight+2;
+  ok(all('button.turnLink').length===2&&q('.clockFoot').innerText.includes('复盘'),'two independent reversal reports');
+  go(B.back);
+  ok(q('.turnReview')&&q('.turnPlot')&&all('.turnPoints button').length===7&&turnFits(),'open reversal review with view button');
+  ok(q('.turnStats').innerText.includes('ms')&&q('.turnReview .clockLine').innerText.includes('中位数')&&q('.turnCompare [aria-pressed=true]').innerText.includes('关闭补偿'),'timing and selected round visible');
+  await shot('turnReport');
+  go(B.left);ok(q('[data-cmd="turnPoint:6"]').getAttribute('aria-pressed')==='true','wrap left from first reversal');
+  go(B.right);go(B.right);
+  ok(q('.turnKey').innerText.includes('左移 → 右移')&&q('[data-cmd="turnPoint:1"]').getAttribute('aria-pressed')==='true','right steps through left-to-right turn');
+  go(B.lb);ok(q('.turnCompare [aria-pressed=true]').innerText.includes('同速整区')&&q('[data-cmd="turnPoint:1"]').getAttribute('aria-pressed')==='true'&&turnFits(),'same mark in prior trial');
+  await shot('turnPair');
+  cmd('turnPoint:0');
+  ok(q('.turnBreak')&&!q('.turnPlot')&&q('.turnStats').innerText.includes('中断')&&all('.turnStats b').slice(1).every(el=>el.innerText==='—'),'pause mark is not an on-target zero');
+  await shot('turnGap');
+  go(B.rb);go(B.x);
+  ok(q('.turnPlot')&&q('.turnStats').innerText.includes('ms')&&turnFits()&&JSON.stringify(c)===original3,'largest absolute timing error retains local profile');
+  send('compact');await wait(360);await shot('turnSmall');
+  ok(turnFits(),'minimum window turn review');
+  go(B.back);ok(zonePanelFits()&&all('.crossScore').length===2,'return to comparison at minimum size');
+  cmd('turnOpen:1');go(B.right);go(B.a);
+  const replay=a.g();
+  ok(replay?.bench?.ads&&replay.c.benchWhole&&replay.bench.distance===12&&replay.bench.speed===5.36&&replay.bench.tape!==fullPass.bench.tape,'retry restores selected temporary plan with independent tape');
+  a.forcePlay();a.link(mock3);a.pause();
+  ok(q('.crossPanel')&&all('.crossScore').length===2&&JSON.stringify(c)===original3,'aborting before first turn keeps both usable rounds');
+  cmd('turnOpen:0');go(B.b);
+  ok(q('.crossPanel')&&all('.crossScore').length===2,'cancel returns to same pair');
+  send('wide');await wait(390);
+  go(B.a);const cut=a.g();a.forcePlay();a.link({...mock3,rx:.19,lt:1,buttons:B.lt});
+  ok(await waitFor(()=>cut.bench.sampled>2.66,6700),'fresh trial reaches second turn before a disconnect');
+  a.link({});
+  ok(await waitFor(()=>q('.crossPanel')&&q('.crossScore'))&&all('.crossScore').length===1&&q('.crossScore').innerText.includes('中断')&&q('.clockFoot').innerText.includes('断开'),'loss of device ends lane without merging into complete passes');
+  a.link(mock3);await wait(160);go(B.back);
+  ok(q('.turnReview')&&q('.turnPlot')&&all('.turnPoints button').length===2,'intact prefix stays reviewable after device loss');
+  go(B.right);
+  ok(q('.turnBreak')&&!q('.turnPlot')&&q('.turnStats').innerText.includes('中断'),'final partial reversal explicitly marked missing');
+  go(B.b);
   go(B.b);ok(a.view()==='orbit'&&JSON.stringify(c)===original3,'return to the same orbit menu with no config writes');
   for(let i=0;i<6;i++){
    cmd('orbitRun:'+i);

@@ -3421,3 +3421,293 @@ test('five-metre stick reversals hold their exit angle at the steep inner brake 
   assert.ok(Math.hypot(p.x-ref.x,p.y-ref.y)*deg<.007,[hz,p.x,p.y].join('/'));
  }
 });
+
+// Reversal analysis observes only a dry, local, fixed-speed lane.
+import * as overlapMath from './contact.js';
+function cueRun(delay=0,hz=120,d=12,v=5.36,seconds=12){
+ const g=crossGame(1,false,d,v);
+ const leg=g.bench.tape.leg,one=hand(g,.22),other=hand(g,-.22);
+ play(g,seconds,i=>Math.floor(((i/hz-delay)/leg+1+1e-8)*.5)%2?other:one,hz);
+ return {g,r:benchMath.turnReport(g.bench)};
+}
+test('stationary passes and ordinary lessons retain no reversal tape',()=>{
+ const g=crossGame(1,false,5,0);
+ play(g,2,hand(g,.2));
+ assert.equal(g.bench.tape,null);assert.equal(benchMath.turnReport(g.bench),null);
+ assert.ok(!new Drill(defaults,1903).bench);
+});
+test('tracking timing storage is fixed and no button, device or aim state is retained',()=>{
+ const {g,r}=cueRun();
+ assert.ok(g.done);assert.equal(r.tape.n,1440);
+ assert.equal(r.tape.stick.byteLength+r.tape.flags.byteLength,4320);
+ const copy=r.tape.flags.slice();
+ play(g,.5,hand(g,-.9));
+ assert.deepEqual(r.tape.flags,copy);assert.equal(r.marks.length,7);
+ assert.deepEqual(Object.keys(r.tape).sort(),['edge','flags','gap','leg','n','sign','stick']);
+});
+test('report rejects fragments until both 300 ms sides of a cue are present',()=>{
+ const g=crossGame(1,false),u=hand(g,.15);
+ durationPlay(g,1.179,u);
+ assert.equal(benchMath.turnReport(g.bench),null);
+ durationPlay(g,.001,u);
+ assert.equal(benchMath.turnReport(g.bench).marks.length,1);
+});
+test('maximum cadence counts 17 distinct cues, alternating with the target velocity',()=>{
+ const {r}=cueRun(-.05,120,3,6.28);
+ assert.equal(r.valid,17);assert.equal(r.early,17);
+ for(const m of r.marks){
+  assert.equal(m.dir,Math.sign(benchMath.traverseAt(m.at+.05,3,6.28).vx));
+  assert.equal(m.delta,-50);assert.equal(m.end-m.start,72);
+ }
+ assert.equal(r.delta,-50);assert.equal(r.absolute,50);
+});
+test('signed response is bounded by the arrival cadence across common refresh rates',()=>{
+ for(const rate of [30,60,144,240,360])for(const delta of [-.18,.077,.22]){
+  const {r}=cueRun(delta,rate,12,5.36,3.5);
+  assert.equal(r.valid,2);
+  for(const mark of r.marks){
+   assert.ok(mark.delta>=delta*1000-1&&mark.delta<=delta*1000+1000/rate+1);
+  }
+ }
+});
+test('an actual substep timestamp survives a high frequency packet within a tape bin',()=>{
+ const g=crossGame(1,false);
+ durationPlay(g,.9173,hand(g,.16),120);
+ durationPlay(g,.31,hand(g,-.13),144);
+ const m=benchMath.turnReport(g.bench).marks[0];
+ assert.equal(m.delta,37);assert.equal(m.kind,'ready');
+});
+test('oscillation below 4% and a vertical push cannot establish a horizontal turn',()=>{
+ for(const [x,y]of [[.028,0],[0,.78]]){
+  const g=crossGame(1,false);
+  play(g,1.4,i=>hand(g,i%2?x:-x,y));
+  const r=benchMath.turnReport(g.bench);
+  assert.equal(r.valid,0);assert.equal(r.absolute,null);assert.equal(r.delta,null);
+  assert.equal(r.marks[0].kind,'unsteady');
+ }
+});
+test('a horizontal stick reversal shorter than five sample centres is ignored',()=>{
+ const g=crossGame(1,false);
+ play(g,1.36,i=>hand(g,i>105&&i<110?-.18:.28));
+ const m=benchMath.turnReport(g.bench).marks[0];
+ assert.equal(m.kind,'miss');assert.equal(m.delta,null);
+});
+test('a false start followed by steady original motion does not replace the real turn',()=>{
+ const g=crossGame(1,false);
+ play(g,1.45,i=>hand(g,i>=114||i>=86&&i<94?-.22:.22));
+ assert.equal(benchMath.turnReport(g.bench).marks[0].delta,70);
+});
+test('disconnected pad during recovery excludes just the interrupted turn including hit rate',()=>{
+ const g=crossGame(1,false);
+ play(g,.95,hand(g,.22));
+ play(g,.5,make(g.c));
+ play(g,1.75,hand(g,-.15));play(g,.47,hand(g,.21));
+ const r=benchMath.turnReport(g.bench),m=r.marks[0];
+ assert.equal(m.kind,'gap');
+ for(const key of ['delta','stable','coverage','slow'])assert.equal(m[key],null);
+ assert.equal(r.usable,1);assert.equal(r.valid,1);assert.equal(r.late,1);
+ assert.equal(r.coverage,r.marks[1].coverage);
+});
+test('a stance change inside a cue is distinct from a valid trial with no hit',()=>{
+ const g=crossGame(1,false);
+ play(g,.71,hand(g,.2));play(g,.41,hand(g,-.16,0,0,{buttons:B.lt,lt:1}));play(g,1.2,hand(g,-.22));
+ const r=benchMath.turnReport(g.bench);
+ assert.equal(r.usable,0);assert.equal(r.coverage,null);assert.equal(r.marks[0].kind,'gap');
+});
+test('continuous reacquisition begins at the first of five consecutive on-body samples',()=>{
+ const {g,r}=cueRun(.1,120,12,5.36,1.3);
+ const m=r.marks[0],flags=r.tape.flags;
+ for(let i=m.mid;i<m.end;i++)flags[i]&=~5;
+ const read=()=>benchMath.turnReport(g.bench).marks[0];
+ assert.equal(read().stable,null);assert.equal(read().coverage,0);
+ for(let i=m.mid;i<m.mid+4;i++)flags[i]|=1;
+ assert.equal(read().stable,null);
+ for(let i=m.mid+8;i<m.mid+13;i++)flags[i]|=5;
+ const a=read();
+ assert.equal(a.stable,Math.round(((m.mid+8.5)/120-m.at)*1000));
+ assert.equal(a.coverage,25);assert.equal(a.slow,14);
+ flags[m.mid+4]|=1;assert.equal(read().stable,0);
+ flags[m.end-1]|=2;assert.equal(read().stable,null);
+});
+test('analysis and tape collection cannot change aim, zone contact or lane motion',()=>{
+ const one=crossGame(1,false),two=crossGame(1,false);two.bench.tape=null;
+ for(let i=0;i<720;i++){
+  const u=hand(one,.35*Math.sin(i/36),.05*Math.cos(i/23));
+  one.advance(1/144,u);two.advance(1/144,u);
+  if(i%11===0)benchMath.turnReport(one.bench);
+  assert.equal(one.yaw,two.yaw);assert.equal(one.pitch,two.pitch);assert.equal(one.slow,two.slow);
+  assert.equal(one.bench.on,two.bench.on);assert.equal(one.targets[0].x,two.targets[0].x);
+ }
+});
+test('measurement depends on calibrated stick travel, not on nonlinear angular speed',()=>{
+ const a=crossGame(0,false,12,5.36,{curve:0}),b=crossGame(0,false,12,5.36,{curve:4});
+ for(const g of [a,b])play(g,1.5,i=>hand(g,i>=120?-.23:.22,.17));
+ assert.deepEqual(a.bench.tape.stick,b.bench.tape.stick);
+ assert.equal(benchMath.turnReport(a.bench).delta,benchMath.turnReport(b.bench).delta);
+});
+function layeredDummies(){
+ const c=sanitize({...defaults,body:0,drill:3,life:5,distance:3,botStyle:3});
+ const g=new Drill(c,4368),[front,rear,spare]=g.targets;
+ spare.live=false;
+ Object.assign(g,{mx:0,mz:0,eye:1.22,yaw:0,pitch:0,current:rear});
+ for(const [b,z] of [[front,-6],[rear,-13]]){
+  Object.assign(b,{x:0,y:0,z,live:true,duck:0,vx:0,vz:0,phase:0});
+  place(b,0,0);
+ }
+ return {g,front,rear};
+}
+test('both legacy and three-zone displays select the nearest visible body even with rear retention',()=>{
+ for(const mode of [0,1]){
+  const {g,front,rear}=layeredDummies();g.c.zoneModel=mode;
+  for(const b of [front,rear])assert.ok(ray(b,0,g.eye,0,0,0,-1));
+  for(let n=0;n<2;n++){
+   g.targets.reverse();g.current=rear;
+   const c=g.getContact();
+   assert.equal(c.b,front);assert.equal(c.on,true);
+  }
+ }
+});
+test('a front plate occludes a rear dummy and does not borrow any of its compensation',()=>{
+ const {g,front,rear}=layeredDummies();
+ front.plate=true;front.y=g.eye-.52;place(front,0,0);
+ const c=g.getContact();
+ assert.equal(c.b,front);assert.equal(c.on,true);
+ overlapMath.assistStep(g,hand(g,.41),c,1/120);
+ assert.equal(g.guided,false);assert.equal(g.followGain,0);assert.equal(g.slow,0);
+ front.live=false;assert.equal(g.getContact().b,rear);
+});
+test('a missed plate does not suppress an eligible off-body guide',()=>{
+ const {g,front,rear}=layeredDummies();
+ front.plate=true;front.y=g.eye-.52;front.x=.32;place(front,0,0);
+ rear.x=.51;place(rear,0,0);
+ g.current=front;
+ const c=g.getContact();
+ assert.ok(!ray(front,0,g.eye,0,0,0,-1)&&!ray(rear,0,g.eye,0,0,0,-1));
+ assert.equal(c.b,rear);assert.equal(c.on,false);
+ overlapMath.assistStep(g,hand(g,.3),c,1/120);
+ assert.ok(g.guided);
+});
+test('switching tracks the requested cue but an intervening figure removes its visible hit',()=>{
+ const {g,front,rear}=layeredDummies();
+ g.lesson={switching:true,focus:rear.i};
+ for(let n=0;n<2;n++){
+  g.targets.reverse();assert.equal(g.getContact().b,front);
+  assert.equal(g.lesson.focusContact.b,rear);assert.equal(g.lesson.focusContact.on,false);
+ }
+ front.live=false;
+ assert.equal(g.getContact(),g.lesson.focusContact);assert.equal(g.lesson.focusContact.on,true);
+ rear.live=false;assert.equal(g.getContact(),null);assert.equal(g.lesson.focusContact,null);
+});
+test('hidden figures do not count as on-target or grant correction',()=>{
+ const {g,rear}=layeredDummies();
+ g.lesson={hidden:true,switching:true,focus:rear.i};
+ const c=g.getContact();
+ assert.equal(c.env.fade,0);assert.equal(c.on,false);assert.equal(g.lesson.focusContact.on,false);
+ overlapMath.assistStep(g,hand(g,.4),c,1/144);
+ assert.equal(g.guided,false);
+});
+test('overlapping bodies contribute no more correction than the first visible one alone',()=>{
+ const {g,front,rear}=layeredDummies();
+ front.x=.088;front.vx=2.45;rear.vx=-5;place(front,0,0);place(rear,0,0);
+ const u=hand(g,.26,.012);
+ function rate(){
+  const c=g.getContact();assert.equal(c.b,front);assert.equal(c.on,true);
+  return overlapMath.assistStep(g,u,c,1/165);
+ }
+ const both=rate();rear.live=false;assert.deepEqual(rate(),both);
+});
+test('nearest visible contact matches a full ray query through alternating body and limb crossings',()=>{
+ const {g,front,rear}=layeredDummies();
+ let compared=0,overlaps=0;
+ for(const d of [3,10,18])for(const crouch of [0,.45,.95])for(let i=-24;i<=24;i++){
+  front.z=-d;rear.z=-d*1.7;front.x=i*.023;rear.x=-front.x*.67;
+  front.duck=crouch;front.phase=i*.15;front.vx=4.2;rear.vx=-4.2;
+  place(front,0,0);place(rear,0,0);g.pitch=Math.atan2(rear.mid-g.eye,-rear.z);
+  const hits=g.targets.filter(b=>b.live).map(b=>[b,ray(b,0,g.eye,0,0,Math.sin(g.pitch),-Math.cos(g.pitch))])
+   .filter(p=>p[1]).sort((a,b)=>a[1].t-b[1].t);
+  const c=g.getContact();
+  assert.equal(c.on,!!hits.length);
+  if(hits.length){compared++;assert.equal(c.b,hits[0][0])}
+  if(hits.length>1)overlaps++;
+ }
+ assert.ok(compared>130&&overlaps>30);
+});
+test('an interrupted lane preserves earlier marks and excludes an unfinished recovery',()=>{
+ const {g,r}=cueRun(.088,144,12,5.36,2.73);
+ const end=benchMath.turnReport(g.bench,true);
+ assert.equal(r.marks.length,1);assert.equal(end.marks.length,2);
+ assert.equal(end.valid,1);assert.equal(end.usable,1);
+ assert.deepEqual(end.marks[0],r.marks[0]);assert.equal(end.marks[1].kind,'gap');
+ assert.equal(end.marks[1].coverage,null);assert.equal(end.marks[1].stable,null);
+ assert.equal(end.delta,r.delta);assert.equal(end.coverage,r.coverage);
+});
+test('ending before a direction change never invents an interrupted event',()=>{
+ const {g}=cueRun(0,120,12,5.36,.79);
+ assert.equal(benchMath.turnReport(g.bench,true),null);
+});
+test('measured early and late turns cannot cancel in the median absolute timing error',()=>{
+ const g=crossGame(1,false),a=hand(g,.18),b=hand(g,-.19);
+ durationPlay(g,.79,a);durationPlay(g,1.94,b);durationPlay(g,.36,a);
+ const r=benchMath.turnReport(g.bench);
+ assert.equal(r.early,1);assert.equal(r.late,1);assert.equal(r.delta,0);assert.equal(r.absolute,90);
+});
+
+// The callback may refer to the previous image by the time the decoder is sampled.
+import {takeFrame} from './calibration.js';
+function frameProbe(stamp,mediaTime=1,fail=''){
+ const src={},events=[];
+ class MockFrame{
+  constructor(v){events.push(v===src?'open':'invalid');this.timestamp=stamp;if(fail==='open')throw Error('source')}
+  close(){events.push('close')}
+ }
+ const paint=image=>{
+  const kind=image===src?'video':'frame';
+  events.push(kind);
+  if(fail===kind||fail==='both')throw Error('paint');
+ };
+ return {events,sample:()=>takeFrame(src,{mediaTime},paint,MockFrame)};
+}
+test('clip timing uses the decoded frame even when the callback arrives one picture late',()=>{
+ const p=frameProbe(1016667);
+ assert.deepEqual(p.sample(),{time:1.016667,fixed:true});
+ assert.deepEqual(p.events,['open','frame','close']);
+});
+test('clip timing accepts the first zero stamp and fractional frame intervals',()=>{
+ const p=frameProbe(0,.016667);
+ assert.deepEqual(p.sample(),{time:0,fixed:true});
+ assert.deepEqual(p.events,['open','frame','close']);
+});
+test('clip timing drops native frames immediately, including unsupported canvas sources',()=>{
+ const p=frameProbe(1000000,1,'frame');
+ assert.deepEqual(p.sample(),{time:1,fixed:false});
+ assert.deepEqual(p.events,['open','frame','close','video']);
+});
+test('clip timing releases a frame even when both picture readers fail',()=>{
+ const p=frameProbe(1000000,1,'both');
+ assert.throws(p.sample,/paint/);
+ assert.deepEqual(p.events,['open','frame','close','video']);
+});
+test('clip timing uses a video element when construction is unsupported',()=>{
+ const p=frameProbe(1000000,1,'open');
+ assert.deepEqual(p.sample(),{time:1,fixed:false});
+ assert.deepEqual(p.events,['open','video']);
+});
+test('clip timing keeps the callback time on legacy readers without a constructor',()=>{
+ const v={},seen=[];
+ assert.deepEqual(takeFrame(v,{mediaTime:1.04},image=>seen.push(image),null),{time:1.04,fixed:false});
+ assert.deepEqual(seen,[v]);
+});
+test('clip timing refuses invalid decoded stamps and releases the unused frame',()=>{
+ for(const stamp of [NaN,undefined,null,Infinity,-1]){
+  const p=frameProbe(stamp,.02);
+  assert.deepEqual(p.sample(),{time:.02,fixed:false});
+  assert.deepEqual(p.events,['open','close','video']);
+ }
+});
+test('clip timing rejects a stale picture on either side of a seek',()=>{
+ for(const stamp of [899000,1101000]){
+  const p=frameProbe(stamp);
+  assert.deepEqual(p.sample(),{time:1,fixed:false});
+  assert.deepEqual(p.events,['open','close','video']);
+ }
+});

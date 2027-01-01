@@ -191,6 +191,27 @@ export function clipView(){
  <p class="filmFeedback" role="status"></p>
  <small>按 Y 切换腰射和当前镜。方向键微调，LB / RB 跳转一秒，按住 RT 快进或快退。</small></div>`;
 }
+// Pin video pixels and presentation time to one immutable frame. On a
+// busy display drawImage(video) can see the next decoded picture while
+// requestVideoFrameCallback still describes the previous one.
+export function takeFrame(video,meta,paint,Frame=globalThis.VideoFrame){
+ let frame=null;
+ if(typeof Frame==='function'){
+  try{
+   frame=new Frame(video);
+   const t=frame.timestamp/1e6;
+   if(Number.isFinite(frame.timestamp)&&t>=0&&Math.abs(t-meta.mediaTime)<=.10){
+    paint(frame);
+    return {time:t,fixed:true};
+   }
+  }catch{
+   // Older WebViews can expose the constructor but disallow this source.
+  }finally{frame?.close()}
+ }
+ paint(video);
+ return {time:meta.mediaTime,fixed:false};
+}
+
 export class ClipReview {
  constructor(root,c,ads,focus){
   this.root=root;this.c={...c};this.ads=ads;this.focus=focus;
@@ -326,14 +347,23 @@ export class ClipReview {
    this.accept.disabled=false;
    this.write(info+'当前 '+original.toFixed(1)+'°/s，'+(Math.abs(drift)<1?'偏差小于 1%，可保留原值。':'建议校正到 '+target.percent+'%。')+' 校正范围为'+(this.ads?optics[this.c.optic]:'腰射')+'。');
   };
+  let frameType=globalThis.VideoFrame;
+  const paint=image=>{
+   if(pre)pre.drawImage(image,0,0,smaller.width,smaller.height);
+   ctx.drawImage(pre?smaller:image,0,0,el.width,el.height);
+  };
   const read=(_,meta)=>{
    if(this.closed||token!==this.token)return;
-   const t=meta.mediaTime;
+   let t=meta.mediaTime;
    if(t>=start-.008&&!v.seeking){
     try{
-     if(pre)pre.drawImage(v,0,0,smaller.width,smaller.height);
-     ctx.drawImage(pre?smaller:v,0,0,el.width,el.height);
-     sweep.feed(ctx.getImageData(0,0,el.width,el.height).data,t);
+     const frame=takeFrame(v,meta,paint,frameType);
+     if(!frame.fixed){
+      frameType=null;
+      if(v.playbackRate>.4)v.playbackRate=.35;
+     }
+     t=frame.time;
+     if(t>=start-.008)sweep.feed(ctx.getImageData(0,0,el.width,el.height).data,t);
     }catch{return finish('未获得有效读数，已保留原设置。')}
     if(sweep.frames.length%8===0)this.output.textContent=clock(t)+' / '+clock(this.length);
     if(t-start>=2.39||t>=this.length-.03||sweep.frames.length>=360)return finish();

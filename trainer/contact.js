@@ -40,13 +40,24 @@ export function envelope(c,b,dist,zoom){
  return view;
 }
 export function findContact(g){
- const c=g.c,cp=Math.cos(g.pitch),dx=Math.sin(g.yaw)*cp,dy=Math.sin(g.pitch),dz=-Math.cos(g.yaw)*cp;
- let best=null,low=Infinity;
+ const c=g.c,cp=Math.cos(g.pitch),lx=Math.sin(g.yaw),lz=Math.cos(g.yaw);
+ const dx=lx*cp,dy=Math.sin(g.pitch),dz=-lz*cp;
+ const crowded=g.targets.length>1,lesson=g.lesson;
+ let best=null,low=Infinity,surface=Infinity,priority=-1;
+ if(lesson?.switching)lesson.focusContact=null;
  for(const b of g.targets){
   if(!b.live)continue;
   const x=b.x-g.mx,z=g.mz-b.z,y=b.mid-g.eye,d=Math.hypot(x,z);
   if(d<=.08)continue;
-  const env=envelope(c,b,d,g.zoom),ax=angle(Math.atan2(x,z)-g.yaw);
+  // The body directly under the sight takes precedence over any score
+  // based on projected centre. The broad phase encloses every offline
+  // pose and all limb capsules. Keep the exact same ray as a zero-width shot.
+  const focus=lesson?.switching&&b.i===lesson.focus;
+  const forward=x*lx+z*lz;
+  const near=forward> -1.25&&Math.abs(x*lz-z*lx)<1.25&&Math.abs(y*cp-forward*dy)<1.8;
+  const hit=near&&!lesson?.hidden?ray(b,g.mx,g.eye,g.mz,dx,dy,dz,d+Math.abs(y)+2):null;
+  if(!focus&&surface<Infinity&&(!hit||hit.t>=surface))continue;
+  const env=envelope(c,b,d,g.zoom);
   const axTarget=angle(Math.atan2(x,z)+Math.atan2(b.lean*.68,d)-g.yaw);
   const ay=Math.atan2(b.center-g.eye,d)-g.pitch;
   let side,high,signedY;
@@ -65,11 +76,16 @@ export function findContact(g){
    signedY=-vertical/env.sy;
   }
   const err=Math.sqrt(side*side+high*high);
-  // Short hysteresis removes flicker for targets crossing at similar depth.
+  // Off body, keep the previous target only within the same priority
+  // class. An out-of-range, rearward or plate guide cannot mask a valid
+  // blue region. Never sum the corrections of overlapping targets.
+  const active=crowded&&c.zoneModel&&c.targetComp&&env.fade>0&&!b.plate&&!lesson?.hidden&&
+   side*side/(zones.blueX*zones.blueX)+high*high/(zones.blueY*zones.blueY)<1;
+  const rank=hit?2:active?1:0;
   const level=err-(g.current===b?.082:0)+Math.min(.05,d*.00021);
-  const focus=g.lesson?.switching&&b.i===g.lesson.focus;
-  if(level>=low&&!focus)continue;
-  const on=Math.abs(ax)<.65&&!!ray(b,g.mx,g.eye,g.mz,dx,dy,dz,d+2);
+  const prefer=hit?hit.t<surface:rank>priority||rank===priority&&level<low;
+  if(!prefer&&!focus)continue;
+  const on=!!hit;
   const relX=b.vx-g.vx,relDepth=g.vz-b.vz;
   // Evaluate cross motion in world units before converting to radians.
   // Running straight at a target does not count as crossing it. Moving
@@ -83,8 +99,11 @@ export function findContact(g){
   const candidate={b,d,x,z,side,signedY,ax:axTarget,ay,err,on,omega,vomega,relativeSpeed,verticalSpeed,env};
   if(focus)g.lesson.focusContact=candidate;
   if(g.lesson?.hidden){env.fade=0;candidate.on=false}
-  if(level<low){best=candidate;low=level}
+  if(prefer){best=candidate;low=level;priority=rank;if(hit)surface=hit.t}
  }
+ // Course metrics still follow the requested target. A hidden rear body
+ // cannot receive a visible on-target sample through a nearer figure.
+ if(lesson?.switching&&lesson.focusContact&&lesson.focusContact!==best)lesson.focusContact.on=false;
  return best;
 }
 export function assistStep(g,u,ct,dt,baseRate=null){

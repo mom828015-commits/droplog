@@ -3,7 +3,7 @@ import {waveInfo} from './sound.js';
 import {RangeDesk} from './native.js';
 import {GateSweep,CenterWindow,ReturnProbe,returnDirections,sectors,gateProfile,gateKey,B,options,optics,curves,bounds,defaults,settingNumber,applyPreset,sanitize,syncConfig,updateSetting,fromProfile,clamp,Input,blank,mapPlay,advanceInput} from './controls.js';
 import {actions,pads,labelKey,layoutFor,legacyCandidate,repairBank,aimProfile,sameAim,restoreAim,syncDecision,completeProfile,aimSnapshot,lookTitle,lookStick,turnRate,launchTime,stopTiming} from './controls.js';
-import {Drill,stopGroups,stopCount,stopOutlier,stopReadout,drills,weapons,ranges,lengths,paceAt,benchProfile,benchReadout,benchDistances,benchSpeeds} from './simulation.js';
+import {Drill,stopGroups,stopCount,stopOutlier,stopReadout,drills,weapons,ranges,lengths,paceAt,benchProfile,benchReadout,benchDistances,benchSpeeds,turnReport,turnHz,turnSpan,traverseAt} from './simulation.js';
 import {Arena} from './arena.js';
 import {courses,sets,labNames,labStart,attemptLimit,practiceRun,routeKey,newRoute,advanceLevel,nextCourse,validAttempt,sessionResult,courseFeedback} from './mastery.js';
 import {cutoff,gainText} from './contact.js';
@@ -310,7 +310,7 @@ function home(f=0){
  <div class="direct"><button class="schoolLink" data-cmd="school">${key('RS')}猎杀专项</button><button data-cmd="armory">${key('LS')}武器库</button><button data-cmd="video">视频设置</button><button id="aimHome" data-cmd="import" title="同步手感 · F4">同步手感</button></div>
  <aside class="sceneTag"><span class="caps">INPUT PROFILE</span><b>${preset(c)}</b>死角 ${c.dead}%　·　腰射 ${fov43(c)}°</aside>
  <div class="modes">${drills.map(([s],i)=>`<button class="tile ${i===c.drill?'chosen':''}" aria-pressed="${i===c.drill}" data-cmd="drill:${i}"><span class="row">${ic(icons[i])}<span class="serial">${num(i+1)}</span></span><b>${s}</b></button>`).join('')}</div>
- <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.12.0</span></div>
+ <div class="hintbar"><span>${key('LB')+key('RB')}切换项目</span><span>${key('↑ ↓')+key('← →')}调整配置</span><button data-cmd="history">${key('X',true)}训练记录</button><button data-cmd="help">${key('查看')}按键说明</button><span class="spacer"></span><span>本地训练　/　v2.13.0</span></div>
  </section>`,f);
  updateAimBadge();choose(f);
 }
@@ -792,6 +792,100 @@ function progressPage(complete=false){
 // One panel for preview, a repeatable manual pass and side-by-side trials.
 // Results stay in this dialog and never become course grades or profile data.
 const testModes=['当前方案','标准 4–2','标准 4–3','同速整区','关闭补偿'];
+// All timing and traces are computed from the just-finished local lane.
+// Opening the comparison must never apply a sensitivity to the user's slot.
+function turnDelay(m){
+ if(m.delta===null)return m.kind==='gap'?'中断':m.kind==='miss'?'未反打':m.kind==='early'?'过早':'未判定';
+ return m.delta===0?'同步':(m.delta<0?'早 ':'晚 ')+Math.abs(m.delta)+' ms';
+}
+function turnPlot(round,m){
+ if(m.kind==='gap')return '<div class="turnBreak">换向时采样中断<br><small>这段未计入统计</small></div>';
+ const {stick,flags}=round.review.tape;
+ const x=t=>32+304*((t-m.at)/turnSpan+1),pos=t=>x(t).toFixed(1);
+ const target=[],pad=[],hit=[],drag=[],p={};
+ for(let i=m.start;i<m.end;i++){
+  const t=(i+.5)/turnHz;
+  const left=Math.max(32,x(i/turnHz)),right=Math.min(640,x((i+1)/turnHz));
+  const vel=traverseAt(t,round.d,round.v,p).vx/round.v;
+  target.push(pos(t)+','+(54-41*vel).toFixed(1));
+  pad.push(pos(t)+','+(54-41*stick[i]/10000).toFixed(1));
+  const strip='M'+left.toFixed(1);
+  if(flags[i]&1)hit.push(strip+' 111H'+right.toFixed(1));
+  if(flags[i]&4)drag.push(strip+' 127H'+right.toFixed(1));
+ }
+ const marker=m.delta===null?'':`<path d="M${pos(m.at+m.delta/1000)} 9v88" stroke="#ffbe72" stroke-dasharray="4 3" opacity=".9"/>`;
+ return `<svg class="turnPlot" viewBox="0 0 672 158" role="img" aria-label="换向前后各三百毫秒，靶速与右杆水平行程。反打${turnDelay(m)}，换向后在靶 ${m.coverage}%，减速 ${m.slow}%。">
+ <rect x="336" y="6" width="304" height="92" fill="#6ee6cf" opacity=".045"/>
+ <path d="M32 13H640M32 95H640M32 54H640M32 6V98M640 6V98M184 6V98M488 6V98" stroke="#304654" fill="none"/>
+ <path d="M336 6V133" stroke="#bcd1dc" stroke-dasharray="3 3"/>
+ <path d="M32 111H640M32 127H640" stroke="#203746" stroke-width="7"/>
+ ${marker}
+ <polyline points="${target.join(' ')}" fill="none" stroke="#77e4d0" stroke-width="2.5" stroke-linejoin="round"/>
+ <polyline points="${pad.join(' ')}" fill="none" stroke="#ffbb70" stroke-width="2.5" stroke-linejoin="round"/>
+ <path d="${hit.join('')}" stroke="#9be4ab" stroke-width="7"/>
+ <path d="${drag.join('')}" stroke="#a9baf5" stroke-width="7"/>
+ <g fill="#b5cbd7" font-size="13.5" text-anchor="middle">
+ <text x="15" y="18">右</text><text x="15" y="98">左</text>
+ <text x="15" y="116" fill="#9be4ab">在靶</text><text x="15" y="132" fill="#b6c7ff">减速</text>
+ <text x="32" y="151">−300</text><text x="184" y="151">−150</text><text x="336" y="151" fill="#eefbff">换向</text>
+ <text x="488" y="151">+150</text><text x="636" y="151">+300 ms</text></g></svg>`;
+}
+function turnAdvice(m){
+ if(m.kind==='gap')return '换向期间采样中断。保持同一姿态再练一轮。';
+ if(m.kind==='unsteady')return '换向前未持续向原方向推杆。先跟住横移，再练反打。';
+ if(m.kind==='early')return '反打过早，超出计时范围。等靶子开始收速再换向。';
+ if(m.kind==='miss')return '未测到持续反打。水平推杆至少 4%，保持约 42 ms。';
+ if(m.delta>40)return '起杆偏晚。靶速下降时开始收杆，过零后再加力。';
+ if(m.delta< -40)return '起杆偏早。先减小推杆幅度，等靶子转身再反打。';
+ if(m.stable===null||m.coverage<60)return '换向时机接近。下一轮缩小反打幅度，观察在靶时间。';
+ return '换向时机接近。保持推杆节奏，对照另一侧的在靶时间。';
+}
+function showTurn(entry,rows,index=0,selected=0){
+ const round=rows[index],r=round?.review,m=r?.marks[selected];
+ if(!m)return;
+ const times=r.marks.map((v,k)=>`<button type="button" aria-label="第 ${k+1} 次，${turnDelay(v)}" aria-pressed="${k===selected}" data-state="${v.kind}" data-cmd="turnPoint:${k}">${k+1}</button>`).join('');
+ const pair=rows.map((a,k)=>a.review?`<button type="button" aria-pressed="${k===index}" data-cmd="turnCompare:${k}" ${a.review.marks[selected]?'':'disabled'}>${k?'上轮':'本轮'} · ${testModes[a.mode]}<span>${a.review.marks[selected]?turnDelay(a.review.marks[selected]):'未到此处'}</span></button>`:'').join('');
+ const value=(label,v)=>`<div><small>${label}</small><b>${v}</b></div>`;
+ const backOn=m.stable===null?(m.kind==='gap'?'—':'未跟稳'):m.stable===0?'起始在靶':m.stable+' ms';
+ const summary=r.valid?'有效反打 '+r.valid+' / '+r.marks.length+'　·　绝对偏差中位数 '+r.absolute+' ms':'本轮没有可计时的反打';
+ const body=`<div class="clockPicks turnCompare">${pair}</div>
+ <div class="turnStats">${value('反打时差',turnDelay(m))}${value('首次连续在靶',backOn)}${value('换向后 300 ms 在靶',m.coverage===null?'—':m.coverage+'%')}</div>
+ <div class="turnGraph"><div class="turnKey"><b>靶速 / 峰值</b><b>右杆 / 全行程</b><span>${m.at.toFixed(2)} s　·　${m.dir<0?'右移 → 左移':'左移 → 右移'}</span></div>${turnPlot(round,m)}</div>
+ <div class="clockLine"><em>← / →　第 ${selected+1} 次</em><small>${summary}</small></div>
+ <div class="clockPicks turnPoints">${times}</div>
+ <p class="clockFoot">${turnAdvice(m)}</p>`;
+ const repeat=round.interrupted?'中断记录':round.complete?'12 秒':'短测';
+ const meta=[repeat,round.ads?'开镜':'腰射',round.d+' 米',round.v.toFixed(2)+' m/s',rows.filter(a=>a.review).length>1?'LB / RB 切换轮次':''].filter(Boolean).join('　/　');
+ dialog('换向复盘',meta,[['turnAgain','再练本轮','A',true],['turnWorst','最大偏差','X'],['back','返回对照','B']],body,'turnReview');
+ modal.turnSheet={entry,rows,index,selected};
+ $('.modal').classList.add('clockModal','turnReview');
+}
+function turnCommand(op,i){
+ if(view!=='dialog')return;
+ if(op==='turnOpen'){
+  const rows=modal?.crossRows;
+  if(!rows||!Number.isInteger(i))return;
+  if(!rows[i]?.review){toast('移动靶完成一次换向后可复盘。');return}
+  showTurn(modal.crossing,rows,i);return;
+ }
+ const s=modal?.turnSheet;if(!s)return;
+ const {entry,rows,index,selected}=s,round=rows[index],marks=round.review.marks;
+ if(op==='turnAgain'){
+  entry.mode=round.mode;entry.tip='';begin(false,true,entry);return;
+ }
+ if(op==='turnWorst'){
+  const worst=marks.reduce((a,b)=>b.delta!==null&&(!a||Math.abs(b.delta)>Math.abs(a.delta))?b:a,null);
+  if(!worst){toast('本轮没有可计时的反打。');return}
+  showTurn(entry,rows,index,worst.index);return;
+ }
+ if(!Number.isInteger(i))return;
+ if(op==='turnPoint')showTurn(entry,rows,index,(i%marks.length+marks.length)%marks.length);
+ if(op==='turnCompare'){
+  if(!rows[i]?.review?.marks[selected]){toast('另一轮没有这次换向记录。');return}
+  showTurn(entry,rows,i,selected);
+ }
+}
+
 function openCrossing(entry){
  const c=benchProfile(config,entry.mode),ads=entry.ads;
  const d=benchDistances[entry.distance],v=benchSpeeds[entry.speed];
@@ -807,8 +901,8 @@ function openCrossing(entry){
   '以此速度过中线，约 '+r.edge.toFixed(2)+' 米内切半区。'+(r.half?'右移留右侧减速，左移留左侧。':'当前距离保留整区减速。');
  const matches=entry.rounds.filter(a=>a.d===d&&a.v===v&&a.ads===ads);
  // A stopped pass is useful for a quick check, never compare it with a full pass.
- const recent=matches.filter(a=>a.complete===matches[0].complete);
- const history=recent.length?recent.slice(0,2).map(a=>`<div class="crossScore"><strong>${testModes[a.mode]}</strong><span>${a.complete?`12 秒`:`短测 ${(Math.floor(a.time*10)/10).toFixed(1)} s`}</span><span>在靶 ${a.on}%</span><span>减速 ${a.brake}%</span></div>`).join(''):
+ const recent=matches.filter(a=>a.complete===matches[0].complete&&a.interrupted===matches[0].interrupted);
+ const history=recent.length?recent.slice(0,2).map((a,i)=>`<div class="crossScore"><strong>${testModes[a.mode]}</strong><span>${a.complete?`12 秒`:a.interrupted?`中断`:`短测 ${(Math.floor(a.time*10)/10).toFixed(1)} s`}</span><span>在靶 ${a.on}%</span><span>减速 ${a.brake}%</span>${a.review?`<button class="turnLink" data-cmd="turnOpen:${i}">复盘</button>`:`<span class="turnEmpty">${a.v?'未换向':'静止靶'}</span>`}</div>`).join(''):
   '<div class="crossEmpty">同距离、同速度、同姿态的两次结果在这里对照。退出校验后清空。</div>';
  const detail=`<div class="crossChoices">
   <div class="clockLine"><em>对照方案</em><small>X 切换</small></div>
@@ -824,7 +918,7 @@ function openCrossing(entry){
  <p class="clockFoot">${entry.tip||(ads?'先开镜，等镜头稳定后用右杆跟靶。':'保持腰射，用右杆跟靶。')+'采满 12 秒自动结束。菜单 / Esc 可提前结束，不改档案。'}</p>`;
  dialog('补偿校验　·　'+(ads?optics[c.optic]:'腰射'),lookTitle(c)+'　/　'+d+' 米　/　'+vText,
   [['crossRun','开始试跟','A',true],['crossSight',ads?'看腰射':'看开镜','Y'],['back','返回','B']],detail,'crossPanel');
- modal.crossing=entry;
+ modal.crossing=entry;modal.crossRows=recent.slice(0,2);
  $('.modal').classList.add('clockModal','crossPanel');
 }
 function crossingCommand(op,i){
@@ -849,13 +943,15 @@ function crossingCommand(op,i){
 function closeCrossing(msg){
  const s=game.crossing,b=game.bench;
  const complete=game.done;
- if(!msg&&b.sampled>=1&&b.active>=.5){
+ if(b.sampled>=1&&b.active>=.5){
   const pct=n=>Math.round(100*n/b.sampled);
-  const result={d:b.distance,v:b.speed,ads:b.ads,mode:s.mode,complete,time:b.sampled,on:pct(b.on),brake:pct(b.brake)};
+  const result={d:b.distance,v:b.speed,ads:b.ads,mode:s.mode,complete,time:b.sampled,on:pct(b.on),brake:pct(b.brake),interrupted:!!msg,review:turnReport(b,!!msg)};
   s.rounds.unshift(result);
   if(s.rounds.length>12)s.rounds.pop();
-  s.tip=complete?'本轮 12 秒。按 X 换方案再练。只对比同条件的完整记录。':'提前结束。本页仅显示短测，练满 12 秒后显示完整记录。';
- }else s.tip=msg||'本轮未记录。所选姿态保持 1 秒以上，用右杆跟靶至少 0.5 秒。';
+  s.tip=result.review?(complete?'本轮 12 秒。':'本轮为短测。')+'按查看键 / H 复盘换向，按 X 换方案再练。':
+   complete?'本轮 12 秒。按 X 换方案再练。移动靶可复盘换向。':'提前结束。完成一次换向并保持 0.3 秒后可复盘。';
+   if(msg)s.tip=msg.split(/[，。]/)[0]+'，本轮中断。'+(result.review?'按查看键 / H 查看已记录的换向。':'按 A 重试。');
+ }else s.tip=msg?msg.split(/[，。]/)[0]+'，本轮未记录。按 A 重试。':'本轮未记录。所选姿态保持 1 秒以上，用右杆跟靶至少 0.5 秒。';
  game=null;count=again=0;openCrossing(s);
 }
 
@@ -1303,6 +1399,7 @@ function back(){
  if(view==='dialog'||view==='list'){
   const dest=modal?.back;center=null;turn=null;preview=null;
   if($('#personalCue'))sound.quiet();
+  if(dest==='turnReview'&&modal?.turnSheet){openCrossing(modal.turnSheet.entry);return}
   if(dest==='crossPanel'&&modal?.crossing){
    const s=modal.crossing;
    if(s.from==='orbit')orbitMenu(s.prev);else settings();
@@ -1471,6 +1568,8 @@ function command(cmd){
    const n=parts.findIndex((r,i)=>i>course&&!r);
    course=n<0?parts.findIndex(r=>!r):n;tier=planned();startPractice();
   }else if(lastRound)repeatLesson();break;
+ case 'turnOpen':case 'turnWorst':case 'turnAgain':case 'turnPoint':case 'turnCompare':
+  turnCommand(op,i);break;
  case 'zoneBench':case 'crossSight':case 'crossSpeed':case 'crossDistance':case 'crossMode':case 'crossRun':
   crossingCommand(op,i);break;
  case 'pace':
@@ -1583,9 +1682,19 @@ function navigate(k,boost=false){
  sound.open();if(!(k&(B.a|B.start)))sound.play({kind:'nav'});
  if(k&B.b){back();return}
  const axis=k&B.up?-1:k&B.down?1:0,h=k&B.left?-1:k&B.right?1:0,side=k&B.lb?-1:k&B.rb?1:0,confirm=k&(B.a|B.start);
+ if(view==='dialog'&&modal?.turnSheet){
+  const s=modal.turnSheet;
+  if(side)turnCommand('turnCompare',1-s.index);
+  else if(h)turnCommand('turnPoint',s.selected+h);
+  else if(k&B.x)turnCommand('turnWorst');
+  else if(k&B.back)back();
+  else if(confirm)turnCommand('turnAgain');
+  return;
+ }
  if(view==='dialog'&&modal?.crossing){
   const trial=modal.crossing;
-  if(side)crossingCommand('crossDistance',trial.distance+side);
+  if(k&B.back)turnCommand('turnOpen',Math.max(0,modal.crossRows.findIndex(r=>r.review)));
+  else if(side)crossingCommand('crossDistance',trial.distance+side);
   else if(h)crossingCommand('crossSpeed',trial.speed+h);
   else if(k&B.x)crossingCommand('crossMode',trial.mode+1);
   else if(k&B.y)crossingCommand('crossSight');

@@ -117,7 +117,7 @@ export const benchSpeeds=[0,1.35,2.7,3,5.36,6.28];
 export function traverseAt(t,d,speed,p={}){
  p.speed=speed;
  if(!speed){p.x=p.vx=0;return p}
- const leg=Math.max(.35,Math.min(.88,d*.62/speed)),r=.22*leg;
+ const leg=turnLeg(d,speed),r=.22*leg;
  const phase=t%(4*leg),sign=phase<2*leg?1:-1;
  const v=phase%(2*leg)-leg;
  p.x=sign*speed*(leg-(Math.abs(v)<r?.5*(r+v*v/r):Math.abs(v)));
@@ -147,12 +147,110 @@ export function benchProfile(config,mode){
  return syncConfig(c);
 }
 export const benchLength=12;
+// A 12-second lane holds at most 1,440 signed horizontal stick samples and
+// one bit field per sample. No world frames, button history or device IDs.
+// Samples are read only on review. They never feed back into simulation.
+export const turnHz=120,turnSpan=.30;
+const heldSamples=5;
+const turnThreshold=400; // 4 percent of calibrated horizontal travel.
+const turnLeg=(d,v)=>Math.max(.35,Math.min(.88,d*.62/v));
+function turnTape(d,v){
+ if(!v)return null;
+ const n=benchLength*turnHz;
+ return {n:0,gap:false,sign:0,edge:0,leg:turnLeg(d,v),stick:new Int16Array(n),flags:new Uint8Array(n)};
+}
+function logTurn(b,st,on,brake){
+ const a=b.tape;if(!a)return;
+ // Read the physical direction after axes and dead zone, before the look
+ // curve. st.r retains calibrated travel on every non-linear preset.
+ const length=Math.hypot(st.x,st.y);
+ const x=length?Math.round(10000*clamp(st.r*st.x/length,-1,1)):0;
+ const sign=x>=turnThreshold?1:x<=-turnThreshold?-1:0;
+ if(sign!==a.sign||a.gap){a.sign=sign;a.edge=b.sampled-b.liveStep}
+ while(a.n<a.stick.length&&centreTime(a.n)<=b.sampled+1e-10){
+  // Retain the within-bin onset in the upper five bits. This recovers
+  // the actual input step, not the next 120 Hz sampling point. Saturate
+  // after one interval. Short changes between bins are not scored.
+  const phase=clamp(Math.round((centreTime(a.n)-a.edge)*turnHz*31),0,31);
+  a.stick[a.n]=x;
+  a.flags[a.n]=(phase<<3)|(on?1:0)|(a.gap?2:0)|(brake?4:0);
+  a.gap=false;a.n++;
+ }
+}
+const centreTime=i=>(i+.5)/turnHz;
+const firstSample=t=>Math.max(0,Math.ceil(t*turnHz-.5-1e-8));
+function oneReversal(tape,at,index){
+ const start=firstSample(at-turnSpan),end=firstSample(at+turnSpan),mid=firstSample(at);
+ const dir=index%2?1:-1;
+ const step={at,index,dir,start,end,mid,kind:'ready',delta:null,stable:null,coverage:null,slow:null};
+ let prev=0,next=0,ready=false,on=0,total=0,recover=0,brakes=0,first=-1;
+ for(let i=start;i<end;i++){
+  const flags=tape.flags[i],x=tape.stick[i]*dir;
+  if(flags&2){step.kind='gap';step.stable=null;return step}
+  if(i<mid){
+   prev=x<=-turnThreshold?prev+1:0;
+   // A false start before the target turns is superseded only when
+   // the player actually settles into the original direction again.
+   if(prev>=heldSamples){ready=true;first=-1}
+  }else{
+   if(flags&1){on++;recover++}else recover=0;
+   if(flags&4)brakes++;
+   total++;
+   if(recover===heldSamples&&step.stable===null){
+    const entry=i-heldSamples+1;
+    step.stable=entry===mid?0:Math.round(1000*(centreTime(entry)-at));
+   }
+  }
+  next=x>=turnThreshold?next+1:0;
+  if(ready&&next===heldSamples&&first===-1)first=i-heldSamples+1;
+ }
+ step.coverage=Math.round(100*on/total);
+ step.slow=Math.round(100*brakes/total);
+ // Keep the full persistence margin at either edge. A coarse render
+ // cadence must not discard a valid onset exactly on the final bin.
+ const limit=turnSpan-heldSamples/turnHz;
+ const delta=first<0?Infinity:centreTime(first)-(tape.flags[first]>>>3)/(turnHz*31)-at;
+ if(!ready)step.kind='unsteady';
+ else if(delta>limit+1e-6)step.kind='miss';
+ else if(delta< -limit-1e-6)step.kind='early';
+ else step.delta=Math.round(1000*delta)||0;
+ return step;
+}
+function midpoint(values){
+ if(!values.length)return null;
+ values.sort((a,b)=>a-b);
+ return Math.round((values[(values.length-1)>>1]+values[values.length>>1])*.5)||0;
+}
+export function turnReport(b,interrupted=false){
+ const tape=b.tape;
+ if(!tape||!(tape.leg>0))return null;
+ const marks=[];
+ for(let i=0;;i++){
+  const at=tape.leg*(1+2*i);
+  if(at+turnSpan>b.sampled+1e-8||firstSample(at+turnSpan)>tape.n){
+   // Device changes and loss of focus end the lane. Preserve the valid
+   // prefix and show a missing interval only if the turn already began.
+   if(interrupted&&at<=b.sampled+1e-8)marks.push({at,index:i,dir:i%2?1:-1,
+    kind:'gap',delta:null,stable:null,coverage:null,slow:null});
+   break;
+  }
+  marks.push(oneReversal(tape,at,i));
+ }
+ if(!marks.length)return null;
+ const jumps=marks.filter(m=>m.delta!==null).map(m=>m.delta);
+ const usable=marks.filter(m=>m.kind!=='gap');
+ return {tape,marks,usable:usable.length,valid:jumps.length,delta:midpoint(jumps),
+  absolute:midpoint(jumps.map(Math.abs)),early:jumps.filter(x=>x< -40).length,late:jumps.filter(x=>x>40).length,
+  coverage:usable.length?Math.round(usable.reduce((sum,m)=>sum+m.coverage,0)/usable.length):null};
+}
+
 function prepareBench(g,u,step,initialZoom){
  const b=g.bench;
  b.hand=!!(u.hasPad&&!u.pointer);
  // Start both directions from the same phase. Trigger travel, a pause in
  // ADS and missing pad packets never spend any of the timed route.
  b.activePose=b.hand&&initialZoom===+b.ads&&g.zoom===+b.ads;
+ if(!b.activePose&&b.sampled&&b.tape)b.tape.gap=true;
  b.liveStep=b.activePose?Math.min(step,Math.max(0,benchLength-b.sampled)):0;
 }
 function noteBench(g,u){
@@ -162,7 +260,9 @@ function noteBench(g,u){
  if(u.st.r>.03)b.active+=dt;
  // Only the comparison lane needs the end-of-sample hit after the turn.
  // Leave the original contact used for this substep's response untouched.
- if(g.getContact()?.on)b.on+=dt;
+ const on=!!g.getContact()?.on;
+ if(on)b.on+=dt;
+ logTurn(b,u.st,on,g.slow>0);
  if(g.guided&&g.zones?.direction)b.half+=dt;
  if(g.slow>0)b.brake+=dt;
  if(g.followGain>0)b.inward+=dt;
@@ -266,7 +366,7 @@ export class Drill {
  }
  startBench(distance,speed,ads){
   if(!benchDistances.includes(distance)||!benchSpeeds.includes(speed)||this.kind!==1||this.time||this.lesson||this.trial||this.study)throw new RangeError('Crossing selection');
-  this.bench={distance,speed,ads:!!ads,sampled:0,active:0,on:0,half:0,brake:0,inward:0};
+  this.bench={distance,speed,ads:!!ads,tape:turnTape(distance,speed),sampled:0,active:0,on:0,half:0,brake:0,inward:0};
   this.duration=0;this.left=0;this.base=distance;this.pace=traverseAt(0,distance,speed);this.pace.vx=0;
   const b=this.targets[0];b.z=b.homeZ=-distance;b.x=0;b.vx=this.pace.vx;
   place(b,0,0);this.pitch=Math.atan2(b.center-this.eye,distance);

@@ -1110,3 +1110,49 @@ body[data-view=range] #toast{bottom:auto;top:4vh;max-width:48vw;pointer-events:n
 }
 .crossPanel .crossModes{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:490px){.crossPanel .crossModes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Reversal sheet: the two signal axes share time, never scale against each other. */
+.crossScore{grid-template-columns:1.15fr 1fr 1fr 1fr .8fr;align-items:center}
+.crossScore .turnLink{border-radius:.32em;text-align:center;color:#90efdc;background:#1a3b40;padding:.09em .2em;line-height:1.42}
+.crossScore .turnLink:hover{background:#296060}
+.crossScore .turnEmpty{text-align:center;color:var(--hint);font-size:.93em}
+.modal.turnReview{width:min(94vw,46em);gap:.63em;overscroll-behavior:contain}
+.turnReview .sub{margin:0}
+.turnCompare{grid-template-columns:repeat(auto-fit,minmax(14em,1fr))}
+.turnCompare button{padding:.66em .85em;justify-content:space-between;font-size:.91em}
+.turnCompare button:disabled{opacity:.65;cursor:default}
+.turnCompare button span{font-size:.93em;font-weight:500}
+.turnStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0a1922;border:1px solid #304651;border-radius:.55em;padding:.82em 0}
+.turnStats div{padding-left:1em}
+.turnStats div+div{border-left:1px solid #39505d}
+.turnStats small{color:#b7cbd5;display:block;font-size:.83em}
+.turnStats b{display:block;margin-top:.2em;font-size:1.25em;font-weight:650}
+.turnStats div:first-child b{color:#ffc581}
+.turnGraph{background:#0b1820;border:1px solid #314952;border-radius:.5em;padding:.65em .9em .5em}
+.turnKey{font-size:.82em;color:#b7cbd5;display:flex;gap:1.3em;align-items:center;margin-bottom:.34em}
+.turnKey b{font-weight:550;color:#77e4d0;display:flex;align-items:center;gap:.42em}
+.turnKey b+b{color:#ffbb70}
+.turnKey b::before{content:'';width:1em;height:.16em;border-radius:.1em;background:currentColor}
+.turnKey span{margin-left:auto}
+.turnPlot{display:block;width:100%;height:auto;max-height:26vh}
+.turnBreak{text-align:center;display:grid;align-content:center;min-height:8em;line-height:1.8;color:#fff0de}
+.turnBreak small{color:#aac2cb}
+.turnReview .clockLine{margin:.1em 0}
+.turnPoints{grid-template-columns:repeat(auto-fit,minmax(1.66em,1fr));gap:.28em}
+.turnPoints button{padding:.54em .05em;font-size:.89em}
+.turnPoints [data-state=gap]{border-style:dashed;color:#e4c6ab}
+.turnReview .clockFoot{color:#c4d7df;margin-bottom:.32em}
+@media(max-height:690px){
+ .modal.turnReview{gap:.42em;padding:1em}
+ .turnReview h2{font-size:1.28em}
+ .turnStats{padding:.52em 0}
+ .turnStats b{font-size:1.08em}
+ .turnPoints button,.turnCompare button{padding-block:.41em}
+ .turnGraph{padding:.48em .85em .24em}
+}
+@media(max-width:600px){
+ .crossScore{font-size:.8em;grid-template-columns:1.2fr 1fr 1fr 1fr .78fr}
+ .turnStats div{padding:0 .5em}
+ .turnStats small,.turnKey,.turnReview .clockLine{font-size:.76em}
+ .turnCompare button{padding-inline:.4em}
+ .turnKey{gap:.5em}
+}
